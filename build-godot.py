@@ -9,6 +9,7 @@ from pathlib import Path
 import subprocess
 import sys
 import time
+import zipfile
 from dataclasses import dataclass
 from enum import Enum
 
@@ -233,6 +234,8 @@ def parse_arguments(argv=None):
                              "threaded web needs a fork with a worker-owned device; yes: require support)")
     parser.add_argument("--webgpu-native-path", default="",
                         help="Use an existing Dawn boundary SDK instead of preparing the pinned SDK")
+    parser.add_argument("--no-d3d12", action="store_true",
+                        help="Skip Direct3D 12 and its MSVC-built Mesa dependency for Windows builds")
     parser.add_argument(
         "--simulator", action="store_true",
         help="iOS only: build the Simulator slice (iossimulator-arm64) instead of the device archive",
@@ -440,7 +443,6 @@ def build_editor(args, platform_config: PlatformConfig):
         "module_mono_enabled=yes",
         f"precision={getattr(args, 'precision', 'single')}",
         "extra_suffix=executable",
-        "d3d12=no",
         f"dev_build={args.dev_build}",
         f"scu_build={args.scu_build}",
         f"debug_symbols={getattr(args, 'debug_symbols', 'no')}",
@@ -448,8 +450,35 @@ def build_editor(args, platform_config: PlatformConfig):
     ]
     if args.cache_path:
         cmd.append(f"cache_path={args.cache_path}")
+    cmd.extend(d3d12_flags(args, platform_config))
     cmd.extend(webgpu_flags(args, platform_config))
     run_with_live_output(cmd, cwd="godot", description=task_desc)
+
+
+def d3d12_flags(args, config):
+    if config.godot_platform != Platform.WINDOWS.value or getattr(args, "no_d3d12", False):
+        return ["d3d12=no"]
+
+    # Match the Mesa build pinned by Godot's install_d3d12_sdk_windows.py.
+    release = "25.3.1-3"
+    digest = {
+        Arch.X86_64.value: "f7796c97657fab348774906dc938bb46fbfd1e45434244141fc8886e5e4b5530",
+        Arch.ARM64.value: "75fe3827ec704b21011c380865ed0875077d7c31dfa6e4e2ffcf40709d073f6a",
+    }[config.godot_arch]
+    cache = Path("temp/godot-nir-static").resolve() / release / config.godot_arch
+    archive = cache / f"godot-nir-static-{config.godot_arch}-msvc-release.zip"
+    webgpu.download(
+        f"https://github.com/godotengine/godot-nir-static/releases/download/{release}/{archive.name}", archive, digest,
+    )
+    mesa = cache / "mesa"
+    extracted = mesa / ".extracted"
+    if not extracted.is_file() or not (mesa / f"bin/libNIR.windows.{config.godot_arch}.lib").is_file():
+        with zipfile.ZipFile(archive) as source:
+            source.extractall(mesa)
+        extracted.touch()
+
+    # Use the Windows runtime so libgodot needs no Agility SDK sidecars.
+    return ["d3d12=yes", f"mesa_libs={mesa.as_posix()}", "agility_sdk_path="]
 
 
 def webgpu_flags(args, config):
@@ -627,7 +656,6 @@ def build_libgodot(args, platform_config: PlatformConfig):
             f"target={target}",
             "module_mono_enabled=yes",
             f"precision={getattr(args, 'precision', 'single')}",
-            "d3d12=no",
             # iOS is always a static archive; the library_type adds the libgodot entry points (platform/ios/libgodot_ios.mm).
             "library_type=static_library" if is_ios else "library_type=shared_library",
             *([] if is_ios else ["extra_suffix=shared_library"]),
@@ -643,6 +671,7 @@ def build_libgodot(args, platform_config: PlatformConfig):
         ]
         if args.cache_path:
             cmd.append(f"cache_path={args.cache_path}")
+        cmd.extend(d3d12_flags(args, platform_config))
         cmd.extend(webgpu_flags(args, platform_config))
         run_with_live_output(cmd, cwd="godot", description=task_desc)
 

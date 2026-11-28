@@ -71,6 +71,31 @@ class NativePrecisionTests(unittest.TestCase):
 
 
 class BuildOutputTests(unittest.TestCase):
+    def test_windows_editor_and_library_enable_d3d12(self):
+        def download(url, archive, digest):
+            archive.parent.mkdir(parents=True, exist_ok=True)
+            with zipfile.ZipFile(archive, "w") as mesa:
+                mesa.writestr("bin/libNIR.windows.x86_64.lib", b"NIR")
+
+        args = build.parse_arguments(["--target", "template_debug", "--webgpu", "no"])
+        config = build.get_platform_config("windows", "x86_64")
+        with tempfile.TemporaryDirectory() as scratch:
+            old = Path.cwd()
+            try:
+                os.chdir(scratch)
+                with patch.object(build.webgpu, "download", side_effect=download), patch.object(build, "run_with_live_output") as run:
+                    build.build_editor(args, config)
+                    build.build_libgodot(args, config)
+                self.assertEqual(2, run.call_count)
+                for call in run.call_args_list:
+                    command = call.args[0]
+                    self.assertIn("d3d12=yes", command)
+                    self.assertIn("agility_sdk_path=", command)
+                    mesa_path = next(flag.removeprefix("mesa_libs=") for flag in command if flag.startswith("mesa_libs="))
+                    self.assertEqual(b"NIR", (Path(mesa_path) / "bin/libNIR.windows.x86_64.lib").read_bytes())
+            finally:
+                os.chdir(old)
+
     def test_silent_success_and_failure_preserve_exit_codes_and_complete_logs(self):
         with tempfile.TemporaryDirectory() as scratch, patch.object(build, "console", Console(file=io.StringIO(), force_terminal=False)):
             old = Path.cwd()
@@ -95,7 +120,7 @@ class BuildOutputTests(unittest.TestCase):
                 (output / name).write_bytes(b"double native")
                 (output / name.replace(".double", "")).write_bytes(b"single native")
                 args = argparse.Namespace(precision="double", target="template_debug", dev_build="no",
-                                          scu_build="yes", debug_symbols="no", cache_path="")
+                                          scu_build="yes", debug_symbols="no", cache_path="", no_d3d12=True)
                 with patch.object(build, "run_with_live_output") as run:
                     build.build_libgodot(args, build.get_platform_config("windows", "x86_64", "double"))
                 self.assertIn("precision=double", run.call_args.args[0])
