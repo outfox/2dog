@@ -156,7 +156,7 @@ class ReleaseGateTests(unittest.TestCase):
                     else:
                         with self.assertRaisesRegex(ValueError, "promotion is blocked"):
                             release_packages.require_passed_run(manifest, "outfox/2dog")
-                    self.assertIn("repos/outfox/2dog/actions/runs/42/jobs?filter=all&per_page=100", command.call_args.args[0])
+                    self.assertIn("repos/outfox/2dog/actions/runs/42/jobs?filter=all&per_page=30", command.call_args.args[0])
 
     def test_production_gate_requires_the_staged_run_to_finish_green(self):
         manifest = dict(run_id="42", run_attempt="2", commit="source", tag="v4.7.2.205")

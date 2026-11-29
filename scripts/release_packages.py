@@ -99,8 +99,9 @@ def require_passed_run(manifest, repo):
             or int(source["run_attempt"]) < int(manifest["run_attempt"])):
         raise ValueError(f"The staged CI run {run} has not completed successfully "
                          f"({source['status']}, {source['conclusion']}); promotion is blocked")
+    # Pages of 100 time out (HTTP 502) on GitHub's side once a retried run holds well over 100 jobs.
     pages = json.loads(subprocess.check_output(["gh", "api", "--paginate", "--slurp",
-                    f"repos/{repo}/actions/runs/{run}/jobs?filter=all&per_page=100"], text=True))
+                    f"repos/{repo}/actions/runs/{run}/jobs?filter=all&per_page=30"], text=True))
     for gate in PROMOTION_GATES:
         jobs = [job for page in pages for job in page["jobs"]
                 if job["name"] == gate or job["name"].startswith(f"{gate} / ")]
