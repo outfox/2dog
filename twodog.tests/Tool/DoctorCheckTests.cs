@@ -84,6 +84,62 @@ public class DoctorCheckTests : IDisposable
     }
 
     [Theory]
+    [InlineData("web", "net10.0", "godot-web-threads")]
+    [InlineData("blazor", "net11.0", "godot-web-threads-net11")]
+    public void BrowserCache_UsesConfiguredThreadModePrecisionAndActiveReferences(string kind, string framework, string bundledFolder)
+    {
+        var dir = Scaffold($"--{kind}", "--double-precision");
+        var host = $"Game.{kind}";
+        var path = Path.Combine(dir, kind == "blazor" ? Hosts.BlazorClientProject(host) : $"{host}/{host}.csproj");
+        var props = Path.GetRelativePath(Path.GetDirectoryName(path)!, Path.Combine(dir, "Directory.Build.props"));
+        HostChecks.AddProperties(Path.Combine(dir, "Directory.Build.props"), ("TwoDogWebThreads", "true"));
+        File.WriteAllText(path, $$"""
+            <Project>
+                <Import Project="{{props}}" />
+                <PropertyGroup>
+                    <TargetFramework>{{framework}}</TargetFramework>
+                    <RuntimeIdentifier>browser-wasm</RuntimeIdentifier>
+                    <GodotProjectDir>..</GodotProjectDir>
+                    <WasmEnableThreads>false</WasmEnableThreads>
+                    <WasmEnableThreads Condition="'$(Configuration)' == 'Release'">$(TwoDogWebThreads)</WasmEnableThreads>
+                </PropertyGroup>
+                <ItemGroup>
+                    <PackageReference Include="2dog.browser-wasm.double" Condition="'$(WasmEnableThreads)' != 'true'" />
+                    <PackageReference Include="2dog.browser-wasm.threads.double" Condition="'$(WasmEnableThreads)' == 'true'" />
+                </ItemGroup>
+            </Project>
+            """);
+        foreach (var (id, version) in new[] { ("2dog.engine", ToolVersions.TwoDogVersion), ("2dog.tools", ToolVersions.NativesVersion),
+                     ("2dog.win-x64.editor", ToolVersions.NativesVersion), ("2dog.browser-wasm.release", ToolVersions.NativesVersion) })
+            Directory.CreateDirectory(Path.Combine(_cache, id + ".double", version));
+        Directory.CreateDirectory(Path.Combine(_cache, "2dog.browser-wasm.threads.release", ToolVersions.NativesVersion));
+
+        var probes = Runner();
+        var runner = new FakeProcessRunner(r => r.Args.Contains("msbuild") ? ProcessRunner.Default.Run(r) : probes.Run(r));
+        Finding[] Check(string configuration) => EnvironmentChecks.Run(new DoctorContext
+        {
+            Project = ProjectModel.Load(dir), Options = new() { BuildTarget = host, Configuration = configuration },
+            Runner = runner, Env = new FakeEnvironment(),
+        }).Where(f => f.Id == "env.packages-restored").ToArray();
+
+        Assert.Equal(Severity.Pass, Assert.Single(Check("Debug")).Severity);
+        var missing = Assert.Single(Check("Release"));
+        Assert.Equal(Severity.Warn, missing.Severity);
+        Assert.Contains("2dog.browser-wasm.threads.release.double", missing.Title);
+
+        File.WriteAllText(path, File.ReadAllText(path).Replace("2dog.browser-wasm.threads.double", "2dog.browser-wasm.double"));
+        Assert.Contains(missing, Check("Release"));
+        Directory.CreateDirectory(Path.Combine(_cache, "2dog.browser-wasm.threads.release.double", ToolVersions.NativesVersion));
+        var stale = Assert.Single(Check("Release"));
+        Assert.Equal(Severity.Warn, stale.Severity);
+        Assert.Contains("2dog.browser-wasm.threads.double", stale.Remedy);
+        var bundled = Directory.CreateDirectory(Path.Combine(_cache, "2dog.browser-wasm.release.double", ToolVersions.NativesVersion,
+            bundledFolder, "libgodot"));
+        File.WriteAllText(Path.Combine(bundled.FullName, "libgodot.a"), "");
+        Assert.Equal(Severity.Pass, Assert.Single(Check("Release")).Severity);
+    }
+
+    [Theory]
     [InlineData("2dog", "TwoDogVariant", "editor", false)]
     [InlineData("android", "TwoDogVariant", "editor", true)]
     [InlineData("web", "TwoDogWebVariant", "editor", true)]

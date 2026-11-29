@@ -148,26 +148,53 @@ internal static class EnvironmentChecks
 
         if (ctx.Versions.TryGetValue("TwoDogVersion", out var engine) && ctx.GlobalPackages is { } cache)
         {
-            var expected = new List<(string Id, PackageVersion Version)> { ("2dog.engine", engine) };
+            bool? useDouble;
+            try { useDouble = BuildSettings.IsDouble(project.Dir); }
+            catch (Exception ex) when (ex is System.Xml.XmlException or IOException or UnauthorizedAccessException) { useDouble = null; }
+            if (useDouble is null)
+            {
+                yield return new Finding("env.packages-restored", c, Severity.Info, "could not read the project's package precision");
+                yield break;
+            }
+            var suffix = useDouble.Value ? ".double" : "";
+            var expected = new HashSet<(string Id, PackageVersion Version)> { ("2dog.engine" + suffix, engine) };
+            var checkedAll = true;
             if (ctx.Versions.TryGetValue("TwoDogNativesVersion", out var natives))
             {
-                expected.Add(("2dog.tools", natives));
-                if (SupportedRids.Contains(rid)) expected.Add(($"2dog.{rid}.editor", natives));
+                expected.Add(("2dog.tools" + suffix, natives));
+                if (SupportedRids.Contains(rid)) expected.Add(($"2dog.{rid}.editor{suffix}", natives));
                 foreach (var host in ctx.BuildHosts.Where(h => h.IsWebLike))
                 {
-                    var doc = host.ClientDoc ?? host.Doc;
-                    var threaded = doc != null
-                        && string.Equals(MsBuildXml.Property(doc, "WasmEnableThreads"), "true", StringComparison.OrdinalIgnoreCase)
-                        && VersionRewriter.References(doc).Any(p => p.Id.StartsWith("2dog.browser-wasm.threads", StringComparison.OrdinalIgnoreCase));
-                    var package = threaded ? "2dog.browser-wasm.threads.release" : "2dog.browser-wasm.release";
-                    if (!expected.Contains((package, natives))) expected.Add((package, natives));
+                    var path = host.Kind == HostKind.Blazor ? host.ClientCsprojPath : host.CsprojPath;
+                    if (path == null || ctx.BrowserSettings(path) is not { } settings)
+                    {
+                        checkedAll = false;
+                        yield return new Finding("env.packages-restored", c, Severity.Info,
+                            $"could not evaluate browser package settings for {host.Folder} ({ctx.Options.Configuration})");
+                        continue;
+                    }
+                    var package = "2dog.browser-wasm.release" + suffix;
+                    if (settings.Threaded && (settings.SingleReference is null ||
+                        !HasBundledThreads(ctx.Env, cache, package, natives, settings.Framework)))
+                    {
+                        package = "2dog.browser-wasm.threads.release" + suffix;
+                        if (settings.SingleReference is { } stale)
+                        {
+                            checkedAll = false;
+                            yield return new Finding("env.packages-restored", c, Severity.Warn,
+                                $"{host.Folder} enables WasmEnableThreads but references {stale}",
+                                Remedy: $"select 2dog.browser-wasm.threads{suffix} when WasmEnableThreads is true",
+                                Path: Path.GetRelativePath(project.Dir, path));
+                        }
+                    }
+                    expected.Add((package, natives));
                 }
             }
 
             var missing = expected.Where(e => !Restored(ctx.Env, cache, e.Id, e.Version)).Select(e => $"{e.Id} {e.Version}").ToList();
-            if (missing.Count == 0)
+            if (missing.Count == 0 && checkedAll)
                 yield return Finding.Pass("env.packages-restored", c, "packages restored");
-            else
+            else if (missing.Count != 0)
                 yield return new Finding("env.packages-restored", c, Severity.Warn,
                     $"{missing.Count} package(s) not in the NuGet cache: {string.Join(", ", missing)}",
                     "the import step and the native copy need them at build time", "dotnet restore");
@@ -284,6 +311,17 @@ internal static class EnvironmentChecks
             var other => other.ToString().ToLowerInvariant(),
         };
         return $"{os}-{arch}";
+    }
+
+    private static bool HasBundledThreads(IEnvironment env, string cache, string package, PackageVersion version, string? framework)
+    {
+        var folder = framework?.ToLowerInvariant() switch
+        {
+            "net10.0" => "godot-web-threads",
+            "net11.0" => "godot-web-threads-net11",
+            _ => null,
+        };
+        return folder != null && env.FileExists(Path.Combine(cache, package, version.Normalized, folder, "libgodot", "libgodot.a"));
     }
 
     /// <summary>NuGet lowercases ids and normalizes versions (4.7.2.0 becomes 4.7.2) in the cache layout.</summary>
