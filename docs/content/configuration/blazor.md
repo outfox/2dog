@@ -23,7 +23,11 @@ It normally sets `GodotProjectDir=../..`; see the
 | `WasmEmitSymbolMap`          | `false` in Release, `true` otherwise               | Include native symbols for stack traces; explicit settings override the default                        |
 | `WasmInitialHeapSize`        | `256MB`                                            | Initial memory allocation; memory can grow                                                             |
 
-`2dog.browser-wasm` restores both supported native variants. If the payload
+The client restores Debug and Release natives for its target framework.
+An existing threaded Blazor client upgrading to the split packages should change
+its browser reference to `2dog.browser-wasm.threads`, keeping the `.double`
+suffix if used. New templates select it with `WasmEnableThreads`.
+If the payload
 for the selected variant is missing, the build fails. The client SDK manages its own bundle, progress,
 source maps, and compression. `TwoDogWebSizeManifest`, `TwoDogWebStripMaps`,
 and `TwoDogWebPrecompress` apply only to Web and WebXR hosts.

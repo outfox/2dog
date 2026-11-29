@@ -11,6 +11,7 @@
             <ProjectDir ParameterType="System.String" Required="true" />
             <AssetDir ParameterType="System.String" Required="true" />
             <PackageId ParameterType="System.String" Required="true" />
+            <IntegrationSourceId ParameterType="System.String" />
             <MarkerTemplatePath ParameterType="System.String" Required="true" />
             <Precision ParameterType="System.String" Required="true" />
             <GodotVersion ParameterType="System.String" />
@@ -22,6 +23,7 @@
             <Code Type="Fragment" Language="cs"><![CDATA[
                 var suffix = Precision == "double" ? ".double" : "";
                 var baseId = suffix.Length == 0 ? PackageId : PackageId.Substring(0, PackageId.Length - suffix.Length);
+                if (!string.IsNullOrEmpty(IntegrationSourceId)) baseId = IntegrationSourceId;
                 var assets = new List<Microsoft.Build.Framework.ITaskItem>();
                 var imported = "_TwoDogPrecisionImported_" + PackageId.Replace('.', '_').Replace('-', '_');
                 Func<XElement> importMarker = () => new XElement("Import",
@@ -51,7 +53,7 @@
                     {
                         var name = Path.GetFileName(file);
                         // 2dog versions omit Godot's prerelease label, so packages state the Godot version they bind.
-                        var text = File.ReadAllText(file);
+                        var text = File.ReadAllText(file).Replace("__TWODOG_PACKAGE_ID__", PackageId);
                         if (!string.IsNullOrEmpty(GodotVersion)) text = text.Replace("__TWODOG_GODOT_VERSION__", GodotVersion);
                         foreach (var ext in new [] { ".props", ".targets" })
                         {
@@ -113,7 +115,7 @@
     <Target Name="TwoDogStagePrecisionAssets" BeforeTargets="_GetPackageFiles;GenerateNuspec"
             Condition="'$(IsPackable)' == 'true' And $(PackageId.StartsWith('2dog.')) And '$(PackageId)' != '2dog.android' And '$(TwoDogPrecisionNeutral)' != 'true'">
         <StageTwoDogPrecisionAssets ProjectDir="$(MSBuildProjectDirectory)" AssetDir="$(TwoDogPrecisionAssetDir)"
-                                   PackageId="$(PackageId)" Precision="$(TwoDogPrecision)" GodotVersion="$(GodotVersion)"
+                                   IntegrationSourceId="$(TwoDogIntegrationSourceId)" PackageId="$(PackageId)" Precision="$(TwoDogPrecision)" GodotVersion="$(GodotVersion)"
                                    MarkerTemplatePath="$(MSBuildThisFileDirectory)2dog.precision.props">
             <Output TaskParameter="Assets" ItemName="_TwoDogPrecisionAsset" />
         </StageTwoDogPrecisionAssets>

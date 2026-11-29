@@ -1,0 +1,36 @@
+<Project>
+    <PropertyGroup>
+        <WebPackageId>2dog.browser-wasm$(WebThreadSuffix)</WebPackageId>
+        <WebPackageId Condition="'$(WebVariant)' != ''">$(WebPackageId).$(WebVariant)</WebPackageId>
+        <PackageId>$(WebPackageId)$(TwoDogPackageSuffix)</PackageId>
+        <Description>Godot browser WebAssembly $(WebVariant) package. Restores native libraries for the host framework.</Description>
+        <GeneratePackageOnBuild Condition="'$(WebVariant)' == ''">false</GeneratePackageOnBuild>
+        <NuspecFile>twodog.browser-wasm.nuspec</NuspecFile>
+        <NuspecFile Condition="'$(WebVariant)' != ''">browser-variant.nuspec</NuspecFile>
+        <NuspecProperties>id=$(PackageId);baseId=$(WebPackageId);version=$(Version);authors=$(Authors);description=$(Description);precision=$(TwoDogPackageSuffix)</NuspecProperties>
+        <TwoDogIntegrationSourceId Condition="'$(WebVariant)' == ''">2dog.browser-wasm</TwoDogIntegrationSourceId>
+        <WebPayloadName>web$(WebThreadSuffix.Replace('.', '-'))</WebPayloadName>
+        <WebGateVariant Condition="'$(WebVariant)' == ''">release</WebGateVariant>
+        <WebGateVariant Condition="'$(WebVariant)' != ''">$(WebVariant)</WebGateVariant>
+        <IsPackable Condition="'$(ForcePackAllPlatforms)' != 'true' And !Exists('$(GodotBinDir)$(WebPayloadName)/template_$(WebGateVariant)/libgodot/libgodot.a')">false</IsPackable>
+    </PropertyGroup>
+    <!-- The solution packs every browser project. A standalone pack builds its dependency packages here. -->
+    <ItemGroup Condition="'$(IsPackable)' == 'true' And '$(BuildingSolutionFile)' != 'true'">
+        <ProjectReference Include="twodog.browser-wasm$(WebThreadSuffix).debug.csproj;twodog.browser-wasm$(WebThreadSuffix).release.csproj"
+                          Condition="'$(WebVariant)' == ''" PrivateAssets="all"/>
+        <ProjectReference Include="$(MSBuildProjectName).net10.csproj"
+                          Condition="'$(WebVariant)' != ''" PrivateAssets="all"/>
+        <ProjectReference Include="$(MSBuildProjectName).net11.csproj"
+                          Condition="'$(WebVariant)' != '' And !$(GodotVersion.StartsWith('4.7.'))" PrivateAssets="all"/>
+    </ItemGroup>
+    <Target Name="TwoDogWebNet10Only" BeforeTargets="GenerateNuspec"
+            Condition="'$(WebVariant)' != '' And $(GodotVersion.StartsWith('4.7.'))">
+        <PropertyGroup>
+            <NuspecFile>$(IntermediateOutputPath)browser-net10.nuspec</NuspecFile>
+            <NuspecBasePath>$(MSBuildProjectDirectory)</NuspecBasePath>
+        </PropertyGroup>
+        <Copy SourceFiles="browser-variant.nuspec" DestinationFiles="$(NuspecFile)"/>
+        <!-- An empty net11 group prevents NuGet from falling back to the net10 archive. -->
+        <XmlPoke XmlInputPath="$(NuspecFile)" Query="//*[local-name()='group' and @targetFramework='net11.0']" Value=""/>
+    </Target>
+</Project>

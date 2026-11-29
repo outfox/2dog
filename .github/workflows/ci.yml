@@ -288,7 +288,7 @@ jobs:
         if: matrix.precision == 'single' && needs.check-natives.outputs.line != '4.7'
         run: |
           for variant in debug release; do
-            unzip -tq packages/2dog.browser-wasm."$variant".[0-9]*.nupkg \
+            unzip -tq packages/2dog.browser-wasm.threads."$variant".net10.[0-9]*.nupkg \
               godot-web-threads/libgodot/emdawnwebgpu/emdawnwebgpu.port.py
           done
 

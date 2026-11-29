@@ -153,7 +153,15 @@ internal static class EnvironmentChecks
             {
                 expected.Add(("2dog.tools", natives));
                 if (SupportedRids.Contains(rid)) expected.Add(($"2dog.{rid}.editor", natives));
-                if (ctx.BuildHosts.Any(h => h.IsWebLike)) expected.Add(("2dog.browser-wasm.release", natives));
+                foreach (var host in ctx.BuildHosts.Where(h => h.IsWebLike))
+                {
+                    var doc = host.ClientDoc ?? host.Doc;
+                    var threaded = doc != null
+                        && string.Equals(MsBuildXml.Property(doc, "WasmEnableThreads"), "true", StringComparison.OrdinalIgnoreCase)
+                        && VersionRewriter.References(doc).Any(p => p.Id.StartsWith("2dog.browser-wasm.threads", StringComparison.OrdinalIgnoreCase));
+                    var package = threaded ? "2dog.browser-wasm.threads.release" : "2dog.browser-wasm.release";
+                    if (!expected.Contains((package, natives))) expected.Add((package, natives));
+                }
             }
 
             var missing = expected.Where(e => !Restored(ctx.Env, cache, e.Id, e.Version)).Select(e => $"{e.Id} {e.Version}").ToList();

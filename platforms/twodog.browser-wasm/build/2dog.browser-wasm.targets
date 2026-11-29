@@ -2,8 +2,11 @@
     <!-- browser-wasm meta package: statically links libgodot.a into `dotnet publish -r browser-wasm`, deploys the
          boot shell and exports the game .pck on the host desktop. Inert unless RuntimeIdentifier == browser-wasm. -->
 
-    <!-- Discover package version from this .targets location -->
+    <!-- The source checkout imports this file directly; NuGet imports the copy stamped during pack. -->
     <PropertyGroup>
+        <_TwoDogWebGodotVersion>__TWODOG_GODOT_VERSION__</_TwoDogWebGodotVersion>
+        <_TwoDogWebGodotVersion Condition="$(_TwoDogWebGodotVersion.StartsWith('__'))">$(GodotVersion)</_TwoDogWebGodotVersion>
+        <_TwoDogWebImportedHost>__TWODOG_PACKAGE_ID__</_TwoDogWebImportedHost>
         <_TwoDogWebTargetsDir>$(MSBuildThisFileDirectory.TrimEnd('\').TrimEnd('/'))</_TwoDogWebTargetsDir>
         <TwoDogWebPackageVersion Condition="'$(TwoDogWebPackageVersion)' == ''">$([System.IO.Path]::GetFileName($([System.IO.Path]::GetDirectoryName('$(_TwoDogWebTargetsDir)'))))</TwoDogWebPackageVersion>
     </PropertyGroup>
@@ -13,13 +16,12 @@
         <!-- WasmEnableThreads selects .NET's multithreaded runtime pack, which runs Main on a worker (the deputy
              thread); it needs the matching Godot build (threads=yes proxy_to_pthread=yes, see build-godot.py).
              The two cannot be mixed: a -pthread archive only links into a threaded runtime. -->
-        <_TwoDogWebPayloadName Condition="'$(WasmEnableThreads)' == 'true'">web-threads</_TwoDogWebPayloadName>
-        <_TwoDogWebPayloadName Condition="'$(WasmEnableThreads)' != 'true'">web</_TwoDogWebPayloadName>
-        <!-- libgodot.a links into the runtime, so each .NET version has a payload built with its emscripten. -->
-        <!-- From TargetFramework: source checkouts import this file before the SDK infers TargetFrameworkVersion. -->
-        <_TwoDogWebPayloadName Condition="'$(TargetFramework)' != '' And $([MSBuild]::VersionGreaterThanOrEquals($([MSBuild]::GetTargetFrameworkVersion('$(TargetFramework)')), '11.0'))">$(_TwoDogWebPayloadName)-net11</_TwoDogWebPayloadName>
-        <_TwoDogWebDebugPackageDir>$(NuGetPackageRoot)/2dog.browser-wasm.debug$(TwoDogPackageSuffix)/$(TwoDogWebPackageVersion)/godot-$(_TwoDogWebPayloadName)/</_TwoDogWebDebugPackageDir>
-        <_TwoDogWebReleasePackageDir>$(NuGetPackageRoot)/2dog.browser-wasm.release$(TwoDogPackageSuffix)/$(TwoDogWebPackageVersion)/godot-$(_TwoDogWebPayloadName)/</_TwoDogWebReleasePackageDir>
+        <_TwoDogWebThreadSuffix Condition="'$(WasmEnableThreads)' == 'true'">.threads</_TwoDogWebThreadSuffix>
+        <_TwoDogWebTargetVersion Condition="'$(TargetFramework)' != ''">$([MSBuild]::GetTargetFrameworkVersion('$(TargetFramework)'))</_TwoDogWebTargetVersion>
+        <_TwoDogWebFramework>net10</_TwoDogWebFramework>
+        <_TwoDogWebFramework Condition="'$(_TwoDogWebTargetVersion)' != '' And $([MSBuild]::VersionGreaterThanOrEquals('$(_TwoDogWebTargetVersion)', '11.0'))">net11</_TwoDogWebFramework>
+        <_TwoDogWebPayloadName>web$(_TwoDogWebThreadSuffix.Replace('.', '-'))</_TwoDogWebPayloadName>
+        <_TwoDogWebPayloadName Condition="'$(_TwoDogWebFramework)' == 'net11'">$(_TwoDogWebPayloadName)-net11</_TwoDogWebPayloadName>
 
         <TwoDogWebVariant Condition="'$(TwoDogWebVariant)' == '' And '$(Configuration)' == 'Debug'">debug</TwoDogWebVariant>
         <TwoDogWebVariant Condition="'$(TwoDogWebVariant)' == '' And '$(Configuration)' == 'Editor'">editor</TwoDogWebVariant>
@@ -29,8 +31,10 @@
         <_TwoDogWebBuildVariant Condition="'$(TwoDogWebVariant)' == 'release'">template_release</_TwoDogWebBuildVariant>
 
         <!-- Resolve payload dir: NuGet package first, source checkout fallback -->
-        <TwoDogWebNativeDir Condition="'$(TwoDogWebNativeDir)' == '' And '$(TwoDogWebVariant)' == 'debug' And Exists('$(_TwoDogWebDebugPackageDir)libgodot/libgodot.a')">$(_TwoDogWebDebugPackageDir)</TwoDogWebNativeDir>
-        <TwoDogWebNativeDir Condition="'$(TwoDogWebNativeDir)' == '' And '$(TwoDogWebVariant)' == 'release' And Exists('$(_TwoDogWebReleasePackageDir)libgodot/libgodot.a')">$(_TwoDogWebReleasePackageDir)</TwoDogWebNativeDir>
+        <_TwoDogWebHostPackage>2dog.browser-wasm$(_TwoDogWebThreadSuffix)</_TwoDogWebHostPackage>
+        <_TwoDogWebPackageId>$(_TwoDogWebHostPackage).$(TwoDogWebVariant).$(_TwoDogWebFramework)$(TwoDogPackageSuffix)</_TwoDogWebPackageId>
+        <_TwoDogWebPackageDir>$(NuGetPackageRoot)/$(_TwoDogWebPackageId)/$(TwoDogWebPackageVersion)/godot-$(_TwoDogWebPayloadName)/</_TwoDogWebPackageDir>
+        <TwoDogWebNativeDir Condition="'$(TwoDogWebNativeDir)' == '' And Exists('$(_TwoDogWebPackageDir)libgodot/libgodot.a')">$(_TwoDogWebPackageDir)</TwoDogWebNativeDir>
         <TwoDogWebNativeDir Condition="'$(TwoDogWebNativeDir)' == '' And '$(_TwoDogWebBuildVariant)' != '' And Exists('$(MSBuildThisFileDirectory)../../../godot/bin/$(TwoDogNativeOutputSubdir)/$(_TwoDogWebPayloadName)/$(_TwoDogWebBuildVariant)/libgodot/libgodot.a')">$(MSBuildThisFileDirectory)../../../godot/bin/$(TwoDogNativeOutputSubdir)/$(_TwoDogWebPayloadName)/$(_TwoDogWebBuildVariant)/</TwoDogWebNativeDir>
         <_TwoDogWebGpuPort Condition="Exists('$(TwoDogWebNativeDir)libgodot/emdawnwebgpu/emdawnwebgpu.port.py')">$([System.IO.Path]::GetFullPath('$(TwoDogWebNativeDir)libgodot/emdawnwebgpu/emdawnwebgpu.port.py').Replace('\', '/'))</_TwoDogWebGpuPort>
         <_TwoDogWebGpuExterns Condition="'$(_TwoDogWebGpuPort)' != ''">$([System.IO.Path]::GetFullPath('$(TwoDogWebNativeDir)libgodot/emdawnwebgpu/webgpu/src/webgpu-externs.js').Replace('\', '/'))</_TwoDogWebGpuExterns>
@@ -188,6 +192,10 @@
     <Target Name="TwoDogWebCheckNativeDir"
             BeforeTargets="PrepareForBuild;Build;Publish"
             Condition="'$(RuntimeIdentifier)' == 'browser-wasm' And '$(DesignTimeBuild)' != 'true'">
+        <Error Condition="$(_TwoDogWebImportedHost.StartsWith('2dog.')) And '$(_TwoDogWebImportedHost)' != '$(_TwoDogWebHostPackage)$(TwoDogPackageSuffix)'"
+               Text="TwoDog: WasmEnableThreads requires $(_TwoDogWebHostPackage)$(TwoDogPackageSuffix). Update the browser PackageReference and restore."/>
+        <Error Condition="$(_TwoDogWebGodotVersion.StartsWith('4.7.')) And '$(_TwoDogWebTargetVersion)' != '10.0'"
+               Text="TwoDog: Godot 4.7 browser hosts require net10.0. Select net10.0 or use the Godot 4.8 line."/>
         <Error Condition="'$(TwoDogWebVariant)' == 'editor'"
                Text="TwoDog: the editor native variant is not available for Web hosts. Use Debug or Release, or explicitly set TwoDogWebVariant to debug or release."/>
         <Error Condition="'$(TwoDogWebBlazor)' != 'true' And '$(UsingMicrosoftNETSdkWebAssembly)' != 'true' And $([MSBuild]::VersionGreaterThanOrEquals('$(TargetFrameworkVersion)', '11.0'))"
@@ -195,7 +203,7 @@
         <Error Condition="'$(TwoDogWebVariant)' != 'release' And '$(TwoDogWebVariant)' != 'debug'"
                Text="TwoDog: invalid TwoDogWebVariant '$(TwoDogWebVariant)'. Allowed values for Web hosts: release, debug."/>
         <Error Condition="'$(TwoDogWebNativeDir)' == '' Or !Exists('$(TwoDogWebNativeDir)libgodot/libgodot.a')"
-               Text="TwoDog: $(TwoDogWebVariant) web payload (libgodot.a) not found. Searched the 2dog.browser-wasm.$(TwoDogWebVariant) package v$(TwoDogWebPackageVersion) and the source checkout (godot/bin/$(_TwoDogWebPayloadName)/$(_TwoDogWebBuildVariant)/). Restore the 2dog.browser-wasm package or build the matching web natives; another variant will not be substituted."/>
+               Text="TwoDog: $(TwoDogWebVariant) web payload (libgodot.a) not found. Searched the $(_TwoDogWebPackageId) package v$(TwoDogWebPackageVersion) and the source checkout (godot/bin/$(_TwoDogWebPayloadName)/$(_TwoDogWebBuildVariant)/). Restore $(_TwoDogWebHostPackage)$(TwoDogPackageSuffix) or build the matching web natives; another variant will not be substituted."/>
     </Target>
 
     <UsingTask TaskName="TwoDogSetWebRendererDefault" TaskFactory="RoslynCodeTaskFactory"

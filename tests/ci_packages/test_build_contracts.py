@@ -123,6 +123,23 @@ class ReleaseGateTests(unittest.TestCase):
             (root / f"native-build-{precision}.json").write_text(json.dumps(dict(
                 precision=precision, identity="a" * 64, tag="godot-" + "a" * 64 + ("-double" if precision == "double" else ""))))
 
+    def test_older_manifests_and_the_net10_only_line(self):
+        _, old = release_packages.expected_packages(split_web=False)
+        _, net10 = release_packages.expected_packages(net11=False)
+        _, current = release_packages.expected_packages()
+        self.assertEqual(current - net10, {name for name in current if ".net11" in name})
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            self.feed(root)
+            files = release_packages.validate(root, "v4.8.0.200-beta3")
+            for name in current - old:
+                asset = f"{name}.4.8.0.199.nupkg"
+                (root / asset).unlink()
+                del files[asset]
+            release_packages.validate(root, "v4.8.0.200-beta3", dict(tag="v4.8.0.200-beta3", files=files))
+            with self.assertRaisesRegex(ValueError, "Incomplete release"):
+                release_packages.validate(root, "v4.8.0.200-beta3")
+
     def test_release_requires_both_precisions_and_all_integrations(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

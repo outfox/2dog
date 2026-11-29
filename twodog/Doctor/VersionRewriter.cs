@@ -41,6 +41,7 @@ internal static class VersionRewriter
             ["Microsoft.Maui.Controls"] = ("TwoDogMauiVersion", false),
             ["2dog.blazor"] = ("TwoDogVersion", false),
             ["2dog.qt"] = ("TwoDogVersion", false),
+            ["2dog.browser-wasm.threads"] = ("TwoDogNativesVersion", true),
             ["2dog.browser-wasm"] = ("TwoDogNativesVersion", true),
             ["2dog.android"] = ("TwoDogNativesVersion", true),
             ["2dog.android-arm64"] = ("TwoDogNativesVersion", true),

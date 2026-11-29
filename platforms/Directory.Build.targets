@@ -1,7 +1,7 @@
 <Project>
     <!-- Computed properties that depend on platform-specific inputs from individual csproj files -->
     <!-- Skip for meta packages that already define their own PackageId -->
-    <PropertyGroup Condition="'$(PlatformRID)' != '' And '$(PlatformOS)' != 'web'">
+    <PropertyGroup Condition="'$(PlatformRID)' != ''">
         <!-- Package ID: 2dog.<rid>[.suffix] -->
         <PackageId>2dog.$(PlatformRID)$(PackageSuffix)$(TwoDogPackageSuffix)</PackageId>
 
@@ -30,41 +30,6 @@
         <!-- Android and iOS are opt-in and not engine dependencies. Never let CI's force-pack publish empty stubs. -->
         <IsPackable Condition="'$(PlatformOS)' == 'android' And '$(ForcePackAllPlatforms)' == 'true' And (!Exists('$(NativeLibPath)') Or !Exists('$(GodotBinDir)android/$(BuildVariant)/$(PlatformArch)/libc++_shared.so'))">false</IsPackable>
         <IsPackable Condition="'$(PlatformOS)' == 'ios' And '$(ForcePackAllPlatforms)' == 'true' And !Exists('$(NativeLibPath)')">false</IsPackable>
-    </PropertyGroup>
-
-    <!-- Web variants pack a payload directory (static archive + JS glue + boot shell) under godot-web/, and the
-         WasmEnableThreads build under godot-web-threads/; the runtime host never loads them, so the
-         runtimes/<rid>/native convention does not apply. -->
-    <PropertyGroup Condition="'$(PlatformRID)' != '' And '$(PlatformOS)' == 'web'">
-        <PackageId>2dog.$(PlatformRID)$(PackageSuffix)$(TwoDogPackageSuffix)</PackageId>
-        <WebPayloadDir>$(GodotBinDir)web/$(BuildVariant)/</WebPayloadDir>
-        <WebThreadsPayloadDir>$(GodotBinDir)web-threads/$(BuildVariant)/</WebThreadsPayloadDir>
-        <IsPackable Condition="'$(ForcePackAllPlatforms)' != 'true' And !Exists('$(WebPayloadDir)libgodot/libgodot.a')">false</IsPackable>
-    </PropertyGroup>
-
-    <ItemGroup Condition="'$(PlatformRID)' != '' And '$(PlatformOS)' == 'web'">
-        <None Include="$(WebPayloadDir)**"
-              Pack="true"
-              PackagePath="godot-web/"
-              Visible="false"/>
-        <None Include="$(WebThreadsPayloadDir)**"
-              Pack="true"
-              PackagePath="godot-web-threads/"
-              Visible="false"/>
-        <!-- The same payloads for net11.0 hosts, built with that runtime pack's emscripten. -->
-        <None Include="$(GodotBinDir)web-net11/$(BuildVariant)/**"
-              Pack="true"
-              PackagePath="godot-web-net11/"
-              Visible="false"/>
-        <None Include="$(GodotBinDir)web-threads-net11/$(BuildVariant)/**"
-              Pack="true"
-              PackagePath="godot-web-threads-net11/"
-              Visible="false"/>
-    </ItemGroup>
-
-    <!-- Meta packages don't have native libraries, so close the conditional PropertyGroup above -->
-    <PropertyGroup Condition="'$(PlatformRID)' == ''">
-        <!-- Meta packages define their own PackageId and IsPackable -->
     </PropertyGroup>
 
     <!-- Include native library in the package using NuGet runtimes convention -->

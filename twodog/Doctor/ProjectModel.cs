@@ -16,6 +16,7 @@ internal sealed class HostModel
     /// <summary>The Blazor client project nested inside a Blazor host, when present.</summary>
     public string? ClientCsprojPath { get; init; }
     public string? ClientText { get; init; }
+    public XDocument? ClientDoc { get; init; }
 
     public bool IsWebLike => twodog.cli.Hosts.IsWebLike(Kind);
 
@@ -114,6 +115,7 @@ internal sealed class ProjectModel
             var text = TryRead(dir, csproj, problems);
             var doc = text is null ? null : TryParse(text, csproj, problems);
             string? clientPath = null, clientText = null;
+            XDocument? clientDoc = null;
             if (existing.Kind == HostKind.Blazor)
             {
                 var candidate = Path.Combine(dir, twodog.cli.Hosts.BlazorClientProject(existing.Folder).Replace('/', Path.DirectorySeparatorChar));
@@ -121,8 +123,7 @@ internal sealed class ProjectModel
                 {
                     clientPath = candidate;
                     clientText = TryRead(dir, candidate, problems);
-                    // The checks read the text; parsing here is what turns a malformed client into a load problem.
-                    if (clientText != null) TryParse(clientText, candidate, problems);
+                    if (clientText != null) clientDoc = TryParse(clientText, candidate, problems);
                 }
             }
 
@@ -136,6 +137,7 @@ internal sealed class ProjectModel
                 Packages = doc is null ? [] : VersionRewriter.References(doc),
                 ClientCsprojPath = clientPath,
                 ClientText = clientText,
+                ClientDoc = clientDoc,
             });
         }
 

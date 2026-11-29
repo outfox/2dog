@@ -22,13 +22,20 @@ def inspect(path):
         return metadata.findtext("{*}id").lower(), metadata.findtext("{*}version")
 
 
-def expected_packages():
+def expected_packages(*, net11=True, split_web=True):
     managed = {"2dog", *(f"2dog.{name}" for name in (
         "templates", "godotsharp", "godotsharp.editor", "engine", "avalonia", "blazor", "qt", "repl", "gdunit", "xunit", "nunit", "maui", "ios"))}
     native = {"2dog.android"}
     for precision in ("", ".double"):
         managed.update(f"2dog.{name}{precision}" for name in ("engine", "godotsharp", "godotsharp.editor", "gdunit"))
         native.add(f"2dog.tools{precision}")
+        if split_web:
+            native.add(f"2dog.browser-wasm.threads{precision}")
+            for variant in ("debug", "release"):
+                native.add(f"2dog.browser-wasm.threads.{variant}{precision}")
+                for mode in ("", ".threads"):
+                    for framework in (("net10", "net11") if net11 else ("net10",)):
+                        native.add(f"2dog.browser-wasm{mode}.{variant}.{framework}{precision}")
         for rid, variants in (("win-x64", ("debug", "release", "editor")), ("linux-x64", ("debug", "release", "editor")),
                               ("osx-arm64", ("debug", "release", "editor")), ("browser-wasm", ("debug", "release")),
                               ("android-arm64", ("debug", "release")), ("android-x64", ("debug", "release")),
@@ -48,7 +55,9 @@ def validate(feed, tag, manifest=None):
         if path.name.lower() != f"{name}.{version}.nupkg".lower():
             raise ValueError(f"Package filename disagrees with its ID/version: {path.name}")
         packages[name] = (path, version)
-    managed, native = expected_packages()
+    # Previously staged releases have their original package set and immutable checksums.
+    split_web = manifest is None or any(name.startswith("2dog.browser-wasm.threads.") for name in manifest["files"])
+    managed, native = expected_packages(net11=not tag.startswith("v4.7."), split_web=split_web)
     if missing := (managed | native) - packages.keys():
         raise ValueError(f"Incomplete release: {', '.join(sorted(missing))}")
     if unexpected := packages.keys() - (managed | native):

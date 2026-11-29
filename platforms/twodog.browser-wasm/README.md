@@ -27,6 +27,11 @@ bundle.
   leaves layout and boot to Blazor; `2dog.blazor`'s `GodotView` starts the
   engine (`dnx 2dog new MyGame --blazor`)
 
+Threaded hosts use `2dog.browser-wasm.threads` with
+`<WasmEnableThreads>true</WasmEnableThreads>`. Keep the `.double` suffix on
+double-precision projects. The templates select the package during restore.
+Godot 4.7 supports .NET 10 browser hosts. Godot 4.8 supports .NET 10 and 11.
+
 ## Usage
 
 ```

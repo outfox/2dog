@@ -1,0 +1,8 @@
+<Project Sdk="Microsoft.NET.Sdk">
+    <PropertyGroup>
+        <WebThreadSuffix>.threads</WebThreadSuffix>
+        <WebVariant>release</WebVariant>
+        <WebFramework>net11</WebFramework>
+    </PropertyGroup>
+    <Import Project="browser-payload.props"/>
+</Project>

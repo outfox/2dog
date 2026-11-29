@@ -18,6 +18,17 @@
       "platforms\\twodog.osx-arm64\\twodog.osx-arm64.csproj",
 
       "platforms\\twodog.browser-wasm\\twodog.browser-wasm.release.csproj",
+      "platforms\\twodog.browser-wasm\\twodog.browser-wasm.debug.net10.csproj",
+      "platforms\\twodog.browser-wasm\\twodog.browser-wasm.debug.net11.csproj",
+      "platforms\\twodog.browser-wasm\\twodog.browser-wasm.release.net10.csproj",
+      "platforms\\twodog.browser-wasm\\twodog.browser-wasm.release.net11.csproj",
+      "platforms\\twodog.browser-wasm\\twodog.browser-wasm.threads.csproj",
+      "platforms\\twodog.browser-wasm\\twodog.browser-wasm.threads.debug.csproj",
+      "platforms\\twodog.browser-wasm\\twodog.browser-wasm.threads.debug.net10.csproj",
+      "platforms\\twodog.browser-wasm\\twodog.browser-wasm.threads.debug.net11.csproj",
+      "platforms\\twodog.browser-wasm\\twodog.browser-wasm.threads.release.csproj",
+      "platforms\\twodog.browser-wasm\\twodog.browser-wasm.threads.release.net10.csproj",
+      "platforms\\twodog.browser-wasm\\twodog.browser-wasm.threads.release.net11.csproj",
       "platforms\\twodog.browser-wasm\\twodog.browser-wasm.debug.csproj",
       "platforms\\twodog.browser-wasm\\twodog.browser-wasm.csproj",
 
