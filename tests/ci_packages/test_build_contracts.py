@@ -113,21 +113,28 @@ class ReleaseGateTests(unittest.TestCase):
                 self.assertEqual(0, result.returncode, result.stdout + result.stderr)
                 self.assertIn(result.stdout.strip().lower(), managed)
 
-    def feed(self, root):
+    def feed(self, root, line="4.8.0"):
         managed, native = release_packages.expected_packages()
         for name in managed | native:
-            version = "4.8.0.200-beta3" if name in managed else "4.8.0.199"
+            if line == "4.7.2" and ".net11" in name:
+                continue
+            version = f"{line}.200-beta3" if name in managed else f"{line}.199"
             with zipfile.ZipFile(root / f"{name}.{version}.nupkg", "w") as archive:
                 archive.writestr("package.nuspec", f"<package><metadata><id>{name}</id><version>{version}</version></metadata></package>")
         for precision in ("single", "double"):
             (root / f"native-build-{precision}.json").write_text(json.dumps(dict(
                 precision=precision, identity="a" * 64, tag="godot-" + "a" * 64 + ("-double" if precision == "double" else ""))))
 
-    def test_older_manifests_and_the_net10_only_line(self):
+    def test_net10_only_release_feed(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            self.feed(root, line="4.7.2")
+            files = release_packages.validate(root, "v4.7.2.200-beta3")
+            self.assertIn("2dog.browser-wasm.threads.release.net10.double.4.7.2.199.nupkg", files)
+
+    def test_older_manifests(self):
         _, old = release_packages.expected_packages(split_web=False)
-        _, net10 = release_packages.expected_packages(net11=False)
         _, current = release_packages.expected_packages()
-        self.assertEqual(current - net10, {name for name in current if ".net11" in name})
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             self.feed(root)

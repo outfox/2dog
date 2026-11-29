@@ -54,9 +54,10 @@ during restore. In an existing threaded host, change the package reference from
 `2dog.browser-wasm` to `2dog.browser-wasm.threads` (keep `.double` if used).
 Pass the same thread setting to a separate restore and publish.
 
-`Main` and Godot's main loop then run on a Web Worker. `System.Threading` and Godot's `WorkerThreadPool` run in
-parallel. Use `TwoDogWebExportPreset` to select an export preset that has
-`variant/thread_support=true`. The threaded engine has no WebXR.
+`Main` and Godot's main loop then run on a Web Worker. `System.Threading` and
+Godot's `WorkerThreadPool` run in parallel. Use `TwoDogWebExportPreset` to
+select an export preset that has `variant/thread_support=true`. The threaded
+engine has no WebXR.
 
 The setting belongs to each host, so one project can publish a threaded and a
 single-threaded host side by side. `2dog add --web --web-threads` scaffolds a

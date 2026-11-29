@@ -290,6 +290,8 @@ jobs:
           for variant in debug release; do
             unzip -tq packages/2dog.browser-wasm.threads."$variant".net10.[0-9]*.nupkg \
               godot-web-threads/libgodot/emdawnwebgpu/emdawnwebgpu.port.py
+            unzip -tq packages/2dog.browser-wasm.threads."$variant".net11.[0-9]*.nupkg \
+              godot-web-threads-net11/libgodot/emdawnwebgpu/emdawnwebgpu.port.py
           done
 
       - name: Compile every engine configuration

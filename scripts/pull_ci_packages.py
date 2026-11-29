@@ -37,9 +37,9 @@ def build_suffix(run, ref):
 
 
 def versions(suffix):
-    # Read the CI version even when the checkout normally uses a fixed local revision.
+    # Override any suffix from a previous import while keeping this checkout's revision counters.
     props = json.loads(command("dotnet", "msbuild", "twodog.engine/twodog.engine.csproj",
-                               f"-p:TwoDogBuildSuffix={suffix}", "-p:TwoDogLocalRevision=",
+                               f"-p:TwoDogBuildSuffix={suffix}",
                                "-getProperty:GodotVersion", "-getProperty:TwoDogVersion", "-getProperty:NativesVersion",
                                capture=True))["Properties"]
     return props["GodotVersion"], normalize_version(props["TwoDogVersion"]), normalize_version(props["NativesVersion"])
