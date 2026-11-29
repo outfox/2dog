@@ -191,6 +191,7 @@
             'gdextensionLibs': []
         };
         // The threaded build needs SharedArrayBuffer: serve the page with COOP/COEP headers.
+        // Publishing sets this from WasmEnableThreads in the deployed copy.
         const GODOT_THREADS_ENABLED = true;
 
         (function () {

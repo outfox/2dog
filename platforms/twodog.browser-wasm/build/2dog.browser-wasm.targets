@@ -234,6 +234,34 @@
         </Task>
     </UsingTask>
 
+    <!-- The shell's threads flag must match the runtime pack the host published with; a shell copied from another host
+         or kept across a TwoDogWebThreads switch would otherwise check for the wrong browser features. -->
+    <UsingTask TaskName="TwoDogSetWebShellThreads" TaskFactory="RoslynCodeTaskFactory"
+               AssemblyFile="$(MSBuildToolsPath)/Microsoft.Build.Tasks.Core.dll">
+        <ParameterGroup>
+            <ShellFile ParameterType="System.String" Required="true"/>
+            <Threaded ParameterType="System.Boolean"/>
+        </ParameterGroup>
+        <Task>
+            <Using Namespace="System.Text.RegularExpressions"/>
+            <Code Type="Fragment" Language="cs"><![CDATA[
+                if (!File.Exists(ShellFile)) return true;
+                var html = File.ReadAllText(ShellFile);
+                var slot = new Regex(@"const\s+GODOT_THREADS_ENABLED\s*=\s*(true|false)\s*;");
+                if (!slot.IsMatch(html))
+                {
+                    Log.LogMessage(MessageImportance.Normal, "TwoDog: index.html has no 'const GODOT_THREADS_ENABLED = ...;' to set; leaving the shell as written.");
+                    return true;
+                }
+                var value = Threaded ? "true" : "false";
+                var patched = slot.Replace(html, "const GODOT_THREADS_ENABLED = " + value + ";");
+                if (patched == html) return true;
+                File.WriteAllText(ShellFile, patched);
+                Log.LogMessage(MessageImportance.High, "TwoDog: set GODOT_THREADS_ENABLED = " + value + " in the deployed index.html (WasmEnableThreads)");
+            ]]></Code>
+        </Task>
+    </UsingTask>
+
     <!-- The export bakes WebGPU shaders only with a rendering device running the web method; the headless export keeps a
          window-less one when the renderer is requested explicitly. -->
     <UsingTask TaskName="TwoDogReadWebShaderBake" TaskFactory="RoslynCodeTaskFactory"
@@ -305,6 +333,8 @@
         <TwoDogSetWebRendererDefault ProjectFile="$(TwoDogGodotProjectFullPath)/project.godot"
                                     ShellFile="$(WasmAppDir)/godot.js"
                                     WebGpuEnabled="$([System.IO.File]::Exists('$(_TwoDogWebGpuPort)'))"/>
+        <TwoDogSetWebShellThreads ShellFile="$(WasmAppDir)/index.html"
+                                  Threaded="$([MSBuild]::ValueOrDefault('$(WasmEnableThreads)', 'false'))"/>
 
         <!-- Sourcemaps are only fetched with devtools open. Never delete *.symbols here: dotnet.boot.js is a manifest
              and any 404 fails the boot; WasmEmitSymbolMap keeps file and manifest entry out on a fresh relink. -->
