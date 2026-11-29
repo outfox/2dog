@@ -98,7 +98,14 @@ internal static class CliTree
         { Description = "Use double precision bindings and natives for the game and all hosts (false selects single precision)" };
 
     public static readonly Option<bool> WebThreads = new("--web-threads")
-        { Description = "Enable experimental multithreading for Web and Blazor clients (requires COOP/COEP headers)" };
+        { Description = "Enable experimental multithreading for the Web and Blazor hosts this run creates (requires COOP/COEP headers)" };
+
+    /// <summary>Parsed as text: a malformed number gets its own message instead of "requires a value".</summary>
+    public static readonly Option<string> DotNetVersion = new("--dotnet")
+    {
+        HelpName = "10|11",
+        Description = "The .NET version: of a new project (default 10), or to move a project's game and hosts to (update)",
+    };
 
     public static readonly Option<bool> InstallWasmTools = new("--install-wasm-tools")
         { Description = "Install missing wasm-tools for Web, WebXR or Blazor hosts without prompting" };
@@ -234,6 +241,7 @@ internal static class CliTree
         New.Arguments.Add(NewDirArg);
         New.Options.Add(Name);
         New.Options.Add(Output);
+        New.Options.Add(DotNetVersion);
 
         Add.Arguments.Add(ProjectPathArg);
         Add.Options.Add(Name);
@@ -248,7 +256,7 @@ internal static class CliTree
         }
 
         Update.Arguments.Add(ProjectPathArg);
-        foreach (var option in new Option[] { DryRun, NoRestore, AllowDirty, To, InstallWasmTools, InstallAndroidWorkload, UpdateWorkloads })
+        foreach (var option in new Option[] { DotNetVersion, DryRun, NoRestore, AllowDirty, To, InstallWasmTools, InstallAndroidWorkload, UpdateWorkloads })
             Update.Options.Add(option);
 
         Doctor.Arguments.Add(ProjectPathArg);

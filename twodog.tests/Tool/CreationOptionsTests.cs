@@ -78,22 +78,26 @@ public class CreationOptionsTests
     }
 
     [Fact]
-    public void WebThreadsCoverWebAndBlazorClientsAndArePreservedWhenAddingHosts()
+    public void WebThreadsArePerHostAndOnlyReachTheHostsCreatedWithThem()
     {
         using var tmp = new TempProjectDir();
         var dir = Path.Combine(tmp.Dir, "Game");
         Assert.Equal(0, CliConsole.Run("new", "Game", dir, "--web", "--webxr", "--blazor", "--web-threads", "--no-restore").ExitCode);
-        Assert.True(BuildSettings.HasWebThreads(dir));
-        foreach (var relative in new[] { "Game.web/Game.web.csproj", Hosts.BlazorClientProject("Game.blazor") })
-        {
-            var doc = XDocument.Load(Path.Combine(dir, relative));
-            Assert.Equal("$(TwoDogWebThreads)", doc.Descendants("WasmEnableThreads").Single().Value);
-        }
+        string Threads(string relative) => XDocument.Load(Path.Combine(dir, relative)).Descendants("WasmEnableThreads").Single().Value;
+        Assert.Equal("true", Threads("Game.web/Game.web.csproj"));
+        Assert.Equal("true", Threads(Hosts.BlazorClientProject("Game.blazor")));
         Assert.Empty(XDocument.Load(Path.Combine(dir, "Game.webxr/Game.webxr.csproj")).Descendants("WasmEnableThreads"));
-        Assert.Equal(0, CliConsole.Run("add", dir, "--generic", "--no-restore").ExitCode);
-        Assert.True(BuildSettings.HasWebThreads(dir));
-        Assert.Equal(0, CliConsole.Run("add", dir, "--web", "--web-threads=false", "--no-restore").ExitCode);
-        Assert.False(BuildSettings.HasWebThreads(dir));
+        Assert.DoesNotContain("TwoDogWebThreads", File.ReadAllText(Path.Combine(dir, "Directory.Build.props")));
+
+        // A second, single-threaded web host beside the threaded one.
+        Assert.Equal(0, CliConsole.Run("add", dir, "--web", "Game.web2", "--no-restore").ExitCode);
+        Assert.Equal("false", Threads("Game.web2/Game.web2.csproj"));
+        Assert.Equal("true", Threads("Game.web/Game.web.csproj"));
+
+        var run = CliConsole.Run("add", dir, "--generic", "--web-threads", "--no-restore");
+        Assert.Equal(0, run.ExitCode);
+        Assert.Contains("--web-threads sets up new Web and Blazor hosts only", run.Stdout + run.Stderr);
+        Assert.Equal("false", Threads("Game.web2/Game.web2.csproj"));
     }
 
     [Fact]
@@ -103,10 +107,10 @@ public class CreationOptionsTests
         var dir = Path.Combine(tmp.Dir, "Game");
         Assert.Equal(0, CliConsole.Run("new", "Game", dir, "--generic", "--no-restore").ExitCode);
         var before = Directory.EnumerateFiles(dir, "*", SearchOption.AllDirectories).ToDictionary(p => p, File.ReadAllText);
-        var run = CliConsole.Run("add", dir, "--gdunit", "--double-precision", "--web-threads", "--dry-run");
+        var run = CliConsole.Run("add", dir, "--gdunit", "--web", "--double-precision", "--web-threads", "--dry-run");
         Assert.Equal(0, run.ExitCode);
         Assert.Contains("TwoDogPrecision=double", run.Stdout);
-        Assert.Contains("TwoDogWebThreads=true", run.Stdout);
+        Assert.Contains("create Game.web/Game.web.csproj", run.Stdout);
         Assert.Equal(before.Keys.Order(), Directory.EnumerateFiles(dir, "*", SearchOption.AllDirectories).Order());
         foreach (var (path, content) in before) Assert.Equal(content, File.ReadAllText(path));
     }

@@ -226,6 +226,57 @@ public class DoctorCheckTests : IDisposable
         Assert.Empty(Findings(Doctor(dir, "--json").Stdout, "host.webxr-threads"));
     }
 
+    [Fact]
+    public void SharedWebThreads_MoveIntoEachHostWithTheirCurrentValue()
+    {
+        var dir = Scaffold("--web", "--blazor");
+        // As older scaffolds left it: one root setting both browser hosts read.
+        Edit(dir, "Directory.Build.props", "</TwoDogQtBridgeVersion>", "</TwoDogQtBridgeVersion><TwoDogWebThreads>true</TwoDogWebThreads>");
+        const string shared = "<WasmEnableThreads Condition=\"'$(WasmEnableThreads)' == ''\">$(TwoDogWebThreads)</WasmEnableThreads>";
+        var client = Hosts.BlazorClientProject("Game.blazor");
+        foreach (var csproj in new[] { "Game.web/Game.web.csproj", client })
+            Edit(dir, csproj, "<WasmEnableThreads>false</WasmEnableThreads>", shared);
+        Issue(Doctor(dir, "--json").Stdout, "host.web-threads-shared", "warn", fixable: true);
+
+        Doctor(dir, "--fix");
+        foreach (var csproj in new[] { "Game.web/Game.web.csproj", client })
+            Assert.Contains("<WasmEnableThreads>true</WasmEnableThreads>", File.ReadAllText(Path.Combine(dir, csproj)));
+        Assert.DoesNotContain("TwoDogWebThreads", File.ReadAllText(Path.Combine(dir, "Directory.Build.props")));
+        Assert.Empty(Findings(Doctor(dir, "--json").Stdout, "host.web-threads-shared"));
+    }
+
+    [Fact]
+    public void TargetFramework_FailsForAHostOlderThanTheGameAndFixAllRaisesIt()
+    {
+        var dir = Scaffold("--web");
+        Edit(dir, "Game.csproj", "<TargetFramework>net10.0</TargetFramework>", "<TargetFramework>net11.0</TargetFramework>");
+        var stdout = Doctor(dir, "--json").Stdout;
+        Assert.Contains("NU1201", Issue(stdout, "host.target-framework", "fail", fixable: true).GetProperty("detail").GetString());
+        // The template's root pin stays in the 10.0 band, which cannot build the game any more.
+        Issue(stdout, "layout.root-global-json", "warn", fixable: false);
+
+        Doctor(dir, "--fix-all");
+        Assert.Equal(11, DotNet.OfFile(Path.Combine(dir, "Game.web", "Game.web.csproj")));
+        Assert.Contains("\"11.0.100\"", File.ReadAllText(Path.Combine(dir, "Game.web", "global.json")));
+        Assert.DoesNotContain(Findings(Doctor(dir, "--json").Stdout, "host.target-framework"),
+            f => f.GetProperty("severity").GetString() == "fail");
+    }
+
+    [Fact]
+    public void HostGlobalJson_WarnsWhenItsBandCannotBuildTheHostAndFixPinsIt()
+    {
+        var dir = Scaffold("--web");
+        // A host newer than the game is fine; its own pin still has to reach it.
+        Edit(dir, "Game.web/Game.web.csproj", "<TargetFramework>net10.0</TargetFramework>", "<TargetFramework>net11.0</TargetFramework>");
+        var stdout = Doctor(dir, "--json").Stdout;
+        Issue(stdout, "host.global-json-band", "warn", fixable: true);
+        Assert.Empty(Findings(stdout, "host.target-framework").Where(f => f.GetProperty("severity").GetString() == "fail"));
+
+        Doctor(dir, "--fix");
+        Assert.Contains("\"11.0.100\"", File.ReadAllText(Path.Combine(dir, "Game.web", "global.json")));
+        Assert.Empty(Findings(Doctor(dir, "--json").Stdout, "host.global-json-band"));
+    }
+
     // Hosts scaffolded before the precision split relied on these packages to bring 2dog.engine along.
     [Theory]
     [InlineData("xunit")]

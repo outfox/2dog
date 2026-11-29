@@ -19,7 +19,7 @@ public class CliTreeTests
             {
                 var args = PathTo(command).Concat(ArgsFor(command)).Append(spelling)
                     .Concat(option.ValueType == typeof(bool) || CliTree.HostKindOf(option) != null ? []
-                        : [option == CliTree.ReplTimeout ? "1" : "value"])
+                        : [option == CliTree.ReplTimeout ? "1" : option == CliTree.DotNetVersion ? "11" : "value"])
                     .ToArray();
                 var parsed = CommandLine.Parse(args);
                 var expected = option == CliTree.HelpOption ? Verb.Help

@@ -1,0 +1,74 @@
+using System.Text.RegularExpressions;
+using System.Xml.Linq;
+
+namespace twodog.cli;
+
+/// <summary>
+/// The project's .NET version: the game csproj's TargetFramework decides, hosts follow it (a host may be newer, never
+/// older: NU1201). Templates are written for <see cref="Default"/> and retargeted as text.
+/// </summary>
+internal static class DotNet
+{
+    public const int Default = 10;
+    public static readonly int[] Supported = [10, 11];
+
+    private static readonly Regex Tfm = new(@"(?<![\w.])net(1[01])\.0(?!\d)");
+
+    /// <summary>The major of a "netN.0[-platform]" value; null for anything else (properties, old frameworks).</summary>
+    public static int? Major(string? tfm) =>
+        tfm is not null && Regex.Match(tfm.Trim(), @"^net(\d+)\.0(?!\d)") is { Success: true } m ? int.Parse(m.Groups[1].Value) : null;
+
+    /// <summary>The lowest major a csproj targets (TargetFramework or any TargetFrameworks entry), or null.</summary>
+    public static int? Of(XDocument? doc) => doc?.Descendants()
+        .Where(e => e.Name.LocalName is "TargetFramework" or "TargetFrameworks")
+        .SelectMany(e => e.Value.Split(';')).Select(Major).Where(m => m != null).Min();
+
+    public static int? OfFile(string csproj) => File.Exists(csproj) ? Of(MsBuildXml.Load(csproj)) : null;
+
+    /// <summary>A supported major, or null: older games are raised to the default by the csproj patcher.</summary>
+    public static int? Supporting(int? major) => major is { } m && Supported.Contains(m) ? m : null;
+
+    /// <summary>
+    /// Text retargeted to <paramref name="major"/>: target frameworks, global.json SDK pins and the comments naming
+    /// the SDK. Windows platform versions ("windows10.0.19041.0") are not frameworks and stay.
+    /// </summary>
+    public static string Retarget(string text, int major)
+    {
+        text = Tfm.Replace(text, $"net{major}.0");
+        // .NET 11 builds browser apps only on the WebAssembly SDK (no AppBundle builder); it serves .NET 10 too.
+        if (major >= 11 && text.Contains("<RuntimeIdentifier>browser-wasm</RuntimeIdentifier>"))
+            text = text.Replace("<Project Sdk=\"Microsoft.NET.Sdk\">", "<Project Sdk=\"Microsoft.NET.Sdk.WebAssembly\">");
+        text = Regex.Replace(text, @"(""version""\s*:\s*"")1[01]\.0\.100""", $"${{1}}{major}.0.100\"");
+        text = Regex.Replace(text, @"\.NET 1[01] SDK", $".NET {major} SDK");
+        return Regex.Replace(text, @"\b1[01]\.0 feature band", $"{major}.0 feature band");
+    }
+
+    /// <summary>Rewrites a file in place when retargeting changes it; MsBuildXml.Write keeps its encoding.</summary>
+    public static void RetargetFile(string path, int major) => MsBuildXml.Write(path, Retarget(File.ReadAllText(path), major));
+
+    /// <summary>Why a global.json pin cannot build that major (an SDK builds its own major and older ones), or null.</summary>
+    public static string? PinProblem(string? globalJson, int major)
+    {
+        if (globalJson is null) return null;
+        var (pin, roll) = DotnetInfo.ParseGlobalJson(globalJson);
+        if (pin is null || pin.Major >= major || roll.ToLowerInvariant() is "latestmajor" or "major") return null;
+        return $"global.json pins SDK {pin} ({roll}), which cannot build net{major}.0";
+    }
+
+    /// <summary>The root pin is the user's SDK policy: 2dog reports it and never edits it.</summary>
+    public static string? RootPinWarning(string? globalJson, int major) => PinProblem(globalJson, major) is { } problem
+        ? $"{problem} - set its version to {major}.0.100 or its rollForward to latestMajor (2dog never edits global.json)"
+        : null;
+
+    /// <summary>The ASP.NET Core packages (Blazor hosts) ship per .NET major.</summary>
+    public static string AspNetCoreVersion(int major) =>
+        major >= 11 ? ToolVersions.AspNetCoreVersionNet11 : ToolVersions.AspNetCoreVersion;
+
+    /// <summary>What a project on that major has to sort out by hand.</summary>
+    public static IEnumerable<string> Caveats(int major, IEnumerable<HostKind> kinds)
+    {
+        if (major > Default && kinds.Contains(HostKind.Maui))
+            yield return $"MAUI host: TwoDogMauiVersion ({ToolVersions.MauiVersion}) is a .NET {Default} release and 2dog has no " +
+                         $"tested .NET {major} one - set it to a {major}.x Microsoft.Maui.Controls version in {PropsPatcher.FileName}";
+    }
+}

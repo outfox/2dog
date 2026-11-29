@@ -65,6 +65,12 @@ internal sealed class ProjectModel
     public List<string> GameSolutions { get; init; } = [];
 
     public bool HasWebLikeHost => Hosts.Any(h => h.IsWebLike);
+
+    /// <summary>The project's .NET major: the game's framework, which every host must reach.</summary>
+    public int DotNetMajor => DotNet.Supporting(DotNet.Of(GameCsproj)) ?? DotNet.Default;
+
+    /// <summary>The newest .NET major the game or any host targets: the SDK has to reach it.</summary>
+    public int NewestDotNetMajor => Hosts.Select(h => DotNet.Supporting(DotNet.Of(h.Doc))).Append(DotNetMajor).Max() ?? DotNetMajor;
     public string? GameCsprojName => GameCsprojPath is null ? null : Path.GetFileName(GameCsprojPath);
 
     /// <summary>Every host csproj, plus the Blazor client project nested inside its host.</summary>

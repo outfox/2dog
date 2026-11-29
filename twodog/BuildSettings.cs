@@ -22,6 +22,7 @@ internal static class BuildSettings
                 .Any(p => p.Id.Equals("2dog.godotsharp.double", StringComparison.OrdinalIgnoreCase)));
     }
 
+    /// <summary>The root-wide threads setting older scaffolds shared across hosts; hosts now carry their own.</summary>
     public static bool HasWebThreads(string projectDir)
     {
         var props = Path.Combine(projectDir, PropsPatcher.FileName);
@@ -40,8 +41,6 @@ internal static class BuildSettings
             values.Add(("TwoDogPrecision", useDouble ? "double" : "single"));
             values.Add(("GodotFloat64", useDouble ? "true" : "false"));
         }
-        if (options.WebThreads is { } threads)
-            values.Add(("TwoDogWebThreads", threads ? "true" : "false"));
         if (values.Count > 0)
         {
             var path = Path.Combine(project.Dir, PropsPatcher.FileName);

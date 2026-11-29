@@ -165,7 +165,7 @@ internal static class Hosts
     /// <summary>Browser-side hosts: they need wasm-tools and publish a pck.</summary>
     public static bool IsWebLike(HostKind kind) => kind is HostKind.Web or HostKind.WebXr or HostKind.Blazor;
 
-    /// <summary>Browser kinds that follow TwoDogWebThreads; WebXR stays single-threaded.</summary>
+    /// <summary>Browser kinds that can set WasmEnableThreads; WebXR stays single-threaded.</summary>
     public static bool SupportsWebThreads(HostKind kind) => kind is HostKind.Web or HostKind.Blazor;
 
     /// <summary>

@@ -12,7 +12,10 @@ internal static class PropsPatcher
     public const string Label = "2dog";
 
     /// <summary>Property name -> the tool's value, in file order.</summary>
-    public static IReadOnlyList<(string Name, string Value)> ToolValues =>
+    public static IReadOnlyList<(string Name, string Value)> ToolValues => ToolValuesFor(DotNet.Default);
+
+    /// <summary>The tool's values for a project on that .NET major (ASP.NET Core ships per major).</summary>
+    public static IReadOnlyList<(string Name, string Value)> ToolValuesFor(int major) =>
     [
         ("TwoDogVersion", ToolVersions.TwoDogVersion),
         ("TwoDogNativesVersion", ToolVersions.NativesVersion),
@@ -20,7 +23,7 @@ internal static class PropsPatcher
         ("TwoDogAvaloniaVersion", ToolVersions.AvaloniaVersion),
         ("TwoDogMauiVersion", ToolVersions.MauiVersion),
         ("TwoDogWindowsAppSdkVersion", ToolVersions.WindowsAppSdkVersion),
-        ("TwoDogAspNetCoreVersion", ToolVersions.AspNetCoreVersion),
+        ("TwoDogAspNetCoreVersion", DotNet.AspNetCoreVersion(major)),
         ("TwoDogQtBridgeVersion", ToolVersions.QtBridgeVersion),
     ];
 
@@ -50,13 +53,13 @@ internal static class PropsPatcher
     /// The file's text with the 2dog block appended, or null when it already has one. Everything else stays
     /// byte-identical; the block carries its own whitespace.
     /// </summary>
-    public static string? AppendBlock(string propsPath)
+    public static string? AppendBlock(string propsPath, int major = DotNet.Default)
     {
         var doc = MsBuildXml.Load(propsPath);
         if (FindGroup(doc) != null) return null;
         var ns = doc.Root?.Name.Namespace ?? XNamespace.None;
         MsBuildXml.AppendPropertyGroup(doc, "added by the 2dog tool: the package versions its hosts reference (2dog update rewrites them)",
-            ToolValues.Select(v => new XElement(ns + v.Name, v.Value)), Label);
+            ToolValuesFor(major).Select(v => new XElement(ns + v.Name, v.Value)), Label);
         return MsBuildXml.Serialize(doc);
     }
 

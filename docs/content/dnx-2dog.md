@@ -93,11 +93,15 @@ same options without a prompt:
 | Flag                               | Effect                                                                                    |
 |------------------------------------|-------------------------------------------------------------------------------------------|
 | `--double-precision [true\|false]` | Use matching `.double` engine, bindings and native packages across the game and all hosts |
-| `--web-threads [true\|false]`      | Enable experimental multithreading for Web and Blazor clients                             |
+| `--web-threads [true\|false]`      | Enable experimental multithreading for the Web and Blazor hosts this run creates          |
+| `--dotnet <10\|11>`                | `new`: target .NET 10 (default) or .NET 11; `update`: move the game and every host        |
 
-New projects default to single precision and single-threaded web builds.
-If you omit these flags, `add` keeps the project's settings. Pass `false`
-to disable a setting. Double precision needs a matching double precision Godot
+New projects default to single precision, single-threaded web builds and
+.NET 10. If you omit `--double-precision`, `add` keeps the project's setting.
+Threading is per host: each Web host and Blazor client sets
+`WasmEnableThreads` in its own csproj, so a threaded and a single-threaded host
+can sit side by side. New hosts target the game's .NET version.
+Pass `false` to disable a setting. Double precision needs a matching double precision Godot
 editor. Threaded browser builds need cross-origin isolation headers:
 `Cross-Origin-Opener-Policy: same-origin` and
 `Cross-Origin-Embedder-Policy: require-corp`.

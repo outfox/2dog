@@ -6,7 +6,8 @@
     <PropertyGroup>
         <TargetFramework>net10.0</TargetFramework>
         <RuntimeIdentifier>browser-wasm</RuntimeIdentifier>
-        <WasmEnableThreads Condition="'$(WasmEnableThreads)' == ''">$(TwoDogWebThreads)</WasmEnableThreads>
+        <!-- This client's runtime: true is the experimental multithreaded one (serve with COOP/COEP headers) -->
+        <WasmEnableThreads>TWODOG_WEB_THREADS</WasmEnableThreads>
         <ImplicitUsings>enable</ImplicitUsings>
         <Nullable>enable</Nullable>
         <IsPackable>false</IsPackable>

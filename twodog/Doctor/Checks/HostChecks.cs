@@ -15,6 +15,9 @@ internal static class HostChecks
         new("host.publish-aot", Category.Hosts, "no WinForms, REPL, Qt, browser, Blazor, MAUI or iOS host enables PublishAot"),
         new("host.publish-singlefile", Category.Hosts, "no REPL host enables PublishSingleFile"),
         new("host.webxr-threads", Category.Hosts, "WebXR hosts do not enable WasmEnableThreads"),
+        new("host.web-threads-shared", Category.Hosts, "each Web and Blazor host sets its own WasmEnableThreads"),
+        new("host.target-framework", Category.Hosts, "no host targets an older .NET than the game"),
+        new("host.global-json-band", Category.Hosts, "a host's own global.json pins an SDK that builds the host"),
         new("host.duplicate-analyzers", Category.Hosts, "hosts referencing the game strip the duplicate Godot analyzers"),
         new("host.app-manifest", Category.Hosts, "the app.manifest a host declares exists"),
         new("host.web-props-shim", Category.Hosts, "browser hosts chain to the root Directory.Build.props"),
@@ -35,6 +38,9 @@ internal static class HostChecks
         var issues = new HashSet<string>();
         Finding Issue(Finding f) { issues.Add(f.Id); return f; }
 
+        if (SharedWebThreads(p) is { } shared) yield return Issue(shared);
+        var gameMajor = DotNet.Of(p.GameCsproj);
+
         foreach (var host in p.Hosts)
         {
             var dir = Path.Combine(p.Dir, host.Folder);
@@ -47,6 +53,25 @@ internal static class HostChecks
                         () => WriteTemplateFile(p, host, ".gdignore"))));
 
             if (host.Doc == null) continue;
+
+            var hostMajor = new[] { DotNet.Of(host.Doc), host.ClientText is { } clientText ? DotNet.Of(TryParse(clientText)) : null }.Min();
+            if (hostMajor < gameMajor)
+                yield return Issue(new Finding("host.target-framework", c, Severity.Fail,
+                    $"{csproj} targets net{hostMajor}.0, older than the game's net{gameMajor}.0",
+                    "a project cannot reference one with a newer framework (NU1201)", $"2dog update --dotnet {gameMajor} moves every host", csproj,
+                    DotNet.Supporting(gameMajor) is { } raise
+                        ? new Fix($"tfm:{host.Folder}", FixClass.Announced, $"retarget {host.Folder} to net{raise}.0",
+                            () => RetargetHost(p, host, raise))
+                        : null));
+
+            var hostPin = Path.Combine(dir, "global.json");
+            if (hostMajor is { } built && File.Exists(hostPin) && DotNet.PinProblem(File.ReadAllText(hostPin), built) is { } pinProblem)
+                yield return Issue(new Finding("host.global-json-band", c, Severity.Warn, $"{host.Folder}/{pinProblem}",
+                    "builds started inside the host folder use that pin", null, $"{host.Folder}/global.json",
+                    DotNet.Retarget(File.ReadAllText(hostPin), built) != File.ReadAllText(hostPin)
+                        ? new Fix($"pin:{host.Folder}", FixClass.Safe, $"pin {host.Folder}/global.json to the .NET {built} SDK",
+                            () => DotNet.RetargetFile(hostPin, built))
+                        : null));
 
             foreach (var include in host.Doc.Descendants().Where(e => e.Name.LocalName == "ProjectReference")
                          .Select(e => (string?)e.Attribute("Include")).OfType<string>())
@@ -210,6 +235,7 @@ internal static class HostChecks
                  {
                      ("host.gdignore", ".gdignore"), ("host.project-reference", "references"), ("host.godot-project-dir", "GodotProjectDir"),
                      ("host.variant", "variants"), ("host.duplicate-analyzers", "analyzers"), ("host.engine-reference", "engine references"),
+                     ("host.target-framework", gameMajor is { } g ? $"hosts reach the game's net{g}.0" : "target frameworks"),
                  })
             if (!issues.Contains(id))
                 yield return Finding.Pass(id, c, title);
@@ -254,9 +280,59 @@ internal static class HostChecks
         string.Equals(Path.TrimEndingDirectorySeparator(Path.GetFullPath(a)), Path.TrimEndingDirectorySeparator(Path.GetFullPath(b)),
             OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
 
+    /// <summary>
+    /// Older scaffolds wired every Web and Blazor host to one root TwoDogWebThreads. The fix writes today's value into
+    /// each host, so builds stay as they are, then drops the root property; WebXR hosts have host.webxr-threads.
+    /// </summary>
+    private static Finding? SharedWebThreads(ProjectModel p)
+    {
+        if (RootProperty(p, "TwoDogWebThreads") is null) return null;
+        var value = BuildSettings.HasWebThreads(p.Dir) ? "true" : "false";
+        var hosts = p.Hosts.Where(h => h.Kind is HostKind.Web or HostKind.Blazor)
+            .Select(h => h.Kind == HostKind.Blazor ? h.ClientCsprojPath : h.CsprojPath).OfType<string>()
+            .Where(path => File.ReadAllText(path).Contains("$(TwoDogWebThreads)")).ToList();
+        var names = hosts.Select(path => Path.GetRelativePath(p.Dir, path).Replace('\\', '/')).ToList();
+        return new Finding("host.web-threads-shared", Category.Hosts, Severity.Warn,
+            $"{PropsPatcher.FileName} sets TwoDogWebThreads={value} for every browser host",
+            names.Count > 0 ? $"{string.Join(", ", names)} cannot pick a runtime of their own" : "no host reads it any more",
+            null, PropsPatcher.FileName,
+            new Fix("threads:per-host", FixClass.Safe,
+                names.Count > 0 ? $"write WasmEnableThreads={value} into {string.Join(", ", names)}; remove TwoDogWebThreads from {PropsPatcher.FileName}"
+                    : $"remove TwoDogWebThreads from {PropsPatcher.FileName}",
+                () =>
+                {
+                    foreach (var path in hosts)
+                    {
+                        var doc = MsBuildXml.Load(path);
+                        foreach (var element in doc.Descendants().Where(e => e.Name.LocalName == "WasmEnableThreads" && e.Value.Contains("$(TwoDogWebThreads)")))
+                        {
+                            element.Value = value;
+                            element.Attribute("Condition")?.Remove();
+                        }
+                        MsBuildXml.Write(path, MsBuildXml.Serialize(doc));
+                    }
+                    RemoveProperties(Path.Combine(p.Dir, PropsPatcher.FileName), "TwoDogWebThreads");
+                }));
+    }
+
+    /// <summary>A host's csproj, its Blazor client and its own SDK pin move to the major together.</summary>
+    private static void RetargetHost(ProjectModel p, HostModel host, int major)
+    {
+        var pin = Path.Combine(p.Dir, host.Folder, "global.json");
+        foreach (var path in new[] { host.CsprojPath, host.ClientCsprojPath, File.Exists(pin) ? pin : null }.OfType<string>())
+            DotNet.RetargetFile(path, major);
+    }
+
+    private static XDocument? TryParse(string text)
+    {
+        try { return XDocument.Parse(text); }
+        catch (System.Xml.XmlException) { return null; }
+    }
+
     private static void WriteTemplateFile(ProjectModel p, HostModel host, string fileName)
     {
-        var file = TemplateAssets.HostFiles(host.Kind, p.BaseName ?? host.Folder, host.Folder)
+        var major = DotNet.Supporting(DotNet.Of(host.Doc)) ?? p.DotNetMajor;
+        var file = TemplateAssets.HostFiles(host.Kind, p.BaseName ?? host.Folder, host.Folder, major: major)
             .First(f => f.RelativePath == $"{host.Folder}/{fileName}");
         var path = Path.Combine(p.Dir, file.RelativePath);
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);

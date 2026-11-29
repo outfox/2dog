@@ -10,7 +10,7 @@ internal static class EnvironmentChecks
 {
     public static readonly CheckInfo[] Checks =
     [
-        new("env.dotnet-sdk", Category.Environment, "a .NET 10 SDK is installed"),
+        new("env.dotnet-sdk", Category.Environment, "a .NET SDK for the project's newest target framework is installed"),
         new("env.global-json", Category.Environment, "the root global.json pin is satisfied by an installed SDK"),
         new("env.wasm-tools", Category.Environment, "the wasm-tools workload is available for selected browser builds"),
         new("env.long-paths", Category.Environment, "Windows long paths are enabled for browser hosts"),
@@ -34,13 +34,15 @@ internal static class EnvironmentChecks
         var project = ctx.Project;
 
         var sdks = ctx.Sdks;
-        var usable = sdks.Where(s => s.Version.Major >= 10).ToList();
+        var major = project.NewestDotNetMajor;
+        var install = $"install the .NET {major} SDK: https://dotnet.microsoft.com/download/dotnet/{major}.0";
+        var usable = sdks.Where(s => s.Version.Major >= major).ToList();
         if (sdks.Count == 0)
             yield return new Finding("env.dotnet-sdk", c, Severity.Fail, "dotnet SDK not found",
-                "'dotnet --list-sdks' listed nothing", "install the .NET 10 SDK: https://dotnet.microsoft.com/download/dotnet/10.0");
+                "'dotnet --list-sdks' listed nothing", install);
         else if (usable.Count == 0)
-            yield return new Finding("env.dotnet-sdk", c, Severity.Fail, $".NET SDK 10 missing (newest installed: {sdks[0].Raw})",
-                "2dog projects target net10.0", "install the .NET 10 SDK: https://dotnet.microsoft.com/download/dotnet/10.0");
+            yield return new Finding("env.dotnet-sdk", c, Severity.Fail, $".NET SDK {major} missing (newest installed: {sdks[0].Raw})",
+                $"the project targets net{major}.0", install);
         else
             yield return Finding.Pass("env.dotnet-sdk", c, $".NET SDK {(usable.FirstOrDefault(s => !s.IsPreview) ?? usable[0]).Raw}");
 

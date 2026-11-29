@@ -18,6 +18,7 @@ internal static class ToolVersions
     public static string WindowsAppSdkVersion => Metadata("WindowsAppSdkVersion");
     /// <summary>Floats on the patch level ("10.0.*"): restores take the newest servicing release.</summary>
     public static string AspNetCoreVersion => Metadata("AspNetCoreVersion");
+    public static string AspNetCoreVersionNet11 => Metadata("AspNetCoreVersionNet11");
     public static string MauiVersion => Metadata("MauiVersion");
     /// <summary>Qt Bridge for C# is pre-release ("0.4.0-beta"): System.Version cannot read it, see <see cref="CompareNuGet"/>.</summary>
     public static string QtBridgeVersion => Metadata("QtBridgeVersion");
@@ -93,7 +94,12 @@ internal sealed class ScaffoldOptions
     public bool InstallAndroidWorkload;
     public bool UpdateWorkloads;
     public bool? DoublePrecision;
+
+    /// <summary>WasmEnableThreads for the Web and Blazor hosts created in this run; existing hosts keep theirs.</summary>
     public bool? WebThreads;
+
+    /// <summary>The .NET major for a new project (new) or to move the whole project to (update).</summary>
+    public int? DotNet;
 
     /// <summary>Only supplied for interactive terminals; a declined offer leaves workload installation to the user.</summary>
     public Func<Workload, bool>? ConfirmWorkloadInstall;

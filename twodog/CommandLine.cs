@@ -111,6 +111,7 @@ internal static class CommandLine
                 cmd.Options.NameOverride = result.GetValue(CliTree.Name) ?? result.GetValue(CliTree.NewNameArg);
                 cmd.OutputDir = result.GetValue(CliTree.Output) ?? result.GetValue(CliTree.NewDirArg);
                 ReadScaffoldOptions(result, cmd);
+                cmd.Options.DotNet = ReadDotNet(result, Verb.New);
                 break;
             case Verb.Add:
                 cmd.Options.NameOverride = result.GetValue(CliTree.Name);
@@ -130,6 +131,7 @@ internal static class CommandLine
                 cmd.Options.InstallAndroidWorkload = result.GetValue(CliTree.InstallAndroidWorkload);
                 cmd.Options.UpdateWorkloads = result.GetValue(CliTree.UpdateWorkloads);
                 cmd.AllowDirty = result.GetValue(CliTree.AllowDirty);
+                cmd.Options.DotNet = ReadDotNet(result, Verb.Update);
                 break;
             case Verb.Pack:
                 cmd.PackFile = result.GetValue(CliTree.PackFileArg);
@@ -324,6 +326,14 @@ internal static class CommandLine
         if (result.GetValue(CliTree.Build) is { Length: > 0 } build)
             options.BuildTarget = CliTree.OptionalValue(build[^1]) ?? "";
         return options;
+    }
+
+    private static int? ReadDotNet(ParseResult result, Verb verb)
+    {
+        if (result.GetValue(CliTree.DotNetVersion) is not { } text) return null;
+        return int.TryParse(text.Trim(), out var major) && DotNet.Supported.Contains(major)
+            ? major
+            : throw new UsageException($"--dotnet takes {string.Join(" or ", DotNet.Supported)}, not '{text}'", verb);
     }
 
     private static void ReadScaffoldOptions(ParseResult result, ParsedCommand cmd)

@@ -37,7 +37,8 @@ selects Microsoft.Testing.Platform, so `dotnet test` runs every test host.
 | `--dry-run`                        | Print the plan; change nothing                                                                                     |
 | `--force`                          | Overwrite existing files from the setup; never deletes                                                             |
 | `--double-precision [true\|false]` | Select matching double precision bindings and natives for the game and all hosts; `false` selects single precision |
-| `--web-threads [true\|false]`      | Enable experimental multithreading for Web and Blazor clients; the web server must send COOP/COEP headers          |
+| `--web-threads [true\|false]`      | Enable experimental multithreading for the new Web and Blazor hosts; the web server must send COOP/COEP headers    |
+| `--dotnet <10\|11>`                | Target .NET 10 (default) or .NET 11 with the game and every host                                                   |
 | `--no-restore`                     | Skip the final `dotnet restore`                                                                                    |
 | `--install-wasm-tools`             | Install missing `wasm-tools` for browser hosts without an installation prompt                                      |
 | `--install-android-workload`       | Install the missing `android` workload for Android hosts without an installation prompt                            |
@@ -74,6 +75,7 @@ Choose hosts interactively, or supply host flags:
 2dog new MyGame --generic --xunit          # unattended
 2dog new MyGame --gdunit                   # GDScript tests
 2dog new MyGame --web --double-precision --web-threads
+2dog new MyGame --web --dotnet 11          # .NET 11 throughout
 2dog new "My Game" -o games/mine --no-web  # name adjusted to MyGame
 ```
 

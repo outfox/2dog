@@ -214,17 +214,24 @@ internal static class ScaffoldCommand
             if (rename.CsprojExists) renamedFrom = Path.Combine(projectDir, rename.OldName + ".csproj");
         }
 
+        // New hosts follow the game's framework: a host older than the game cannot reference it (NU1201).
+        var major = DotNet.Supporting(DotNet.OfFile(renamedFrom ?? godotCsproj)) ?? options.DotNet ?? DotNet.Default;
+        if (options.WebThreads is not null && !newHosts.Any(h => Hosts.SupportsWebThreads(h.Kind)))
+            warnings.Add("--web-threads sets up new Web and Blazor hosts only - an existing host switches with " +
+                         "WasmEnableThreads in its csproj (the Blazor host in its Client project)");
+        warnings.AddRange(DotNet.Caveats(major, newHosts.Select(h => h.Kind)));
+
         PlanGodotCsproj(plan, warnings, project, godotCsproj, allHostFolders, renamedFrom,
-            options.DoublePrecision ?? BuildSettings.IsDouble(projectDir));
+            options.DoublePrecision ?? BuildSettings.IsDouble(projectDir), major);
         PlanRootBuildTargets(plan, warnings, projectDir, retrofitting);
-        PlanRootBuildProps(plan, projectDir);
-        PlanPropsValues(plan, projectDir);
+        PlanRootBuildProps(plan, projectDir, major);
+        PlanPropsValues(plan, projectDir, major);
         var wantsMaui = newHosts.Any(h => h.Kind == HostKind.Maui) || existingHosts.Any(h => h.Kind == HostKind.Maui);
         PlanRootGlobalJson(plan, warnings, projectDir, wantsWeb, retrofitting, wantsMaui,
-            newHosts.Where(h => Hosts.IsTestHost(h.Kind)).Select(h => h.Folder).ToList());
+            newHosts.Where(h => Hosts.IsTestHost(h.Kind)).Select(h => h.Folder).ToList(), major);
         PlanExportPresets(plan, projectDir, wantsWeb, wantsAndroid, wantsIos);
         PlanXrShaders(plan, project, newHosts);
-        PlanHosts(plan, skipped, options, projectDir, baseName, newHosts);
+        PlanHosts(plan, skipped, options, projectDir, baseName, newHosts, major);
         PlanAgentSkill(plan, skipped, options, projectDir, newHosts);
         BuildSettings.Plan(plan, project, options, allHostProjects.Prepend(godotCsproj));
         PlanSolution(plan, options, projectDir, baseName, godotCsproj, allHostProjects, newHosts, existingHosts,
@@ -412,7 +419,7 @@ internal static class ScaffoldCommand
     private static void PlanGodotCsproj(
         List<PlannedAction> plan, List<string> warnings, ProjectContext project,
         string godotCsproj, List<string> hostFolders, string? renamedFrom = null,
-        bool doublePrecision = false)
+        bool doublePrecision = false, int major = DotNet.Default)
     {
         // With a rename planned the csproj still sits at the old path at plan time: read from there, write to the
         // new path where the earlier rename action put it.
@@ -421,7 +428,7 @@ internal static class ScaffoldCommand
         {
             // GDScript-only or brand-new project: scaffold the csproj and declare the assembly so the editor finds
             // it (res://<name>.csproj).
-            var content = SetHostExcludes(TemplateAssets.GodotCsproj(project.BaseName, doublePrecision), hostFolders);
+            var content = SetHostExcludes(TemplateAssets.GodotCsproj(project.BaseName, doublePrecision, major), hostFolders);
             plan.Add(new PlannedAction(
                 $"create {Path.GetFileName(godotCsproj)} (Godot.NET.Sdk/{ToolVersions.GodotSdkVersion})", ActionKind.CreateFile,
                 () => MsBuildXml.Write(godotCsproj, content)));
@@ -498,7 +505,7 @@ internal static class ScaffoldCommand
 
     private static void PlanRootGlobalJson(
         List<PlannedAction> plan, List<string> warnings, string projectDir, bool wantsWeb, bool retrofitting, bool wantsMaui,
-        IReadOnlyList<string> newTestHosts)
+        IReadOnlyList<string> newTestHosts, int major)
     {
         if (!wantsWeb && !wantsMaui && newTestHosts.Count == 0) return;
 
@@ -514,18 +521,18 @@ internal static class ScaffoldCommand
                              "\"test\": { \"runner\": \"Microsoft.Testing.Platform\" }.");
             if (retrofitting && wantsWeb)
                 warnings.Add("global.json already exists - left untouched. Publishing the web host from the " +
-                             "project root needs it to pin a .NET 10 SDK with the wasm-tools workload " +
+                             $"project root needs it to pin a .NET {major} SDK with the wasm-tools workload " +
                              "(publishing from inside the web host folder works regardless: its own global.json wins there).");
             else if (retrofitting && wantsMaui)
-                warnings.Add("global.json already exists - left untouched. MAUI builds from the project root need a .NET 10 SDK " +
+                warnings.Add($"global.json already exists - left untouched. MAUI builds from the project root need a .NET {major} SDK " +
                              "with the MAUI workloads; building from inside the MAUI host folder uses its own SDK pin.");
             return;
         }
 
         plan.Add(new PlannedAction(wantsWeb ? "create global.json (pins a wasm-capable SDK for the whole project)"
-            : wantsMaui ? "create global.json (pins a .NET 10 SDK for MAUI workloads)"
+            : wantsMaui ? $"create global.json (pins a .NET {major} SDK for MAUI workloads)"
             : "create global.json (selects Microsoft.Testing.Platform for dotnet test)", ActionKind.CreateFile,
-            () => File.WriteAllText(path, TemplateAssets.RootGlobalJson())));
+            () => File.WriteAllText(path, TemplateAssets.RootGlobalJson(major))));
     }
 
     private static void PlanRootBuildTargets(
@@ -549,17 +556,17 @@ internal static class ScaffoldCommand
     /// The version properties every host csproj references live in the root Directory.Build.props: created from the
     /// template, or appended as one labelled block to a user-owned file (an announced in-place edit).
     /// </summary>
-    internal static void PlanRootBuildProps(List<PlannedAction> plan, string projectDir)
+    internal static void PlanRootBuildProps(List<PlannedAction> plan, string projectDir, int major)
     {
         var path = Path.Combine(projectDir, PropsPatcher.FileName);
         if (!File.Exists(path))
         {
             plan.Add(new PlannedAction($"create {PropsPatcher.FileName} (2dog package versions)", ActionKind.CreateFile,
-                () => File.WriteAllText(path, TemplateAssets.RootBuildProps())));
+                () => File.WriteAllText(path, TemplateAssets.RootBuildProps(major))));
             return;
         }
 
-        if (PropsPatcher.AppendBlock(path) is not { } patched) return;
+        if (PropsPatcher.AppendBlock(path, major) is not { } patched) return;
         plan.Add(new PlannedAction($"append the 2dog version block to your {PropsPatcher.FileName}", ActionKind.Patch,
             () => MsBuildXml.Write(path, patched)));
     }
@@ -568,12 +575,12 @@ internal static class ScaffoldCommand
     /// An existing version block follows the tool, as `2dog update` does (never downgrading): the hosts being
     /// added reference its properties and are built for the tool's versions.
     /// </summary>
-    private static void PlanPropsValues(List<PlannedAction> plan, string projectDir)
+    private static void PlanPropsValues(List<PlannedAction> plan, string projectDir, int major)
     {
         if (!File.Exists(Path.Combine(projectDir, PropsPatcher.FileName))) return;
         var model = ProjectModel.Load(projectDir);
         if (model.PropsValues.Count == 0) return;
-        UpdateCommand.PlanPropsValues(plan, model, ProjectVersions.Current(model));
+        UpdateCommand.PlanPropsValues(plan, model, ProjectVersions.Current(model), Math.Max(major, model.NewestDotNetMajor));
     }
 
     /// <summary>The WebXR host renders nothing without [xr] shaders/enabled.web=true in project.godot.</summary>
@@ -624,11 +631,11 @@ internal static class ScaffoldCommand
 
     private static void PlanHosts(
         List<PlannedAction> plan, List<string> skipped, ScaffoldOptions options,
-        string projectDir, string baseName, IReadOnlyList<HostSpec> hosts)
+        string projectDir, string baseName, IReadOnlyList<HostSpec> hosts, int major)
     {
         foreach (var host in hosts)
         foreach (var (relativePath, content) in TemplateAssets.HostFiles(host.Kind, baseName, host.Folder,
-                     options.DoublePrecision ?? BuildSettings.IsDouble(projectDir)))
+                     options.DoublePrecision ?? BuildSettings.IsDouble(projectDir), options.WebThreads == true, major))
         {
             var target = Path.Combine(projectDir, relativePath);
             if (File.Exists(target) && !options.Force)

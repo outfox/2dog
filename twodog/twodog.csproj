@@ -61,6 +61,7 @@
         <AssemblyMetadata Include="MauiVersion" Value="$(MauiVersion)"/>
         <AssemblyMetadata Include="WindowsAppSdkVersion" Value="$(WindowsAppSdkVersion)"/>
         <AssemblyMetadata Include="AspNetCoreVersion" Value="$(AspNetCoreVersion)"/>
+        <AssemblyMetadata Include="AspNetCoreVersionNet11" Value="$(AspNetCoreVersionNet11)"/>
         <AssemblyMetadata Include="QtBridgeVersion" Value="$(QtBridgeVersion)"/>
     </ItemGroup>
 

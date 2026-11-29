@@ -54,6 +54,11 @@ a Web Worker. `System.Threading` and Godot's `WorkerThreadPool` run in
 parallel. Use `TwoDogWebExportPreset` to select an export preset that has
 `variant/thread_support=true`. The threaded engine has no WebXR.
 
+The setting belongs to each host, so one project can publish a threaded and a
+single-threaded host side by side. `2dog add --web --web-threads` scaffolds a
+threaded one, and publishing writes the host's setting into the deployed
+`index.html`.
+
 The page must be cross-origin isolated, so serve it with these headers:
 
 ```bash

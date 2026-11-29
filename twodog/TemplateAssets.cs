@@ -51,20 +51,24 @@ internal static class TemplateAssets
     }
 
     /// <summary>The template's Godot project csproj, tokens substituted.</summary>
-    public static string GodotCsproj(string baseName, bool doublePrecision = false) =>
-        Substitute(ReadRaw("tpl/Company.Product1.csproj"), baseName, doublePrecision);
+    public static string GodotCsproj(string baseName, bool doublePrecision = false, int major = DotNet.Default) =>
+        For(major, Substitute(ReadRaw("tpl/Company.Product1.csproj"), baseName, doublePrecision));
 
     /// <summary>The template's export_presets.cfg (Web preset), verbatim - no tokens.</summary>
     public static string ExportPresets() => ReadRaw("tpl/export_presets.cfg");
 
-    /// <summary>The template's root global.json (wasm-capable SDK pin), verbatim - no tokens.</summary>
-    public static string RootGlobalJson() => ReadRaw("tpl/global.json");
+    /// <summary>The template's root global.json (wasm-capable SDK pin) for that .NET major - no tokens.</summary>
+    public static string RootGlobalJson(int major = DotNet.Default) => For(major, ReadRaw("tpl/global.json"));
 
     /// <summary>The template's root MSBuild cleanup target, verbatim.</summary>
     public static string RootBuildTargets() => ReadRaw("tpl/Directory.Build.targets");
 
     /// <summary>The template's root Directory.Build.props: the 2dog version properties, tokens substituted.</summary>
-    public static string RootBuildProps() => Substitute(ReadRaw("tpl/Directory.Build.props"), SourceName);
+    public static string RootBuildProps(int major = DotNet.Default) =>
+        ReplaceTokens(ReadRaw("tpl/Directory.Build.props"), Tokens(SourceName, major: major));
+
+    /// <summary>Templates are written for the default .NET major.</summary>
+    private static string For(int major, string text) => major == DotNet.Default ? text : DotNet.Retarget(text, major);
 
     /// <summary>
     /// The Godot project files a brand-new project needs on top of the ones above: relative path -> content.
@@ -85,7 +89,8 @@ internal static class TemplateAssets
     /// Relative target path -> content for every file of a host subtree, with the template's folder name replaced
     /// by the host's actual folder name and the usual rename/version tokens substituted.
     /// </summary>
-    public static IEnumerable<HostFile> HostFiles(HostKind kind, string baseName, string folder, bool doublePrecision = false)
+    public static IEnumerable<HostFile> HostFiles(HostKind kind, string baseName, string folder, bool doublePrecision = false,
+        bool webThreads = false, int major = DotNet.Default)
     {
         var sourceFolder = $"{SourceName}.{Hosts.Suffix(kind)}";
         var prefix = $"tpl/{sourceFolder}/";
@@ -100,16 +105,17 @@ internal static class TemplateAssets
                           || name.EndsWith(".png", StringComparison.Ordinal)
                           || name.EndsWith(".min.js", StringComparison.Ordinal)
                 ? ReadRawBytes(name)
-                : Encoding.UTF8.GetBytes(Rename(ReadRaw(name), sourceFolder, folder, baseName, doublePrecision));
+                : Encoding.UTF8.GetBytes(For(major, Rename(ReadRaw(name), sourceFolder, folder, baseName, doublePrecision, webThreads, major)));
             yield return new HostFile(relative, content);
         }
     }
 
     /// <summary>The host folder tokens (they start with the project-wide tokens, so they match first), then the
     /// project-wide tokens.</summary>
-    private static string Rename(string text, string sourceFolder, string folder, string baseName, bool doublePrecision = false) =>
+    private static string Rename(string text, string sourceFolder, string folder, string baseName, bool doublePrecision = false,
+        bool webThreads = false, int major = DotNet.Default) =>
         ReplaceTokens(text, [(sourceFolder, folder), ($"TPLRAWNAME.{Hosts.Suffix(KindOf(sourceFolder))}", folder),
-            .. Tokens(baseName, doublePrecision)]);
+            .. Tokens(baseName, doublePrecision, webThreads, major)]);
 
     private static HostKind KindOf(string sourceFolder) =>
         Enum.GetValues<HostKind>().First(kind => $"{SourceName}.{Hosts.Suffix(kind)}" == sourceFolder);
@@ -122,7 +128,8 @@ internal static class TemplateAssets
     /// </summary>
     public static string Substitute(string text, string baseName, bool doublePrecision = false) => ReplaceTokens(text, Tokens(baseName, doublePrecision));
 
-    private static (string Token, string Value)[] Tokens(string baseName, bool doublePrecision = false) =>
+    private static (string Token, string Value)[] Tokens(string baseName, bool doublePrecision = false, bool webThreads = false,
+        int major = DotNet.Default) =>
     [
         (SourceName, Hosts.NamespaceName(baseName)),
         ("TPLRAWNAME", baseName),
@@ -133,11 +140,11 @@ internal static class TemplateAssets
         ("AVALONIA_PKG_VERSION", ToolVersions.AvaloniaVersion),
         ("MAUI_PKG_VERSION", ToolVersions.MauiVersion),
         ("WINAPPSDK_PKG_VERSION", ToolVersions.WindowsAppSdkVersion),
-        ("ASPNETCORE_PKG_VERSION", ToolVersions.AspNetCoreVersion),
+        ("ASPNETCORE_PKG_VERSION", DotNet.AspNetCoreVersion(major)),
         ("QTBRIDGE_PKG_VERSION", ToolVersions.QtBridgeVersion),
         ("TWODOG_PRECISION_SUFFIX", doublePrecision ? ".double" : ""),
         ("TWODOG_PRECISION", doublePrecision ? "double" : "single"),
-        ("TWODOG_WEB_THREADS", "false"),
+        ("TWODOG_WEB_THREADS", webThreads ? "true" : "false"),
     ];
 
     /// <summary>

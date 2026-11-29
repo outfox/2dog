@@ -60,7 +60,7 @@ numbered `.sln.old` backup.
 | `--dry-run`                        | Print the plan; change nothing                                                                                                                       |
 | `--force`                          | Overwrite existing files from the setup; never deletes                                                                                               |
 | `--double-precision [true\|false]` | Select matching double precision bindings and natives for the game and all hosts; `false` selects single precision                                   |
-| `--web-threads [true\|false]`      | Enable experimental multithreading for Web and Blazor clients; the web server must send COOP/COEP headers                                            |
+| `--web-threads [true\|false]`      | Enable experimental multithreading for the Web and Blazor hosts this run adds; the web server must send COOP/COEP headers                            |
 | `--no-restore`                     | Skip the final `dotnet restore`                                                                                                                      |
 | `--install-wasm-tools`             | Install missing `wasm-tools` for browser hosts without an installation prompt                                                                        |
 | `--install-android-workload`       | Install the missing `android` workload for Android hosts without an installation prompt                                                              |

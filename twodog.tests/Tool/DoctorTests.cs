@@ -26,10 +26,10 @@ public class DoctorTests : IDisposable
 
     public void Dispose() => _tmp.Dispose();
 
-    private FakeProcessRunner Runner(bool wasmTools = true, bool sdk = true, bool android = true) => new(r =>
+    private FakeProcessRunner Runner(bool wasmTools = true, bool sdk = true, bool android = true, string sdkVersion = "10.0.303") => new(r =>
     {
         if (r.Args.Contains("--list-sdks"))
-            return FakeProcessRunner.Result(r, 0, sdk ? ["10.0.303 [C:\\Program Files\\dotnet\\sdk]"] : []);
+            return FakeProcessRunner.Result(r, 0, sdk ? [$"{sdkVersion} [C:\\Program Files\\dotnet\\sdk]"] : []);
         if (r.Args.Contains("workload"))
             return FakeProcessRunner.Result(r, 0, "Installed Workload Id   Manifest Version   Installation Source",
                 "------------------------------------------------------------", wasmTools ? "wasm-tools              10.0.100/10.0.100  SDK 10.0.300" : "aspire  1.0",
@@ -719,9 +719,14 @@ public class DoctorTests : IDisposable
         var dir = Scaffold("--generic");
         Edit(dir, "Game.csproj", "<TargetFramework>net10.0</TargetFramework>", "<TargetFramework>net11.0</TargetFramework>");
 
-        Assert.Null(Issue(Doctor(dir, null, "--json").Stdout, "game.target-framework"));
-        Assert.Equal(0, Doctor(dir, null, "--fix-all").ExitCode);
+        var sdk11 = Runner(sdkVersion: "11.0.100");
+        var before = Doctor(dir, sdk11, "--json").Stdout;
+        Assert.Null(Issue(before, "game.target-framework"));
+        // The scaffolded net10.0 host can no longer reference the game: --fix-all raises it.
+        Assert.NotNull(Issue(before, "host.target-framework"));
+        Assert.Equal(0, Doctor(dir, sdk11, "--fix-all").ExitCode);
         Assert.Contains("<TargetFramework>net11.0</TargetFramework>", File.ReadAllText(Path.Combine(dir, "Game.csproj")));
+        Assert.Contains("<TargetFramework>net11.0</TargetFramework>", File.ReadAllText(Path.Combine(dir, "Game.2dog", "Game.2dog.csproj")));
     }
 
     [Fact]

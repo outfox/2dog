@@ -24,6 +24,7 @@ continue anyway, pass `--allow-dirty`.
 
 | Option                       | Effect                                                                                            |
 |------------------------------|---------------------------------------------------------------------------------------------------|
+| `--dotnet <10\|11>`          | Also move the game, every host and the hosts' own `global.json` pins to that .NET version         |
 | `--dry-run`                  | Print the plan; change nothing                                                                    |
 | `--no-restore`               | Skip the final `dotnet restore`                                                                   |
 | `--allow-dirty`              | Continue even if tracked files have uncommitted changes                                           |
@@ -40,10 +41,22 @@ hosts, the tool can offer to update workloads on a terminal. It uses
 which updates **all installed workloads** for the SDK. `--no-restore` skips the
 offer, and `--dry-run` never checks or changes workloads.
 
+## Change the .NET Version
+
+The game's target framework is the project's .NET version. A host may target
+a newer one, never an older one: it could not reference the game. `--dotnet`
+moves everything at once: the target frameworks of the game and every host,
+the SDK pins in the hosts' own `global.json` files, and the ASP.NET Core
+version of Blazor hosts. .NET 11 browser hosts switch to the
+`Microsoft.NET.Sdk.WebAssembly` SDK. The root `global.json` is yours: when its
+pin cannot build the new version, the command says what to change. MAUI hosts
+need a matching `TwoDogMauiVersion`, which you set yourself.
+
 ## Examples
 
 ```bash
 2dog update                            # here, after committing
+2dog update --dotnet 11                # move the game and hosts to .NET 11
 2dog update path/to/project --dry-run  # show what would change
 dnx 2dog@:2dog-version: update         # a specific tool version
 ```

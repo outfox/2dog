@@ -16,7 +16,7 @@ internal static class LayoutChecks
         new("layout.spaced-name", Category.Layout, "the .NET project name contains no whitespace"),
         new("layout.root-build-targets", Category.Layout, "Directory.Build.targets provides the deep-clean target"),
         new("layout.root-build-props", Category.Layout, "Directory.Build.props holds the shared package versions"),
-        new("layout.root-global-json", Category.Layout, "global.json pins a wasm-capable SDK when a browser host exists"),
+        new("layout.root-global-json", Category.Layout, "global.json pins an SDK that builds every project (and exists when a browser host does)"),
         new("layout.test-runner", Category.Layout, "test hosts and global.json use Microsoft.Testing.Platform for dotnet test"),
     ];
 
@@ -111,19 +111,19 @@ internal static class LayoutChecks
         else if (p.PropsValues.ContainsKey("TwoDogVersion"))
             yield return Finding.Pass("layout.root-build-props", c, "Directory.Build.props");
 
-        if (p.HasWebLikeHost)
+        // The Godot editor and root-level builds resolve the SDK from this pin: it must reach the newest framework used.
+        var needed = p.NewestDotNetMajor;
+        if (p.RootGlobalJsonText is { } rootJson && DotNet.PinProblem(rootJson, needed) is { } pinProblem)
+            yield return new Finding("layout.root-global-json", c, Severity.Warn, pinProblem,
+                "building or publishing from the project root (and the Godot editor's build) would use that SDK",
+                $"pin a {needed}.0 SDK or roll forward with latestMajor (2dog never edits global.json)", "global.json");
+        else if (p.HasWebLikeHost)
         {
             var globalJson = Path.Combine(p.Dir, "global.json");
             if (p.RootGlobalJsonText is { } json)
             {
-                // The pin is user-owned: a pre-10 pin that cannot roll forward to a major is reported, never edited.
-                var (pin, roll) = DotnetInfo.ParseGlobalJson(json);
-                var tooOld = pin != null && pin.Major < 10 && roll.ToLowerInvariant() is not ("latestmajor" or "major");
-                yield return tooOld
-                    ? new Finding("layout.root-global-json", c, Severity.Warn, $"global.json pins SDK {pin} ({roll}); browser hosts need a .NET 10 SDK",
-                        "publishing a browser host from the project root would use that SDK, which has no net10.0 wasm-tools",
-                        "pin a 10.0 SDK (2dog never edits global.json)", "global.json")
-                    : Finding.Pass("layout.root-global-json", c, pin != null ? $"global.json {pin}" : "global.json");
+                var (pin, _) = DotnetInfo.ParseGlobalJson(json);
+                yield return Finding.Pass("layout.root-global-json", c, pin != null ? $"global.json {pin}" : "global.json");
             }
             else if (FindAbove(p.Dir, "global.json") != null)
             {
@@ -132,9 +132,9 @@ internal static class LayoutChecks
             else
             {
                 yield return new Finding("layout.root-global-json", c, Severity.Warn, "global.json missing at the project root",
-                    "publishing a browser host from the project root needs the SDK 10 pin (its own folder has one)", null, "global.json",
+                    $"publishing a browser host from the project root needs the SDK {needed} pin (its own folder has one)", null, "global.json",
                     new Fix("create:global.json", FixClass.Safe, "create global.json (pins a wasm-capable SDK)",
-                        () => File.WriteAllText(globalJson, TemplateAssets.RootGlobalJson())));
+                        () => File.WriteAllText(globalJson, TemplateAssets.RootGlobalJson(needed))));
             }
         }
 
@@ -171,7 +171,7 @@ internal static class LayoutChecks
             yield return new Finding("layout.test-runner", c, Severity.Warn, "no global.json selects Microsoft.Testing.Platform",
                 "dotnet test uses VSTest, which cannot run the test hosts", null, "global.json",
                 new Fix("create:global.json", FixClass.Safe, "create global.json (selects Microsoft.Testing.Platform)",
-                    () => File.WriteAllText(globalJson, TemplateAssets.RootGlobalJson())));
+                    () => File.WriteAllText(globalJson, TemplateAssets.RootGlobalJson(p.DotNetMajor))));
         }
         else if (!DotnetInfo.SelectsTestingPlatform(json))
         {

@@ -82,7 +82,7 @@ Ids are stable; `--ignore <id>` drops one.
 
 | Id | Passes when |
 | --- | --- |
-| `env.dotnet-sdk` | a .NET 10 SDK is installed |
+| `env.dotnet-sdk` | a .NET SDK for the project's newest target framework is installed |
 | `env.global-json` | the root global.json pin is satisfied by an installed SDK |
 | `env.wasm-tools` | wasm-tools is available for the selected browser build; otherwise optional |
 | `env.long-paths` | Windows long paths are enabled when the project has a browser host |
@@ -108,7 +108,7 @@ Ids are stable; `--ignore <id>` drops one.
 | `layout.spaced-name`          | the .NET project name contains no whitespace                              |
 | `layout.root-build-targets`   | Directory.Build.targets provides the deep-clean target                    |
 | `layout.root-build-props`     | Directory.Build.props holds the shared package versions                   |
-| `layout.root-global-json`     | global.json pins a wasm-capable SDK when a browser host exists            |
+| `layout.root-global-json`     | global.json pins an SDK that builds every project, and exists with a browser host |
 | `layout.test-runner`          | test hosts and global.json use Microsoft.Testing.Platform for dotnet test |
 
 ### Game csproj
@@ -134,6 +134,9 @@ Ids are stable; `--ignore <id>` drops one.
 | `host.publish-aot`            | no WinForms, REPL, Qt, browser or Blazor host enables PublishAot           |
 | `host.publish-singlefile`     | no REPL host enables PublishSingleFile                                     |
 | `host.webxr-threads`          | WebXR hosts do not enable WasmEnableThreads                                |
+| `host.web-threads-shared`     | each Web and Blazor host sets its own WasmEnableThreads                    |
+| `host.target-framework`       | no host targets an older .NET than the game                                |
+| `host.global-json-band`       | a host's own global.json pins an SDK that builds the host                  |
 | `host.duplicate-analyzers`    | hosts referencing the game strip the duplicate Godot analyzers             |
 | `host.app-manifest`           | the app.manifest a host declares exists                                    |
 | `host.web-props-shim`         | browser hosts chain to the root Directory.Build.props                      |

@@ -29,10 +29,13 @@ internal static class UpdateCommand
 
         var plan = new List<PlannedAction>();
         var warnings = new List<string>();
+        // A host may be newer than the game; the shared versions (ASP.NET Core) must serve it too.
+        var major = cmd.Options.DotNet ?? model.NewestDotNetMajor;
         PlanMigrations(plan, model);
         PlanEngineReferences(plan, model);
-        ScaffoldCommand.PlanRootBuildProps(plan, project.Dir);
-        PlanPropsValues(plan, model, current);
+        if (cmd.Options.DotNet is { } target) PlanDotNet(plan, warnings, model, target);
+        ScaffoldCommand.PlanRootBuildProps(plan, project.Dir, major);
+        PlanPropsValues(plan, model, current, major, retarget: cmd.Options.DotNet is not null);
         PlanGodotSdk(plan, model, warnings);
         PlanGameBindings(plan, model);
 
@@ -133,15 +136,39 @@ internal static class UpdateCommand
     }
 
     /// <summary>
-    /// The values the block should hold: the tool's, except that a companion (Avalonia, Windows App SDK, ASP.NET
-    /// Core, Qt Bridge) the project already has at a newer version keeps it - a migrated literal must never go
-    /// backwards. A floating tool value ("10.0.*") that already admits the project's version replaces it.
+    /// `--dotnet N`: the game, every host and the hosts' own SDK pins move together, so no host ends up older than
+    /// the game. The root global.json is the user's: a pin that cannot build N is reported.
     /// </summary>
-    internal static List<(string Name, string Value)> Targets(Dictionary<string, PackageVersion> current, ProjectModel model) =>
-        PropsPatcher.ToolValues.Select(v => (v.Name, Kept(v, current) ?? v.Value)).ToList();
+    private static void PlanDotNet(List<PlannedAction> plan, List<string> warnings, ProjectModel model, int major)
+    {
+        var files = model.HostCsprojs.Prepend(model.GameCsprojPath).OfType<string>()
+            .Concat(model.Hosts.Select(h => Path.Combine(model.Dir, h.Folder, "global.json")).Where(File.Exists));
+        foreach (var path in files)
+        {
+            var text = File.ReadAllText(path);
+            if (DotNet.Retarget(text, major) == text) continue;
+            var relative = Path.GetRelativePath(model.Dir, path).Replace('\\', '/');
+            // Re-read at apply time: earlier steps of the plan may rewrite the same csproj.
+            plan.Add(new PlannedAction($"retarget {relative} to .NET {major}", ActionKind.Patch, () => DotNet.RetargetFile(path, major)));
+        }
 
-    private static string? Kept((string Name, string Value) tool, Dictionary<string, PackageVersion> current) =>
+        if (DotNet.RootPinWarning(model.RootGlobalJsonText, major) is { } pin) warnings.Add(pin);
+        warnings.AddRange(DotNet.Caveats(major, model.Hosts.Select(h => h.Kind)));
+    }
+
+    /// <summary>
+    /// The values the block should hold: the tool's for the project's .NET major, except that a companion (Avalonia,
+    /// Windows App SDK, ASP.NET Core, Qt Bridge) the project already has at a newer version keeps it - a migrated
+    /// literal must never go backwards. A floating tool value ("10.0.*") that already admits the project's version
+    /// replaces it. Only a --dotnet move takes ASP.NET Core, which ships per .NET major, to the other major.
+    /// </summary>
+    internal static List<(string Name, string Value)> Targets(Dictionary<string, PackageVersion> current, ProjectModel model,
+        int major = DotNet.Default, bool retarget = false) =>
+        PropsPatcher.ToolValuesFor(major).Select(v => (v.Name, Kept(v, current, major, retarget) ?? v.Value)).ToList();
+
+    private static string? Kept((string Name, string Value) tool, Dictionary<string, PackageVersion> current, int major, bool retarget) =>
         current.TryGetValue(tool.Name, out var have)
+        && !(retarget && tool.Name == "TwoDogAspNetCoreVersion" && have.Major != major)
         && (ToolVersions.Floor(tool.Value) is { } floor
             ? have > floor && !ToolVersions.Admits(tool.Value, have)
             : ToolVersions.CompareNuGet(have.ToString(), tool.Value) > 0)
@@ -149,10 +176,11 @@ internal static class UpdateCommand
             : null;
 
     /// <summary>Shared with `2dog add`: an existing block follows the tool there too, so new hosts resolve.</summary>
-    internal static void PlanPropsValues(List<PlannedAction> plan, ProjectModel model, Dictionary<string, PackageVersion> current)
+    internal static void PlanPropsValues(List<PlannedAction> plan, ProjectModel model, Dictionary<string, PackageVersion> current,
+        int major, bool retarget = false)
     {
         var path = Path.Combine(model.Dir, PropsPatcher.FileName);
-        var values = Targets(current, model);
+        var values = Targets(current, model, major, retarget);
         // Without a block yet, the plan lists the move away from the literal versions the hosts carry today.
         var block = model.PropsValues.Count > 0
             ? model.PropsValues
