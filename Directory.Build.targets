@@ -57,6 +57,17 @@
                Text="2dog template content contains files git does not track (gitignored or never added) - they would be missing from a CI-packed $(PackageId) package: $(_TwoDogCliTemplateUntracked)"/>
     </Target>
 
+    <!-- A local checkout consumes its own packages at TwoDogLocalRevision (Directory.Build.props): name the command
+         that makes them rather than fail the restore with NU1102. -->
+    <Target Name="TwoDogRequireLocalPackages" BeforeTargets="CollectPackageReferences" Condition="'$(TwoDogLocalRevision)' != ''">
+        <ItemGroup>
+            <_TwoDogLocalReference Include="@(PackageReference)"
+                                   Condition="$([System.String]::Copy('%(Identity)').StartsWith('2dog.')) And $([System.String]::Copy('%(Version)').Contains('$(NativesVersion)'))"/>
+        </ItemGroup>
+        <Error Condition="'@(_TwoDogLocalReference)' != '' And (!Exists('$(MSBuildThisFileDirectory)packages/2dog.godotsharp$(TwoDogPackageSuffix).$(TwoDogVersion).nupkg') Or !Exists('$(MSBuildThisFileDirectory)packages/2dog.tools$(TwoDogPackageSuffix).$(NativesVersion).nupkg'))"
+               Text="TwoDog: this checkout builds against its own 2dog packages, $(TwoDogVersion) with natives $(NativesVersion), and packages/ does not have them yet. Run `uv run --locked poe build` once (add --precision double for double precision): it packs them from the native outputs in godot/bin (build-all builds those)."/>
+    </Target>
+
     <!-- nuget.config lists godot/bin/GodotSharp/Tools/nupkgs as a source, but it only exists after a glue build. -->
     <Target Name="TwoDogEnsureLocalNugetSource" BeforeTargets="Restore;CollectPackageReferences">
         <MakeDir Directories="$(MSBuildThisFileDirectory)godot/bin/GodotSharp/Tools/nupkgs" />

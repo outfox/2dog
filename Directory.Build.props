@@ -23,6 +23,11 @@
         <TwoDogBuildRevision Condition="'$(TwoDogBuildSuffix)' != '' And '$(TwoDogPrerelease)' == ''">$([MSBuild]::Add($(TwoDogRevision), 1))</TwoDogBuildRevision>
         <TwoDogBuildNatives>$(NativesRevision)</TwoDogBuildNatives>
         <TwoDogBuildNatives Condition="'$(TwoDogBuildSuffix)' != ''">$([MSBuild]::Add($(NativesRevision), 1))</TwoDogBuildNatives>
+        <!-- Local checkouts build and consume one fixed, never published revision (poe build packs it into packages/).
+             CI, pulled CI packages and release tags keep the computed one; -p:TwoDogLocalRevision= opts out. -->
+        <TwoDogLocalRevision Condition="'$(TwoDogLocalRevision)' == '' And '$(GITHUB_ACTIONS)' != 'true' And '$(TwoDogBuildSuffix)' == ''">950</TwoDogLocalRevision>
+        <TwoDogBuildRevision Condition="'$(TwoDogLocalRevision)' != ''">$(TwoDogLocalRevision)</TwoDogBuildRevision>
+        <TwoDogBuildNatives Condition="'$(TwoDogLocalRevision)' != ''">$(TwoDogLocalRevision)</TwoDogBuildNatives>
         <TwoDogVersion>$(TwoDogGodotRelease).$(TwoDogBuildRevision)</TwoDogVersion>
         <TwoDogVersion Condition="'$(TwoDogPrerelease)' != ''">$(TwoDogVersion)-$(TwoDogPrerelease)</TwoDogVersion>
         <TwoDogVersion Condition="'$(TwoDogBuildSuffix)' != '' And '$(TwoDogPrerelease)' != ''">$(TwoDogVersion).$(TwoDogBuildSuffix)</TwoDogVersion>

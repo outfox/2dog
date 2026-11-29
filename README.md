@@ -47,6 +47,13 @@ land in `packages/`, and the desktop/test solution filter is restored last.
 | `uv run --locked poe build` | Repack platform and managed packages from existing native outputs. Unbuilt platforms get empty stubs. |
 | `uv run --locked poe build-managed` | Repack bindings, engine and integrations using existing platform packages; no C++ build. |
 
+A checkout builds and consumes its own packages at one fixed version: revision 950 with the Godot
+label, such as `4.8.0.950-rc1` (`TwoDogLocalRevision` in `Directory.Build.props`). It is never
+published, so `packages/` always holds what the demos and tests ask for. Run `poe build` once per
+clone or worktree; a restore that finds nothing there names that command. CI, pulled CI packages and
+release tags use their computed versions. Projects outside this tree cache packages by version, so
+after a repack clear their cache entry or pass `-p:TwoDogLocalRevision=<n>` to pack another number.
+
 Add `--precision double` to these build tasks for matching double-precision natives
 and managed packages. Direct `dotnet` commands then need `-p:TwoDogPrecision=double`.
 Native build options go after `--`; for example, to keep an SCons cache and debug symbols:
