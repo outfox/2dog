@@ -126,10 +126,10 @@ internal sealed class DoctorContext
     /// <summary>The versions the project uses, by property name (props block, literals, the game Sdk).</summary>
     public Dictionary<string, PackageVersion> Versions => _versions ??= ProjectVersions.Current(Project);
 
-    public (bool Threaded, string? Framework, string? SingleReference)? BrowserSettings(string path)
+    public (bool Threaded, int FrameworkMajor, string Variant, string? SingleReference)? BrowserSettings(string path)
     {
         var result = Dotnet("msbuild", path, "-nologo", $"-p:Configuration={Options.Configuration}",
-            "-getProperty:WasmEnableThreads,TargetFramework", "-getItem:PackageReference");
+            "-getProperty:WasmEnableThreads,TargetFramework,TwoDogWebVariant", "-getItem:PackageReference");
         if (result is not { Ok: true }) return null;
         try
         {
@@ -140,7 +140,10 @@ internal sealed class DoctorContext
                 .Select(item => item.GetProperty("Identity").GetString())
                 .FirstOrDefault(id => string.Equals(id, "2dog.browser-wasm", StringComparison.OrdinalIgnoreCase)
                     || string.Equals(id, "2dog.browser-wasm.double", StringComparison.OrdinalIgnoreCase));
-            return (threaded, properties.GetProperty("TargetFramework").GetString(), single);
+            if (DotNet.Major(properties.GetProperty("TargetFramework").GetString()?.ToLowerInvariant()) is not { } major) return null;
+            var variant = properties.GetProperty("TwoDogWebVariant").GetString()?.ToLowerInvariant();
+            if (string.IsNullOrEmpty(variant)) variant = VariantChecks.DefaultVariant(Options.Configuration);
+            return (threaded, major, variant, single);
         }
         catch (Exception ex) when (ex is JsonException or KeyNotFoundException or InvalidOperationException) { return null; }
     }

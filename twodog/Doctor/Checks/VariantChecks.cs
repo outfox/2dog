@@ -63,8 +63,7 @@ internal static class VariantChecks
             // Excluded hosts are not built with the solution's Editor configuration; only diagnose the default
             // when that host was actually selected. Explicit invalid values are reported even without --build.
             if (!useDefault || !ctx.BuildHosts.Contains(host)) return null;
-            value = ctx.Options.Configuration.Equals("Debug", StringComparison.OrdinalIgnoreCase) ? "debug"
-                : ctx.Options.Configuration.Equals("Editor", StringComparison.OrdinalIgnoreCase) ? "editor" : "release";
+            value = DefaultVariant(ctx.Options.Configuration);
         }
         var normalized = value.ToLowerInvariant(); // MSBuild string comparisons are case-insensitive.
         if (normalized is "release" or "debug" || supportsEditor && normalized == "editor") return null;
@@ -73,6 +72,13 @@ internal static class VariantChecks
             $"allowed: {allowed}; {Hosts.Label(host.Kind)} uses the same restrictions at build time",
             $"set {property} to a supported variant, or build with Debug or Release", relative);
     }
+
+    internal static string DefaultVariant(string configuration) => configuration.ToLowerInvariant() switch
+    {
+        "debug" => "debug",
+        "editor" => "editor",
+        _ => "release",
+    };
 
     private static bool? Applies(string? condition, string configuration)
     {

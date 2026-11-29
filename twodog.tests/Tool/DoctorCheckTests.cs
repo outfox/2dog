@@ -102,6 +102,7 @@ public class DoctorCheckTests : IDisposable
                     <GodotProjectDir>..</GodotProjectDir>
                     <WasmEnableThreads>false</WasmEnableThreads>
                     <WasmEnableThreads Condition="'$(Configuration)' == 'Release'">$(TwoDogWebThreads)</WasmEnableThreads>
+                    <TwoDogWebVariant Condition="'$(Configuration)' == 'Shipping'">Debug</TwoDogWebVariant>
                 </PropertyGroup>
                 <ItemGroup>
                     <PackageReference Include="2dog.browser-wasm.double" Condition="'$(WasmEnableThreads)' != 'true'" />
@@ -110,9 +111,9 @@ public class DoctorCheckTests : IDisposable
             </Project>
             """);
         foreach (var (id, version) in new[] { ("2dog.engine", ToolVersions.TwoDogVersion), ("2dog.tools", ToolVersions.NativesVersion),
-                     ("2dog.win-x64.editor", ToolVersions.NativesVersion), ("2dog.browser-wasm.release", ToolVersions.NativesVersion) })
+                     ("2dog.win-x64.editor", ToolVersions.NativesVersion), ("2dog.browser-wasm.debug", ToolVersions.NativesVersion),
+                     ("2dog.browser-wasm.threads.release", ToolVersions.NativesVersion) })
             Directory.CreateDirectory(Path.Combine(_cache, id + ".double", version));
-        Directory.CreateDirectory(Path.Combine(_cache, "2dog.browser-wasm.threads.release", ToolVersions.NativesVersion));
 
         var probes = Runner();
         var runner = new FakeProcessRunner(r => r.Args.Contains("msbuild") ? ProcessRunner.Default.Run(r) : probes.Run(r));
@@ -122,20 +123,40 @@ public class DoctorCheckTests : IDisposable
             Runner = runner, Env = new FakeEnvironment(),
         }).Where(f => f.Id == "env.packages-restored").ToArray();
 
-        Assert.Equal(Severity.Pass, Assert.Single(Check("Debug")).Severity);
-        var missing = Assert.Single(Check("Release"));
+        void AddArchive(string package, string folder)
+        {
+            var dir = Directory.CreateDirectory(Path.Combine(_cache, package, ToolVersions.NativesVersion, folder, "libgodot"));
+            File.WriteAllText(Path.Combine(dir.FullName, "libgodot.a"), "");
+        }
+
+        var band = framework.Split('.')[0];
+        var singlePayload = $"2dog.browser-wasm.debug.{band}.double";
+        var threadedPayload = $"2dog.browser-wasm.threads.release.{band}.double";
+        var singleFolder = bundledFolder.Replace("-threads", "");
+        AddArchive($"2dog.browser-wasm.debug.{band}", singleFolder);
+        var otherBand = band == "net10" ? "net11" : "net10";
+        AddArchive($"2dog.browser-wasm.debug.{otherBand}.double", otherBand == "net10" ? "godot-web" : "godot-web-net11");
+        var missing = Assert.Single(Check("Debug"));
         Assert.Equal(Severity.Warn, missing.Severity);
-        Assert.Contains("2dog.browser-wasm.threads.release.double", missing.Title);
+        Assert.Contains(singlePayload, missing.Title);
+        Assert.Contains("libgodot.a", missing.Title);
+        AddArchive(singlePayload, singleFolder);
+        Assert.Equal(Severity.Pass, Assert.Single(Check("Debug")).Severity);
+        Assert.Equal(Severity.Pass, Assert.Single(Check("Shipping")).Severity);
+
+        AddArchive(threadedPayload, singleFolder);
+        var wrongFolder = Assert.Single(Check("Release"));
+        Assert.Equal(Severity.Warn, wrongFolder.Severity);
+        Assert.Contains(threadedPayload, wrongFolder.Title);
+        Assert.Contains(bundledFolder, wrongFolder.Title);
+        AddArchive(threadedPayload, bundledFolder);
+        Assert.Equal(Severity.Pass, Assert.Single(Check("Release")).Severity);
 
         File.WriteAllText(path, File.ReadAllText(path).Replace("2dog.browser-wasm.threads.double", "2dog.browser-wasm.double"));
-        Assert.Contains(missing, Check("Release"));
-        Directory.CreateDirectory(Path.Combine(_cache, "2dog.browser-wasm.threads.release.double", ToolVersions.NativesVersion));
         var stale = Assert.Single(Check("Release"));
         Assert.Equal(Severity.Warn, stale.Severity);
         Assert.Contains("2dog.browser-wasm.threads.double", stale.Remedy);
-        var bundled = Directory.CreateDirectory(Path.Combine(_cache, "2dog.browser-wasm.release.double", ToolVersions.NativesVersion,
-            bundledFolder, "libgodot"));
-        File.WriteAllText(Path.Combine(bundled.FullName, "libgodot.a"), "");
+        AddArchive("2dog.browser-wasm.release.double", bundledFolder);
         Assert.Equal(Severity.Pass, Assert.Single(Check("Release")).Severity);
     }
 

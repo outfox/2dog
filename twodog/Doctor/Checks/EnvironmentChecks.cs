@@ -173,21 +173,32 @@ internal static class EnvironmentChecks
                             $"could not evaluate browser package settings for {host.Folder} ({ctx.Options.Configuration})");
                         continue;
                     }
-                    var package = "2dog.browser-wasm.release" + suffix;
-                    if (settings.Threaded && (settings.SingleReference is null ||
-                        !HasBundledThreads(ctx.Env, cache, package, natives, settings.Framework)))
+                    var threadSuffix = settings.Threaded ? ".threads" : "";
+                    var framework = settings.FrameworkMajor >= 11 ? "net11" : "net10";
+                    var folder = "godot-web" + (settings.Threaded ? "-threads" : "") + (framework == "net11" ? "-net11" : "");
+                    var archive = Path.Combine(folder, "libgodot", "libgodot.a");
+                    var bundled = $"2dog.browser-wasm.{settings.Variant}{suffix}";
+                    if (settings.SingleReference != null && ctx.Env.FileExists(Path.Combine(cache, bundled, natives.Normalized, archive)))
+                        continue;
+
+                    var package = $"2dog.browser-wasm{threadSuffix}.{settings.Variant}";
+                    expected.Add((package + suffix, natives));
+                    if (settings.Threaded && settings.SingleReference is { } stale)
                     {
-                        package = "2dog.browser-wasm.threads.release" + suffix;
-                        if (settings.SingleReference is { } stale)
-                        {
-                            checkedAll = false;
-                            yield return new Finding("env.packages-restored", c, Severity.Warn,
-                                $"{host.Folder} enables WasmEnableThreads but references {stale}",
-                                Remedy: $"select 2dog.browser-wasm.threads{suffix} when WasmEnableThreads is true",
-                                Path: Path.GetRelativePath(project.Dir, path));
-                        }
+                        checkedAll = false;
+                        yield return new Finding("env.packages-restored", c, Severity.Warn,
+                            $"{host.Folder} enables WasmEnableThreads but references {stale}",
+                            Remedy: $"select 2dog.browser-wasm.threads{suffix} when WasmEnableThreads is true",
+                            Path: Path.GetRelativePath(project.Dir, path));
                     }
-                    expected.Add((package, natives));
+                    var payload = $"{package}.{framework}{suffix}";
+                    if (!ctx.Env.FileExists(Path.Combine(cache, payload, natives.Normalized, archive)))
+                    {
+                        checkedAll = false;
+                        yield return new Finding("env.packages-restored", c, Severity.Warn,
+                            $"{payload} {natives} is missing {archive} in the NuGet cache",
+                            Remedy: $"restore the {payload} package for {host.Folder}");
+                    }
                 }
             }
 
@@ -311,17 +322,6 @@ internal static class EnvironmentChecks
             var other => other.ToString().ToLowerInvariant(),
         };
         return $"{os}-{arch}";
-    }
-
-    private static bool HasBundledThreads(IEnvironment env, string cache, string package, PackageVersion version, string? framework)
-    {
-        var folder = framework?.ToLowerInvariant() switch
-        {
-            "net10.0" => "godot-web-threads",
-            "net11.0" => "godot-web-threads-net11",
-            _ => null,
-        };
-        return folder != null && env.FileExists(Path.Combine(cache, package, version.Normalized, folder, "libgodot", "libgodot.a"));
     }
 
     /// <summary>NuGet lowercases ids and normalizes versions (4.7.2.0 becomes 4.7.2) in the cache layout.</summary>
