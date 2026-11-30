@@ -30,8 +30,9 @@ project update with the selected tool version:
 dnx 2dog@:2dog-version: update --dry-run
 ```
 
-Remove `--dry-run` to apply the update. The update command changes the project's
-package versions to the tool's versions; it does not downgrade newer versions.
+Remove `--dry-run` to apply the update. To move back to an older release,
+pin a tool from that release. Older tools that predate downgrade support
+may refuse when they find a newer version in the project.
 See [update](/cli/update) for details.
 
 ## Godot prereleases

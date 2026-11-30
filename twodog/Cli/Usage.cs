@@ -183,7 +183,7 @@ internal static class Usage
                        "runs dotnet build and explains failures it knows; --log explains a log you already have.",
         Verb.Update => "Targets the versions of the running tool (dnx 2dog fetches the newest). Literal versions " +
                        "still in host csprojs move to the root Directory.Build.props first; the game project's " +
-                       "Godot.NET.Sdk follows. Never downgrades; refuses a dirty git tree without --allow-dirty.",
+                       "Godot.NET.Sdk follows. Running an older tool downgrades those versions. A dirty git tree requires --allow-dirty.",
         Verb.Pack => "Reads the pack directly, so it works on any exported .pck without a project or engine.",
         Verb.Repl => "Talks to a REPL host started with 'dotnet run --project <Game>.repl', found through the file " +
                      "it publishes while listening; the host for the current project directory wins, --pipe picks " +

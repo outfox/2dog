@@ -3,7 +3,6 @@ using twodog.cli;
 
 namespace twodog.tests.ToolTests;
 
-// `2dog update`: literal versions move into the props block, the block follows the tool, nothing ever downgrades.
 [Trait("Precision", "Independent")]
 public class UpdateTests
 {
@@ -219,16 +218,16 @@ public class UpdateTests
     }
 
     [Fact]
-    public void Update_DoesNotDowngradeGameBindingPackages()
+    public void Update_DowngradesGameBindingLiterals()
     {
         using var tmp = new TempProjectDir();
         var dir = AgedProject(tmp);
         var game = Path.Combine(dir, "Game.csproj");
         File.WriteAllText(game, File.ReadAllText(game).Replace("Version=\"4.7.1.10\"", "Version=\"99.0.0.1\""));
         var run = CliConsole.Run("update", dir, "--no-restore", "--allow-dirty");
-        Assert.NotEqual(0, run.ExitCode);
-        Assert.Contains("99.0.0.1", run.Stdout + run.Stderr);
-        Assert.Contains("Version=\"99.0.0.1\"", File.ReadAllText(game));
+        Assert.Equal(0, run.ExitCode);
+        Assert.Contains("Version=\"$(TwoDogVersion)\"", File.ReadAllText(game));
+        Assert.Equal(ToolVersions.TwoDogVersion, PropsPatcher.Read(Path.Combine(dir, PropsPatcher.FileName))["TwoDogVersion"]);
     }
 
     [Theory]
@@ -289,18 +288,50 @@ public class UpdateTests
     }
 
     [Fact]
-    public void Update_NeverDowngrades()
+    public void Update_DowngradesNewerGodotSdkWhenTheSharedPinsAlreadyMatch()
     {
         using var tmp = new TempProjectDir();
         var dir = Path.Combine(tmp.Dir, "Game");
         Assert.Equal(0, CliConsole.Run("new", "Game", dir, "--generic", "--no-restore").ExitCode);
-        var props = Path.Combine(dir, "Directory.Build.props");
-        File.WriteAllText(props, File.ReadAllText(props).Replace($"<TwoDogVersion>{ToolVersions.TwoDogVersion}<", "<TwoDogVersion>99.0.0.1<"));
+        var game = Path.Combine(dir, "Game.csproj");
+        var before = VersionRewriter.SetGodotSdkVersion(File.ReadAllText(game), "99.0.0-rc.1")!;
+        File.WriteAllText(game, before);
 
         var run = CliConsole.Run("update", dir, "--no-restore", "--allow-dirty");
-        Assert.Equal(ExitCodes.Error, run.ExitCode);
-        Assert.Contains("newer than this tool", run.Stderr);
-        Assert.Contains("dnx 2dog update", run.Stderr);
+        Assert.Equal(0, run.ExitCode);
+        Assert.Contains("was 99.0.0-rc.1", run.Stdout);
+        Assert.Equal(ToolVersions.GodotSdkVersion, VersionRewriter.GodotSdkVersion(File.ReadAllText(game)));
+    }
+
+    [Fact]
+    public void Update_DowngradeAlignsCoreVersionsAndPreservesNewerCompanions()
+    {
+        using var tmp = new TempProjectDir();
+        var dir = Path.Combine(tmp.Dir, "Game");
+        Assert.Equal(0, CliConsole.Run("new", "Game", dir, "--web", "--no-restore").ExitCode);
+        var game = Path.Combine(dir, "Game.csproj");
+        var props = Path.Combine(dir, PropsPatcher.FileName);
+        var newerGame = VersionRewriter.SetGodotSdkVersion(File.ReadAllText(game), "99.0.0-rc.1")!;
+        var newerProps = PropsPatcher.SetValues(props, [("TwoDogVersion", "99.0.0.2-rc1"),
+            ("TwoDogNativesVersion", "99.0.0.1"), ("TwoDogGodotVersion", "99.0.0-rc.1"), ("TwoDogAvaloniaVersion", "99.1.0")])!;
+        File.WriteAllText(game, newerGame);
+        File.WriteAllText(props, newerProps);
+
+        string[] args = ["update", dir, "--allow-dirty", "--no-restore"];
+        var dry = CliConsole.Run([.. args, "--dry-run"]);
+        Assert.Equal(0, dry.ExitCode);
+        Assert.Contains($"TwoDogVersion 99.0.0.2-rc1 -> {ToolVersions.TwoDogVersion}", dry.Stdout);
+        Assert.Equal(newerGame, File.ReadAllText(game));
+        Assert.Equal(newerProps, File.ReadAllText(props));
+
+        Assert.Equal(0, CliConsole.Run(args).ExitCode);
+        var values = PropsPatcher.Read(props);
+        Assert.Equal(ToolVersions.TwoDogVersion, values["TwoDogVersion"]);
+        Assert.Equal(ToolVersions.NativesVersion, values["TwoDogNativesVersion"]);
+        Assert.Equal(ToolVersions.GodotSdkVersion, values["TwoDogGodotVersion"]);
+        Assert.Equal(ToolVersions.GodotSdkVersion, VersionRewriter.GodotSdkVersion(File.ReadAllText(game)));
+        Assert.Equal("99.1.0", values["TwoDogAvaloniaVersion"]);
+        Assert.Contains("Nothing to do", CliConsole.Run(args).Stdout);
     }
 
     [Theory]

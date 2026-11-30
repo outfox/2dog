@@ -3,7 +3,7 @@ namespace twodog.cli;
 /// <summary>
 /// `2dog update`: brings a project's 2dog packages to the versions of the running tool. Literal versions left in
 /// host csprojs move to the root Directory.Build.props first, then the props block and the game project's
-/// Godot.NET.Sdk are set in lockstep; the tool never downgrades and never runs a git write.
+/// Godot.NET.Sdk are set in lockstep.
 /// </summary>
 internal static class UpdateCommand
 {
@@ -25,7 +25,6 @@ internal static class UpdateCommand
 
         var model = ProjectModel.Load(project.Dir);
         var current = ProjectVersions.Current(model);
-        RefuseDowngrade(current);
 
         var plan = new List<PlannedAction>();
         var warnings = new List<string>();
@@ -35,7 +34,7 @@ internal static class UpdateCommand
         PlanEngineReferences(plan, model);
         if (cmd.Options.DotNet is { } target) PlanDotNet(plan, warnings, model, target);
         ScaffoldCommand.PlanRootBuildProps(plan, project.Dir, major);
-        PlanPropsValues(plan, model, current, major, retarget: cmd.Options.DotNet is not null);
+        PlanPropsValues(plan, model, current, major, matchToolVersions: true, retarget: cmd.Options.DotNet is not null);
         PlanGodotSdk(plan, model, warnings);
         PlanGameBindings(plan, model);
 
@@ -95,19 +94,6 @@ internal static class UpdateCommand
                                     "update is easy to review, or pass --allow-dirty");
     }
 
-    /// <summary>The engine, natives and Godot line follow the tool; a newer companion is kept instead (see Targets).</summary>
-    private static void RefuseDowngrade(Dictionary<string, PackageVersion> current)
-    {
-        foreach (var (name, value) in PropsPatcher.ToolValues.Take(3))
-        {
-            if (!current.TryGetValue(name, out var have) || PackageVersion.Parse(value) is not { } tool || have <= tool) continue;
-            // `dnx 2dog` resolves stable releases only: a prerelease project names the tool it needs.
-            throw new ToolException($"the project already uses {name} {have}, newer than this tool's {tool} - " +
-                                    (have.IsPrerelease ? $"run a tool at least as new: dnx 2dog@{current.GetValueOrDefault("TwoDogVersion") ?? have} update"
-                                        : "run the newest tool instead: dnx 2dog update"));
-        }
-    }
-
     private static void PlanMigrations(List<PlannedAction> plan, ProjectModel model)
     {
         foreach (var csproj in model.HostCsprojs.Concat(model.GameCsprojPath is { } game ? [game] : []))
@@ -156,16 +142,7 @@ internal static class UpdateCommand
         warnings.AddRange(DotNet.Caveats(major, model.Hosts.Select(h => h.Kind)));
     }
 
-    /// <summary>
-    /// The values the block should hold: the tool's for the project's .NET major, except that a companion (Avalonia,
-    /// Windows App SDK, ASP.NET Core, Qt Bridge) the project already has at a newer version keeps it - a migrated
-    /// literal must never go backwards. A floating tool value ("10.0.*") that already admits the project's version
-    /// replaces it. Only a --dotnet move takes ASP.NET Core, which ships per .NET major, to the other major.
-    /// </summary>
-    internal static List<(string Name, string Value)> Targets(Dictionary<string, PackageVersion> current, ProjectModel model,
-        int major = DotNet.Default, bool retarget = false) =>
-        PropsPatcher.ToolValuesFor(major).Select(v => (v.Name, Kept(v, current, major, retarget) ?? v.Value)).ToList();
-
+    /// <summary>Keep newer versions unless the tool's range admits them or ASP.NET Core is being retargeted.</summary>
     private static string? Kept((string Name, string Value) tool, Dictionary<string, PackageVersion> current, int major, bool retarget) =>
         current.TryGetValue(tool.Name, out var have)
         && !(retarget && tool.Name == "TwoDogAspNetCoreVersion" && have.Major != major)
@@ -177,10 +154,13 @@ internal static class UpdateCommand
 
     /// <summary>Shared with `2dog add`: an existing block follows the tool there too, so new hosts resolve.</summary>
     internal static void PlanPropsValues(List<PlannedAction> plan, ProjectModel model, Dictionary<string, PackageVersion> current,
-        int major, bool retarget = false)
+        int major, bool matchToolVersions, bool retarget = false)
     {
         var path = Path.Combine(model.Dir, PropsPatcher.FileName);
-        var values = Targets(current, model, major, retarget);
+        var values = PropsPatcher.ToolValuesFor(major)
+            .Select(v => matchToolVersions && v.Name is "TwoDogVersion" or "TwoDogNativesVersion" or "TwoDogGodotVersion"
+                ? v : (v.Name, Value: Kept(v, current, major, retarget) ?? v.Value))
+            .ToList();
         // Without a block yet, the plan lists the move away from the literal versions the hosts carry today.
         var block = model.PropsValues.Count > 0
             ? model.PropsValues

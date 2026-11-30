@@ -6,11 +6,14 @@ tagline: "Learn how to bring your project's 2dog packages up to date."
 
 # `2dog update`
 
-Sets the project's 2dog package versions to the versions of the running tool.
-If this changes the project files, it then restores the packages. It never
-downgrades a package. If the project is in a Git
-repository and tracked files have uncommitted changes, the command stops. To
-continue anyway, pass `--allow-dirty`.
+Sets the project's managed 2dog packages, native packages and Godot.NET.Sdk
+to the versions selected by the running tool, then restores if any files
+changed. Running an older tool can downgrade all three. Newer companion
+packages such as Avalonia keep their versions. When moving to an older Godot
+line, use its matching editor and check your game code and assets there.
+
+If tracked files in the Git repository have uncommitted changes, pass
+`--allow-dirty` to proceed.
 
 ```bash
 2dog update [path] [options]

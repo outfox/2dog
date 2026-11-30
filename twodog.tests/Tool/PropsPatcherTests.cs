@@ -88,7 +88,7 @@ public class PropsPatcherTests
             "<Project>\n  <PropertyGroup Label=\"2dog\">\n    <twodogversion>9.9.9.9</twodogversion>\n  </PropertyGroup>\n</Project>\n");
 
         Assert.Equal("TwoDogVersion", PropsPatcher.Read(props).Keys.Single());
-        // The downgrade guard and the version checks look the value up by its canonical name.
+        // Version checks look up the value by its canonical name.
         Assert.Equal(PackageVersion.Parse("9.9.9.9"), ProjectVersions.Current(ProjectModel.Load(tmp.Dir))["TwoDogVersion"]);
     }
 

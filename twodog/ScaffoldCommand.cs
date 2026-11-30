@@ -572,15 +572,15 @@ internal static class ScaffoldCommand
     }
 
     /// <summary>
-    /// An existing version block follows the tool, as `2dog update` does (never downgrading): the hosts being
-    /// added reference its properties and are built for the tool's versions.
+    /// Adding hosts raises the shared versions they need and preserves newer versions.
     /// </summary>
     private static void PlanPropsValues(List<PlannedAction> plan, string projectDir, int major)
     {
         if (!File.Exists(Path.Combine(projectDir, PropsPatcher.FileName))) return;
         var model = ProjectModel.Load(projectDir);
         if (model.PropsValues.Count == 0) return;
-        UpdateCommand.PlanPropsValues(plan, model, ProjectVersions.Current(model), Math.Max(major, model.NewestDotNetMajor));
+        UpdateCommand.PlanPropsValues(plan, model, ProjectVersions.Current(model), Math.Max(major, model.NewestDotNetMajor),
+            matchToolVersions: false);
     }
 
     /// <summary>The WebXR host renders nothing without [xr] shaders/enabled.web=true in project.godot.</summary>
