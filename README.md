@@ -18,7 +18,7 @@ browser, inside a .NET UI, or under **xUnit and NUnit with a real Godot engine**
 
 ## 📖 End-user documentation: **[2dog.dev](https://2dog.dev)**
 
-<details><summary>Contributing / Building 2dog Locally</summary>
+<details><summary>Contributing / Building 2dog</summary>
 
 Poe is the build entry point; tasks live in [pyproject.toml](pyproject.toml).
 `uv run --locked` installs the Python tools from `uv.lock`; [global.json](global.json)
