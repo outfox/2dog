@@ -2,9 +2,13 @@
     <!-- Blazor Web App showcase host: this ASP.NET Core server serves the Blazor WebAssembly client in Client/,
          which links the Godot engine into its runtime and shows the game through 2dog.blazor's GodotView.
          Run:     `dotnet run` in this folder (needs the wasm-tools workload)
-         Publish: `dotnet publish -c Release` in this folder -> bin/Release/net10.0/publish/ -->
+         Publish: `dotnet publish -c Release` in this folder -> bin/Release/net11.0/publish/ -->
     <PropertyGroup>
-        <TargetFramework>net10.0</TargetFramework>
+        <!-- net11.0 to match the repo's SDK 11: it serves net10.0 Blazor dev builds a stale dotnet.js.gz (2dog doctor
+             host.blazor-sdk). CI also builds this host for net10.0: -p:TwoDogDemoFramework=net10.0 -->
+        <TargetFramework>net11.0</TargetFramework>
+        <TargetFramework Condition="'$(TwoDogDemoFramework)' != ''">$(TwoDogDemoFramework)</TargetFramework>
+        <AspNetCoreVersion Condition="'$(TargetFramework)' == 'net11.0'">$(AspNetCoreVersionNet11)</AspNetCoreVersion>
         <ImplicitUsings>enable</ImplicitUsings>
         <Nullable>enable</Nullable>
         <IsPackable>false</IsPackable>
