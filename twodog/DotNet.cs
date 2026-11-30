@@ -51,8 +51,15 @@ internal static class DotNet
     {
         if (globalJson is null) return null;
         var (pin, roll) = DotnetInfo.ParseGlobalJson(globalJson);
-        if (pin is null || pin.Major >= major || roll.ToLowerInvariant() is "latestmajor" or "major") return null;
+        if (pin is null || PinReaches(globalJson, major)) return null;
         return $"global.json pins SDK {pin} ({roll}), which cannot build net{major}.0";
+    }
+
+    /// <summary>Whether a global.json pin can resolve an SDK of that major or newer.</summary>
+    public static bool PinReaches(string globalJson, int major)
+    {
+        var (pin, roll) = DotnetInfo.ParseGlobalJson(globalJson);
+        return pin is not null && (pin.Major >= major || roll.ToLowerInvariant() is "latestmajor" or "major");
     }
 
     /// <summary>The root pin is the user's SDK policy: 2dog reports it and never edits it.</summary>

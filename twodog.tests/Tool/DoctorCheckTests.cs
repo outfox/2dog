@@ -354,6 +354,30 @@ public class DoctorCheckTests : IDisposable
         Assert.Empty(Findings(Doctor(dir, "--json").Stdout, "host.global-json-band"));
     }
 
+    [Fact]
+    public void BlazorSdk_WarnsWhenAPinLetsSdk11BuildANet10BlazorHost()
+    {
+        var dir = Scaffold("--blazor");
+        Assert.Empty(Findings(Doctor(dir, "--json").Stdout, "host.blazor-sdk"));
+
+        Edit(dir, "global.json", "\"latestFeature\"", "\"latestMajor\"");
+        var finding = Issue(Doctor(dir, "--json").Stdout, "host.blazor-sdk", "warn", fixable: false);
+        Assert.StartsWith("global.json lets", finding.GetProperty("title").GetString());
+        // The root pin also builds the game and other hosts, so the remedy retargets instead of lowering it.
+        Assert.Equal("run 2dog update --dotnet 11 to retarget Game.blazor", finding.GetProperty("remedy").GetString());
+
+        // Without root or host pins, the SDK resolver uses the nearest global.json above the project.
+        File.Move(Path.Combine(dir, "global.json"), Path.Combine(dir, "..", "global.json"));
+        File.Delete(Path.Combine(dir, "Game.blazor", "global.json"));
+        finding = Issue(Doctor(dir, "--json").Stdout, "host.blazor-sdk", "warn", fixable: false);
+        Assert.StartsWith("../global.json lets", finding.GetProperty("title").GetString());
+
+        // A net11.0 Blazor host is fine under SDK 11.
+        Edit(dir, "Game.blazor/Game.blazor.csproj", "<TargetFramework>net10.0</TargetFramework>", "<TargetFramework>net11.0</TargetFramework>");
+        Edit(dir, Hosts.BlazorClientProject("Game.blazor"), "<TargetFramework>net10.0</TargetFramework>", "<TargetFramework>net11.0</TargetFramework>");
+        Assert.Empty(Findings(Doctor(dir, "--json").Stdout, "host.blazor-sdk"));
+    }
+
     // Hosts scaffolded before the precision split relied on these packages to bring 2dog.engine along.
     [Theory]
     [InlineData("xunit")]

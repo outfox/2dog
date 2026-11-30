@@ -802,7 +802,8 @@ public class DoctorTests : IDisposable
     public void Showcase_HasNoErrors()
     {
         var showcase = Path.Combine(HelperToolTestBed.RepoRoot, "demos", "showcase");
-        var run = Doctor(showcase, null, "--json");
+        // The showcase's Blazor host targets net11.0, built by the SDK 11 the repo's global.json pins.
+        var run = Doctor(showcase, Runner(sdkVersion: "11.0.100"), "--json");
         var fails = Findings(run.Stdout).EnumerateArray().Where(f => f.GetProperty("severity").GetString() == "fail")
             .Select(f => f.GetProperty("id").GetString()).ToList();
         Assert.Empty(fails);

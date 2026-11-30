@@ -1384,8 +1384,9 @@ jobs:
         # Contracts and exception diagnostics run once, independently of the app publishes.
         include:
           - {flavor: checks, precision: single, aot: false, framework: net10.0}
-          # The net11.0 payloads (another emscripten) and bundle path, plain and threaded. The 4.7 line ships none:
+          # The net11.0 payloads (another emscripten) and bundle path, plain, threaded and Blazor. The 4.7 line ships none:
           # there these entries name net10.0 and so merge into the jobs above instead of adding any.
+          - {flavor: blazor, precision: single, aot: false, framework: "${{ needs.check-natives.outputs.line == '4.7' && 'net10.0' || 'net11.0' }}"}
           - {flavor: web, precision: single, aot: false, framework: "${{ needs.check-natives.outputs.line == '4.7' && 'net10.0' || 'net11.0' }}"}
           - {flavor: web, precision: double, aot: false, framework: "${{ needs.check-natives.outputs.line == '4.7' && 'net10.0' || 'net11.0' }}"}
           - {flavor: webmt, precision: single, aot: false, framework: "${{ needs.check-natives.outputs.line == '4.7' && 'net10.0' || 'net11.0' }}"}
@@ -1539,7 +1540,7 @@ jobs:
       - name: Verify blazor publish
         if: matrix.flavor == 'blazor'
         run: |
-          PUB=demos/showcase/showcase.blazor/bin/${{ env.TWODOG_BUILD_SUBDIR }}Release/net10.0/publish
+          PUB=demos/showcase/showcase.blazor/bin/${{ env.TWODOG_BUILD_SUBDIR }}Release/${{ matrix.framework }}/publish
           WWW=$PUB/wwwroot
           # Blazor fingerprints its framework files; match by pattern.
           for pattern in "$PUB/showcase.blazor.dll" "$WWW/godot.pck" "$WWW/godot.audio.worklet.js" \
@@ -1768,7 +1769,7 @@ jobs:
           }
           trap cleanup EXIT
 
-          PUB=demos/showcase/showcase.blazor/bin/${{ env.TWODOG_BUILD_SUBDIR }}Release/net10.0/publish
+          PUB=demos/showcase/showcase.blazor/bin/${{ env.TWODOG_BUILD_SUBDIR }}Release/${{ matrix.framework }}/publish
           # The content root must be the publish folder: static web assets resolve relative to it.
           ASPNETCORE_ENVIRONMENT=Production dotnet "$PUB/showcase.blazor.dll" --urls http://127.0.0.1:8000 \
             --contentroot "$(pwd)/$PUB" > /tmp/2dog-blazor-server.log 2>&1 &
@@ -1840,7 +1841,7 @@ jobs:
             if [ -n "${SERVER_PID:-}" ]; then kill "$SERVER_PID" 2>/dev/null || true; fi
           }
           trap cleanup EXIT
-          PUB=demos/showcase/showcase.blazor/bin/${{ env.TWODOG_BUILD_SUBDIR }}Release/net10.0/publish
+          PUB=demos/showcase/showcase.blazor/bin/${{ env.TWODOG_BUILD_SUBDIR }}Release/${{ matrix.framework }}/publish
           ASPNETCORE_ENVIRONMENT=Production dotnet "$PUB/showcase.blazor.dll" --urls http://127.0.0.1:8000 \
             --contentroot "$(pwd)/$PUB" > /tmp/2dog-blazor-webgpu-server.log 2>&1 &
           SERVER_PID=$!
@@ -1874,10 +1875,10 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           overwrite: true
-          name: web-smoke-failure-${{ needs.check-natives.outputs.line }}-${{ matrix.flavor }}-aot-${{ matrix.aot }}-${{ github.run_attempt }}-${{ matrix.precision }}
+          name: web-smoke-failure-${{ needs.check-natives.outputs.line }}-${{ matrix.flavor }}-aot-${{ matrix.aot }}-${{ matrix.framework }}-${{ github.run_attempt }}-${{ matrix.precision }}
           path: |
             demos/showcase/showcase.${{ matrix.flavor }}/AppBundle/
-            demos/showcase/showcase.blazor/bin/${{ env.TWODOG_BUILD_SUBDIR }}Release/net10.0/publish/
+            demos/showcase/showcase.blazor/bin/${{ env.TWODOG_BUILD_SUBDIR }}Release/${{ matrix.framework }}/publish/
             /tmp/2dog-*.log
           retention-days: 7
 

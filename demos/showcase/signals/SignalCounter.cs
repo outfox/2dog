@@ -21,6 +21,9 @@ public partial class SignalCounter : Label
             case CSharpTicker ticker:
                 ticker.Ticked += OnTicked; // the [Signal]'s generated event
                 break;
+            case ServerSignal server:
+                server.Ticked += OnTicked;
+                break;
             case Timer timer:
                 timer.Timeout += OnTimeout; // GodotSharp's event for an engine signal
                 break;

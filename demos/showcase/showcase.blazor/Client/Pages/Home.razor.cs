@@ -6,8 +6,10 @@ using Engine = twodog.Engine;
 namespace showcase.blazor.Client.Pages;
 
 // Blazor UI and Godot share one runtime: the panel reads engine state and pokes scene nodes directly.
-public partial class Home : ComponentBase
+public partial class Home : ComponentBase, IDisposable
 {
+    [Inject] private NavigationManager Navigation { get; set; } = null!;
+
     [SupplyParameterFromQuery(Name = "renderer")]
     public string? RenderingDriver { get; set; }
 
@@ -33,7 +35,70 @@ public partial class Home : ComponentBase
     private Node3D[] _whiteCubes = [];
     private static readonly Vector3 WhiteSpinAxis = new Vector3(1, 1, 0).Normalized();
 
+    // The signal round trip: ticks out to the server, its pushes back into the scene's ServerSignal source.
+    private ServerLink? _server;
+    private ServerSignal? _serverSignal;
+    private string _serverStatus = "connecting";
+    private string _sent = "-";
+    private string _received = "-";
+    private int _receivedCount;
+
     private bool IsRunning => _view?.IsRunning == true;
+
+    // The link outlives engine restarts: it belongs to the page, the ServerSignal node to one engine lifetime.
+    protected override void OnInitialized()
+    {
+        _server = new ServerLink(new Uri(Navigation.BaseUri));
+        _ = ListenToServer(_server);
+    }
+
+    private async Task ListenToServer(ServerLink server)
+    {
+        _serverStatus = "listening";
+        try
+        {
+            await server.ListenAsync(OnServerSignal);
+            _serverStatus = "stream ended";
+        }
+        catch (OperationCanceledException)
+        {
+            return; // the page is going away
+        }
+        catch (Exception exception)
+        {
+            _serverStatus = $"failed: {exception.Message}";
+        }
+        await InvokeAsync(StateHasChanged);
+    }
+
+    private void OnServerSignal(int count)
+    {
+        _received = $"{++_receivedCount} (last tick {count})";
+        if (_serverSignal is { } source && GodotObject.IsInstanceValid(source))
+            source.Relay(count);
+        _ = InvokeAsync(StateHasChanged);
+    }
+
+    // A Godot signal handler: async void, so nothing may escape it.
+    private async void ForwardTick(int count)
+    {
+        try
+        {
+            await _server!.SendAsync(count);
+            _sent = $"tick {count}";
+        }
+        catch (OperationCanceledException)
+        {
+            // the page is going away
+        }
+        catch (Exception exception)
+        {
+            // The Sent row, not the stream status: the next successful send replaces it.
+            _sent = $"tick {count} failed: {exception.Message}";
+        }
+    }
+
+    public void Dispose() => _server?.Dispose();
 
     private void OnStarted(Engine engine)
     {
@@ -55,6 +120,12 @@ public partial class Home : ComponentBase
         // the white ones are plain MeshInstance3Ds this host drives from its frame callback.
         _whiteCubes = tree.CurrentScene?.GetNodeOrNull<Node3D>("Flair/WhiteCubes")?
             .GetChildren().OfType<Node3D>().ToArray() ?? [];
+
+        // Out: every C# [Signal] tick goes to the server. Back: its pushes arrive as the ServerSignal source's signal.
+        if (tree.CurrentScene?.GetNodeOrNull<CSharpTicker>("Signals/Sources/CSharpTicker") is { } ticker)
+            ticker.Ticked += ForwardTick;
+        _serverSignal = tree.CurrentScene?.GetNodeOrNull<ServerSignal>("Signals/Sources/ServerSignal");
+        _serverSignal?.ShowRow(); // this host has a server: list the row the other hosts keep hidden
 
         RunSmoke(tree);
     }
@@ -95,6 +166,7 @@ public partial class Home : ComponentBase
         _status = "Godot quit.";
         _state = "stopped";
         _whiteCubes = [];
+        _serverSignal = null;
         _paused = false;
         if (!_restartOnExit || _view is null) return;
         _restartOnExit = false;

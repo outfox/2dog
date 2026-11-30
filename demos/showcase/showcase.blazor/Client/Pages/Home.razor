@@ -30,6 +30,18 @@
             <dd>@_frames</dd>
         </dl>
 
+        <div class="field">
+            <span class="field-label">Server round trip <output>@_serverStatus</output></span>
+            <dl>
+                <dt>Sent</dt>
+                <dd>@_sent</dd>
+                <dt>Received</dt>
+                <dd>@_received</dd>
+            </dl>
+            <span class="hint">Every tick of the game's C# [Signal] goes to the server, which pushes it to every open
+                page. The game's Server (Blazor) row counts the signals that come back.</span>
+        </div>
+
         <label class="field">
             <span class="field-label">White cube spin <output>@_spinSpeed.ToString("0.0") rad/s</output></span>
             <input type="range" min="0" max="10" step="0.1" value="@_spinSpeed"

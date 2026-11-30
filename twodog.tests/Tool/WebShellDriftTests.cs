@@ -59,6 +59,9 @@ public class WebShellDriftTests
         Assert.Equal(web, webxr.Remove(index, polyfillBlock.Length));
     }
 
+    // The showcase server's one extra line: the signal round trip its page demonstrates.
+    private const string ShowcaseSignalRelay = "app.MapSignalRelay(); // showcase only: the signal round trip (SignalRelay.cs)\n";
+
     // The Blazor host ships twice (template + showcase); everything but the
     // app-specific page must match once the root namespace is aligned.
     [Theory]
@@ -71,9 +74,17 @@ public class WebShellDriftTests
     {
         var template = HostFile(file, "templates", "twodog", "Company.Product1.blazor")
             .Replace("Company.Product1.Blazor", "showcase.blazor");
-        var showcase = HostFile(file, "demos", "showcase", "showcase.blazor");
+        var showcase = HostFile(file, "demos", "showcase", "showcase.blazor").ReplaceLineEndings("\n");
+        if (file == "Program.cs")
+        {
+            // Exactly once: a second copy must fail here rather than be stripped too.
+            var index = showcase.IndexOf(ShowcaseSignalRelay, StringComparison.Ordinal);
+            Assert.True(index >= 0, "the showcase Program.cs does not map the signal relay");
+            Assert.Equal(-1, showcase.IndexOf(ShowcaseSignalRelay, index + 1, StringComparison.Ordinal));
+            showcase = showcase.Remove(index, ShowcaseSignalRelay.Length);
+        }
 
-        Assert.Equal(template.ReplaceLineEndings("\n"), showcase.ReplaceLineEndings("\n"));
+        Assert.Equal(template.ReplaceLineEndings("\n"), showcase);
     }
 
     // The showcase Programs deliberately differ (the webxr flavor asserts the

@@ -137,6 +137,7 @@ Ids are stable; `--ignore <id>` drops one.
 | `host.web-threads-shared`     | each Web and Blazor host sets its own WasmEnableThreads                    |
 | `host.target-framework`       | no host targets an older .NET than the game                                |
 | `host.global-json-band`       | a host's own global.json pins an SDK that builds the host                  |
+| `host.blazor-sdk`             | no net10.0 Blazor host's global.json pin may roll forward to a .NET 11 SDK |
 | `host.duplicate-analyzers`    | hosts referencing the game strip the duplicate Godot analyzers             |
 | `host.app-manifest`           | the app.manifest a host declares exists                                    |
 | `host.web-props-shim`         | browser hosts chain to the root Directory.Build.props                      |

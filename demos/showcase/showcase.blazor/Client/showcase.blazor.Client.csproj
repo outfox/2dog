@@ -3,7 +3,10 @@
          dotnet.native.wasm (2dog.browser-wasm) and started by 2dog.blazor's GodotView on the home page. Built and
          served through the parent server project. -->
     <PropertyGroup>
-        <TargetFramework>net10.0</TargetFramework>
+        <!-- Follows the server project (showcase.blazor.csproj). -->
+        <TargetFramework>net11.0</TargetFramework>
+        <TargetFramework Condition="'$(TwoDogDemoFramework)' != ''">$(TwoDogDemoFramework)</TargetFramework>
+        <AspNetCoreVersion Condition="'$(TargetFramework)' == 'net11.0'">$(AspNetCoreVersionNet11)</AspNetCoreVersion>
         <RuntimeIdentifier>browser-wasm</RuntimeIdentifier>
         <ImplicitUsings>enable</ImplicitUsings>
         <Nullable>enable</Nullable>
