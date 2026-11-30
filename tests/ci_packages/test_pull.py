@@ -83,6 +83,10 @@ class PullPackagesTests(unittest.TestCase):
             with self.subTest(run=other), self.assertRaisesRegex(ValueError, "different CI attempt"):
                 pull.built_commit(other, build)
         self.assertEqual(pull.built_commit({**run, "event": "push"}, {**build, "GITHUB_SHA": "head"}), "head")
+        # The merge commit's own gitlink is the Godot commit those packages were built against.
+        with patch.object(pull, "api", side_effect=lambda repo, path: {"sha": path.rsplit("=", 1)[1] + "-godot"}):
+            self.assertEqual(pull.run_godot_pin("outfox/2dog", run, "merge"), "merge-godot")
+            self.assertEqual(pull.run_godot_pin("outfox/2dog", run), "head-godot")
 
     def test_rejects_unsuccessful_explicit_run(self):
         with patch.object(pull, "api", return_value={"id": 1, "status": "completed", "conclusion": "failure"}):

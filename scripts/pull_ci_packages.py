@@ -85,7 +85,7 @@ def choose_run(repo, branch, run_id, precisions):
                      "Run CI on the branch again, or select another --run.")
 
 
-def run_godot_pin(repo, run):
+def run_godot_pin(repo, run, commit=None):
     tag = run.get("head_branch") or ""
     if re.fullmatch(r"v\d+(?:\.\d+){3}(?:-[a-zA-Z0-9.-]+)?", tag):
         target = api(repo, f"git/ref/tags/{tag}")["object"]
@@ -96,7 +96,7 @@ def run_godot_pin(repo, run):
                 if annotated["object"]["sha"] != run["head_sha"]:
                     raise ValueError("The release tag does not match the selected CI commit")
                 return pin[1]
-    return api(repo, f"contents/godot?ref={run['head_sha']}")["sha"]
+    return api(repo, f"contents/godot?ref={commit or run['head_sha']}")["sha"]
 
 
 @dataclass(frozen=True)
@@ -260,6 +260,12 @@ def pull(args):
             build = json.loads(metadata.read_text(encoding="utf-8"))
             commit = built_commit(run, build)
             suffix = build_suffix(run, build["GITHUB_REF"])
+        if commit != run["head_sha"]:
+            # A pull request's merge commit can pin another Godot commit than its head.
+            native_commit = run_godot_pin(args.repo, run, commit)
+            if native_commit != checkout_native:
+                raise ValueError("The selected run uses a different Godot commit. Update the checkout "
+                                 "or select a matching --run before importing its packages.")
         expected = versions(suffix)
         packages = collect_packages(staging, precisions, expected, commit, native_commit)
         bindings = []
@@ -307,7 +313,7 @@ def pull(args):
                 shutil.copytree(assets / "godot-source-generators", generator, dirs_exist_ok=True)
                 packages.extend(sdk)
         refreshed = refresh_cache(ROOT / ".packages", packages)
-        manifest = {"run": run["html_url"], "commit": run["head_sha"], "godot": native_commit,
+        manifest = {"run": run["html_url"], "commit": commit, "godot": native_commit,
                     "precision": args.precision, "packages": {p.id: p.version for p in packages}}
         (feed / "ci-packages.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
         # Directory.Build.props imports this, so local builds and the restore below ask for the imported versions.
