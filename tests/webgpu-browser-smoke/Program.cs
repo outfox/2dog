@@ -20,6 +20,28 @@ internal static class Program
         var method = RenderingServer.GetCurrentRenderingMethod();
         if (RenderingServer.GetCurrentRenderingDriverName() != "webgpu" || method is not ("mobile" or "forward_plus"))
             throw new Exception("WebGPU Forward+ or Mobile was not selected.");
+        if ((bool)JavaScriptBridge.Eval("new URLSearchParams(location.search).has('far-origin')"))
+        {
+            // The page script captures each phase and compares the origin and far-origin images.
+            // .github/scripts/webgpu-mobile-smoke.mjs drives the phases it reads from phaseCount.
+            JavaScriptBridge.Eval($"document.documentElement.dataset.renderingMethod='{method}'");
+            JavaScriptBridge.Eval($"document.documentElement.dataset.phaseCount='{FarOriginScene.PhaseCount}'");
+            var scene = new FarOriginScene(engine.Tree.Root);
+            int farPhase = -1, farFrames = 0;
+            engine.Run(() =>
+            {
+                int requested = (int)(double)JavaScriptBridge.Eval("Number(document.documentElement.dataset.requestPhase || 0)");
+                if (requested != farPhase && requested < FarOriginScene.PhaseCount)
+                {
+                    farPhase = requested;
+                    farFrames = 0;
+                    scene.Show(farPhase);
+                }
+                if (++farFrames == 24) JavaScriptBridge.Eval($"document.documentElement.dataset.readyPhase='{farPhase}'");
+                if (requested == FarOriginScene.PhaseCount) JavaScriptBridge.Eval("document.documentElement.dataset.twodogSmoke='passed'");
+            });
+            return;
+        }
         // Requested before the timed frames below: they reuse frame slots without returning to the browser.
         var readback = new ReadbackProbe();
 #if GODOT4_8_OR_GREATER

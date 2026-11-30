@@ -22,7 +22,7 @@
     <Target Name="TwoDogValidateResolvedPackagePrecision" AfterTargets="ResolvePackageAssets">
         <ItemGroup>
             <_TwoDogAbiPackage Include="@(PackageDependencies)"
-                Condition="$([System.Text.RegularExpressions.Regex]::IsMatch('%(PackageDependencies.Identity)', '(?i)^2dog\.(engine|godotsharp(\.editor)?|tools|(win-x64|linux-x64|osx-arm64|browser-wasm|android-arm64|android-x64)(\.(release|debug|editor))?)(\.double)?$'))">
+                Condition="$([System.Text.RegularExpressions.Regex]::IsMatch('%(PackageDependencies.Identity)', '(?i)^2dog\.(engine|godotsharp(\.editor)?|tools|(win-x64|linux-x64|osx-arm64|browser-wasm(\.threads)?|android-arm64|android-x64)(\.(release|debug|editor))?(\.net\d+)?)(\.double)?$'))">
                 <Precision>single</Precision>
                 <Precision Condition="$([System.String]::Copy('%(Identity)').EndsWith('.double'))">double</Precision>
             </_TwoDogAbiPackage>

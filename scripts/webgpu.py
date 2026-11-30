@@ -30,13 +30,16 @@ RID = {"windows": "win", "linuxbsd": "linux", "macos": "osx"}
 
 
 def enabled(args, platform):
-    supported = (
-        platform in ("windows", "linuxbsd", "macos", "web")
-        and getattr(args, "precision", "single") == "single"
-    )
+    supported = platform in ("windows", "linuxbsd", "macos", "web")
     value = getattr(args, "webgpu", "no")
     if value == "yes" and not supported:
-        raise ValueError("WebGPU requires a single-precision desktop or web build")
+        raise ValueError("WebGPU requires a desktop or web build")
+    if supported and getattr(args, "precision", "single") == "double":
+        # Older forks (the 4.7 line) reject WebGPU in double-precision runtimes at startup.
+        if not (ROOT / "godot/platform/web/js/patches/webgpu_double_precision.js").is_file():
+            if value == "yes":
+                raise ValueError("This Godot fork does not support double-precision WebGPU")
+            return False
     if supported and platform == "web" and getattr(args, "threads", False):
         # Older forks reject WebGPU on pthreads and lack the worker-owned device bootstrap.
         if not (ROOT / "godot/platform/web/js/engine/webgpu_device.js").is_file():

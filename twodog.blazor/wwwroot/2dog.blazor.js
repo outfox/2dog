@@ -23,7 +23,7 @@ function resolveUrl(url) {
     return new URL(url, document.baseURI).href;
 }
 
-async function requestWebGpuDevice() {
+async function requestWebGpuDevice(Module) {
     if (!navigator.gpu) throw new Error('2dog.blazor: WebGPU is unavailable in this browser or context.');
     const adapter = await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' });
     if (!adapter) throw new Error('2dog.blazor: no WebGPU adapter is available.');
@@ -45,7 +45,15 @@ async function requestWebGpuDevice() {
     ]) {
         if (adapter.limits[name] !== undefined) limits[name] = adapter.limits[name];
     }
-    return adapter.requestDevice({ requiredFeatures: features.filter(name => adapter.features.has(name)), requiredLimits: limits });
+    const device = await adapter.requestDevice({ requiredFeatures: features.filter(name => adapter.features.has(name)), requiredLimits: limits });
+    // Double-precision runtimes refuse adapters whose shader compiler folds the two-sum error terms.
+    try {
+        await Module.godotCheckDoublePrecision?.(device);
+    } catch (error) {
+        device.destroy();
+        throw error;
+    }
+    return device;
 }
 
 // Like Godot's own preloader (engine.js retries every download), a transient failure must not fail the start:
@@ -139,7 +147,7 @@ export async function prepare(canvas, options) {
     try {
         if (renderingDriver === 'webgpu' && !Module.preinitializedWebGPUDevice) {
             // Like engine.js, a missing WebGPU device falls back to WebGL 2 Compatibility.
-            const device = await requestWebGpuDevice().catch(error => {
+            const device = await requestWebGpuDevice(Module).catch(error => {
                 console.warn('2dog.blazor: WebGPU device unavailable; falling back to WebGL 2 Compatibility.', error);
                 return null;
             });
