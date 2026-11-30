@@ -43,8 +43,10 @@ class PullPackagesTests(unittest.TestCase):
         self.assertEqual(pull.build_suffix(run, "refs/heads/ci/4.7/abc1234"), "ci.9")
         self.assertEqual(pull.build_suffix(run, "refs/heads/v4.7.2.164"), "ci.9")
         self.assertEqual(pull.build_suffix(run | {"run_attempt": 3}, "refs/heads/main"), "ci.9")
-        _, release, release_native = pull.versions("")
-        _, managed, native = pull.versions("ci.9")
+        # CI's versions: outside Actions, local checkouts pin their own revision (Directory.Build.props).
+        with patch.dict("os.environ", {"GITHUB_ACTIONS": "true"}):
+            _, release, release_native = pull.versions("")
+            _, managed, native = pull.versions("ci.9")
         self.assertRegex(managed, r"[.-]ci\.9$")
         self.assertRegex(native, r"-ci\.9$")
         # A labelled line keeps its base revision; an unlabelled line takes the next revision.
@@ -72,6 +74,22 @@ class PullPackagesTests(unittest.TestCase):
                      {"name": "nuget-packages-double", "expired": True}]
         self.assertTrue(pull.available_artifacts(artifacts, ("single",)))
         self.assertFalse(pull.available_artifacts(artifacts, ("single", "double")))
+
+    def test_pull_request_runs_build_their_merge_commit(self):
+        build = {"GITHUB_RUN_ID": "7", "GITHUB_RUN_ATTEMPT": "1", "GITHUB_SHA": "merge"}
+        run = {"id": 7, "run_attempt": 1, "head_sha": "head", "event": "pull_request"}
+        self.assertEqual(pull.built_commit(run, build), "merge")
+        for other in ({**run, "event": "push"}, {**run, "id": 8}, {**run, "run_attempt": 0}):
+            with self.subTest(run=other), self.assertRaisesRegex(ValueError, "different CI attempt"):
+                pull.built_commit(other, build)
+        self.assertEqual(pull.built_commit({**run, "event": "push"}, {**build, "GITHUB_SHA": "head"}), "head")
+        # The merge commit's own gitlink is the Godot commit those packages were built against.
+        with patch.object(pull, "api", side_effect=lambda repo, path: {"sha": path.rsplit("=", 1)[1] + "-godot"}):
+            self.assertEqual(pull.run_godot_pin("outfox/2dog", run, "merge"), "merge-godot")
+            self.assertEqual(pull.run_godot_pin("outfox/2dog", run), "head-godot")
+            self.assertEqual(pull.checked_godot_pin("outfox/2dog", run, "merge-godot", "merge"), "merge-godot")
+            with self.assertRaisesRegex(ValueError, "different Godot commit"):
+                pull.checked_godot_pin("outfox/2dog", run, "head-godot", "merge")
 
     def test_rejects_unsuccessful_explicit_run(self):
         with patch.object(pull, "api", return_value={"id": 1, "status": "completed", "conclusion": "failure"}):

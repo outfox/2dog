@@ -50,6 +50,8 @@ These rules add to the root `AGENTS.md` for `.github/workflows/` and `.github/sc
   the non-AOT double Blazor cell also runs it, off the 4.7 line.
   Pin Chrome through `actions/setup-chrome` and use its `CHROME` environment variable in every browser probe.
   The image's Chrome 151 intermittently crashes threaded Wasm; Chrome 157 passed 64 identical Blacksmith probes.
+  WebGPU canvases in Linux Chrome need `--use-gl=angle --use-angle=swiftshader` next to SwiftShader Vulkan, or the
+  swap chain cannot be allocated and the device is destroyed. Read a piped smoke's status from `PIPESTATUS`, not `$?`.
   `check-natives` warms the versioned Linux browser disk; consumers mount it read-only. macOS uses its tool cache.
 - `webgpu-browser-build` publishes the single-precision image-test bundle after pack, plus a double cell (not on
   4.7) whose single-threaded net10 bundle runs only the far-origin image test; `webgpu-browser`

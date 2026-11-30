@@ -36,6 +36,16 @@ def build_suffix(run, ref):
     return "" if ref.startswith("refs/tags/v") else f"ci.{run['id']}"
 
 
+def built_commit(run, build):
+    """The commit a run's packages were built from, after checking that they belong to that run."""
+    # Pull request runs build the PR's merge commit, which the run object does not name.
+    commit = build["GITHUB_SHA"] if run.get("event") == "pull_request" else run["head_sha"]
+    if (str(run["id"]) != build["GITHUB_RUN_ID"] or build["GITHUB_SHA"] != commit
+            or not 1 <= int(build["GITHUB_RUN_ATTEMPT"]) <= int(run["run_attempt"])):
+        raise ValueError("Package artifacts belong to a different CI attempt")
+    return commit
+
+
 def versions(suffix):
     # Override any suffix from a previous import while keeping this checkout's revision counters.
     props = json.loads(command("dotnet", "msbuild", "twodog.engine/twodog.engine.csproj",
@@ -75,7 +85,7 @@ def choose_run(repo, branch, run_id, precisions):
                      "Run CI on the branch again, or select another --run.")
 
 
-def run_godot_pin(repo, run):
+def run_godot_pin(repo, run, commit=None):
     tag = run.get("head_branch") or ""
     if re.fullmatch(r"v\d+(?:\.\d+){3}(?:-[a-zA-Z0-9.-]+)?", tag):
         target = api(repo, f"git/ref/tags/{tag}")["object"]
@@ -86,7 +96,16 @@ def run_godot_pin(repo, run):
                 if annotated["object"]["sha"] != run["head_sha"]:
                     raise ValueError("The release tag does not match the selected CI commit")
                 return pin[1]
-    return api(repo, f"contents/godot?ref={run['head_sha']}")["sha"]
+    return api(repo, f"contents/godot?ref={commit or run['head_sha']}")["sha"]
+
+
+def checked_godot_pin(repo, run, checkout, commit=None):
+    """The Godot commit a run's packages were built against, which must be the checkout's."""
+    pin = run_godot_pin(repo, run, commit)
+    if pin != checkout:
+        raise ValueError("The selected run uses a different Godot commit. Update the checkout "
+                         "or select a matching --run before importing its packages.")
+    return pin
 
 
 @dataclass(frozen=True)
@@ -220,11 +239,8 @@ def pull(args):
     if not branch and not args.run:
         raise ValueError("Detached checkout: specify --branch or --run")
     run, artifacts = choose_run(args.repo, branch, args.run, precisions)
-    native_commit = run_godot_pin(args.repo, run)
     checkout_native = command("git", "rev-parse", ":godot", capture=True).strip()
-    if native_commit != checkout_native:
-        raise ValueError("The selected run uses a different Godot commit. Update the checkout "
-                         "or select a matching --run before importing its packages.")
+    native_commit = checked_godot_pin(args.repo, run, checkout_native)
     names = [f"nuget-packages-{p}" for p in precisions]
     if any(a["name"] == "nuget-packages-maui" and not a["expired"] for a in artifacts):
         names.append("nuget-packages-maui")
@@ -245,14 +261,16 @@ def pull(args):
         metadata = staging / names[0] / "ci-build.json"
         # Older runs have unsuffixed packages. New runs record the actual ref, including tag/branch kind.
         suffix = ""
+        commit = run["head_sha"]
         if metadata.is_file():
             build = json.loads(metadata.read_text(encoding="utf-8"))
-            if (str(run["id"]) != build["GITHUB_RUN_ID"] or build["GITHUB_SHA"] != run["head_sha"]
-                    or not 1 <= int(build["GITHUB_RUN_ATTEMPT"]) <= int(run["run_attempt"])):
-                raise ValueError("Package artifacts belong to a different CI attempt")
+            commit = built_commit(run, build)
             suffix = build_suffix(run, build["GITHUB_REF"])
+        if commit != run["head_sha"]:
+            # A pull request's merge commit can pin another Godot commit than its head.
+            native_commit = checked_godot_pin(args.repo, run, checkout_native, commit)
         expected = versions(suffix)
-        packages = collect_packages(staging, precisions, expected, run["head_sha"], native_commit)
+        packages = collect_packages(staging, precisions, expected, commit, native_commit)
         bindings = []
         for precision in precisions:
             assets = staging / f"bindings-{precision}"
@@ -298,7 +316,7 @@ def pull(args):
                 shutil.copytree(assets / "godot-source-generators", generator, dirs_exist_ok=True)
                 packages.extend(sdk)
         refreshed = refresh_cache(ROOT / ".packages", packages)
-        manifest = {"run": run["html_url"], "commit": run["head_sha"], "godot": native_commit,
+        manifest = {"run": run["html_url"], "commit": commit, "godot": native_commit,
                     "precision": args.precision, "packages": {p.id: p.version for p in packages}}
         (feed / "ci-packages.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
         # Directory.Build.props imports this, so local builds and the restore below ask for the imported versions.
