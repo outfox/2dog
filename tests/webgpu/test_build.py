@@ -15,13 +15,20 @@ build = import_module("build-godot")
 
 class WebGpuBuildTests(unittest.TestCase):
     def test_auto_preserves_unsupported_configurations(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        marker = Path(directory.name) / "godot/platform/web/js/patches/webgpu_double_precision.js"
+        marker.parent.mkdir(parents=True)
+        marker.touch()
+        self.enterContext(patch.object(webgpu, "ROOT", Path(directory.name)))
         for platform, precision, threads, expected in (
             ("windows", "single", False, True),
             ("linuxbsd", "single", False, True),
             ("macos", "single", False, True),
             ("web", "single", False, True),
-            ("windows", "double", False, False),
-            ("web", "double", False, False),
+            ("windows", "double", False, True),
+            ("web", "double", False, True),
+            # The fixture fork lacks webgpu_device.js, so threaded web still needs that support too.
             ("web", "double", True, False),
             ("android", "single", False, False),
         ):
@@ -33,6 +40,16 @@ class WebGpuBuildTests(unittest.TestCase):
                 if not expected:
                     args.webgpu = "yes"
                     with self.assertRaises(ValueError):
+                        webgpu.enabled(args, platform)
+
+    def test_double_precision_requires_fork_support(self):
+        with tempfile.TemporaryDirectory() as directory, patch.object(webgpu, "ROOT", Path(directory)):
+            for platform in ("windows", "web"):
+                with self.subTest(platform=platform):
+                    args = argparse.Namespace(webgpu="auto", precision="double", threads=False)
+                    self.assertFalse(webgpu.enabled(args, platform))
+                    args.webgpu = "yes"
+                    with self.assertRaisesRegex(ValueError, "does not support double-precision WebGPU"):
                         webgpu.enabled(args, platform)
 
     def test_threaded_web_requires_fork_support(self):

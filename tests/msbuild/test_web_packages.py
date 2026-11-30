@@ -32,6 +32,9 @@ class WebPackageTests(unittest.TestCase):
                         archive = root / "native" / (mode + framework) / ("template_" + variant) / "libgodot/libgodot.a"
                         archive.parent.mkdir(parents=True)
                         archive.write_text(mode + framework + variant)
+                        port = archive.parent / "emdawnwebgpu/emdawnwebgpu.port.py"
+                        port.parent.mkdir()
+                        port.write_text("")
             project = root / "host.csproj"
             project.write_text("""<Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup><TargetFramework>net10.0</TargetFramework></PropertyGroup>
@@ -50,7 +53,10 @@ class WebPackageTests(unittest.TestCase):
                 for pkg in feed.glob("*.nupkg"):
                     with zipfile.ZipFile(pkg) as z:
                         archives = [p for p in z.namelist() if p.endswith("libgodot.a")]
+                        # Every leaf, double included, carries the WebGPU port its archive links against.
+                        ports = [p for p in z.namelist() if p.endswith("libgodot/emdawnwebgpu/emdawnwebgpu.port.py")]
                     self.assertEqual(len(archives), int(".net10." in pkg.name or ".net11." in pkg.name), pkg.name)
+                    self.assertEqual(len(ports), len(archives), pkg.name)
                     if line.startswith("4.7."):
                         self.assertNotIn(".net11.", pkg.name)
                 for tfm in ("net10", "net11"):

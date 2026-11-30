@@ -160,8 +160,10 @@ class PackagePrecisionTests(unittest.TestCase):
                 f'<Import Project="{escape(str(ROOT / "build/2dog.precision-pack.targets"))}"/></Project>')
             cls.run_dotnet("pack", directory / "fixture.csproj", cwd=cls.root)
 
-        # Legacy meta packages carry no precision stamp. The wrapper exercises transitive resolution.
-        for package, dependencies in (("2dog.engine", ""),
+        # Legacy meta packages and browser payload leaves carry no precision stamp. The wrapper exercises transitive
+        # resolution.
+        for package, dependencies in (("2dog.engine", ""), ("2dog.browser-wasm.threads.release.net11", ""),
+                ("2dog.browser-wasm.debug.net10", ""),
                 ("2dog.precision-neutral-wrapper", '<dependencies><dependency id="2dog.engine" version="[1.0.0]"/></dependencies>')):
             with zipfile.ZipFile(cls.feed / f"{package}.1.0.0.nupkg", "w") as archive:
                 archive.writestr(package + ".nuspec", '<package><metadata>'
@@ -221,7 +223,8 @@ class PackagePrecisionTests(unittest.TestCase):
                 self.run_dotnet("build", project, cwd=self.root, error="TDG005")
 
     def test_legacy_single_packages_are_rejected_in_direct_and_transitive_dependencies(self):
-        for package in ("2dog.engine", "2dog.precision-neutral-wrapper"):
+        for package in ("2dog.engine", "2dog.browser-wasm.threads.release.net11", "2dog.browser-wasm.debug.net10",
+                        "2dog.precision-neutral-wrapper"):
             with self.subTest(package=package):
                 project = self.project("legacy-" + package, ["2dog.precision-test.double", package])
                 self.run_dotnet("build", project, cwd=self.root, error="TDG005")

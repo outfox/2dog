@@ -8,7 +8,10 @@ const query = new URL(url).searchParams;
 const requested = query.get('method') ?? 'mobile';
 const expected = query.get('expect') ?? requested;
 const forwardPlus = expected === 'forward_plus';
-const phases = forwardPlus ? 7 : 13;
+// ?far-origin=1 (double-precision runtimes) compares origin and far-origin images instead of lighting pixels.
+// That page publishes FarOriginScene.PhaseCount as dataset.phaseCount once phase 0 is ready.
+const farOrigin = query.has('far-origin');
+let phases = farOrigin ? 1 : forwardPlus ? 7 : 13;
 const cdp = `http://127.0.0.1:${port}`;
 const target = await (await fetch(`${cdp}/json/new?about:blank`, { method: 'PUT' })).json();
 const socket = new WebSocket(target.webSocketDebuggerUrl);
@@ -84,6 +87,17 @@ try {
                 await waitFor("document.querySelector('canvas').width === 640 && document.querySelector('canvas').height === 480");
             }
             console.log('BROWSER_RENDERING_METHOD', actual);
+            if (farOrigin) {
+                // Origin/far-origin pairs, and at least two offsets for the motion check.
+                const count = await evaluate('document.documentElement.dataset.phaseCount');
+                phases = Number(count);
+                if (!Number.isInteger(phases) || phases < 4 || phases % 2)
+                    throw new Error(`The far-origin page reported an invalid phaseCount: ${count}.`);
+            }
+        }
+        if (farOrigin) {
+            await storeFarOriginImage(phase);
+            continue;
         }
         // Pipelines new after boot (lightmaps, point/depth materials) compile in the background with their draws
         // skipped until ready, and no event reports that: poll until the target appears.
@@ -99,13 +113,15 @@ try {
         if (verdict) console.log(verdict.passed);
         else samples.push((pixel[0] + pixel[1] + pixel[2]) / (3 * 255));
     }
+    if (farOrigin) await compareFarOriginImages();
     await evaluate(`document.documentElement.dataset.samples='${samples.join(',')}';document.documentElement.dataset.requestPhase='${phases}'`);
     await waitFor(`document.documentElement?.dataset.twodogSmoke==='passed'`);
     if (query.get('threads') === '1') {
         await waitFor('window.workerIndexedDraw === true');
     }
     if (errors.length) throw new Error(errors.join('\n'));
-    console.log(forwardPlus ? 'BROWSER_FORWARD_PLUS_CLUSTERED_LIGHTING_PASSED' : 'BROWSER_MOBILE_LIGHT_LIST_PASSED', samples);
+    if (farOrigin) console.log('BROWSER_WEBGPU_FAR_ORIGIN_PASSED');
+    else console.log(forwardPlus ? 'BROWSER_FORWARD_PLUS_CLUSTERED_LIGHTING_PASSED' : 'BROWSER_MOBILE_LIGHT_LIST_PASSED', samples);
 } finally {
     socket.close();
     await fetch(`${cdp}/json/close/${target.id}`);
@@ -128,6 +144,50 @@ async function capture(phase) {
         context.drawImage(bitmap, 0, 0);
         return [...context.getImageData(${forwardPlus && phase === 4 ? '8, 8' : 'canvas.width / 2, canvas.height / 2'}, 1, 1).data];
     })()`);
+}
+
+// Keeps the red channel of the whole canvas in the page; the first phase waits until the stripes' pipeline is ready.
+async function storeFarOriginImage(phase) {
+    const settle = Date.now() + 30000;
+    for (;;) {
+        await delay(200);
+        const clip = await evaluate(`(() => {
+            const r = document.querySelector('canvas').getBoundingClientRect();
+            return { x: r.x, y: r.y, width: r.width, height: r.height, scale: 1 };
+        })()`);
+        const shot = await send('Page.captureScreenshot', { format: 'png', clip });
+        if (output) await writeFile(`${output}/far-origin-${phase}.png`, Buffer.from(shot.data, 'base64'));
+        const contrast = await evaluate(`(async () => {
+            const bitmap = await createImageBitmap(await (await fetch('data:image/png;base64,${shot.data}')).blob());
+            const canvas = document.createElement('canvas');
+            canvas.width = bitmap.width;
+            canvas.height = bitmap.height;
+            const context = canvas.getContext('2d');
+            context.drawImage(bitmap, 0, 0);
+            const red = context.getImageData(0, 0, canvas.width, canvas.height).data.filter((_, i) => i % 4 === 0);
+            (window.farOriginImages ??= [])[${phase}] = red;
+            return red.reduce((max, value) => Math.max(max, value), 0) - red.reduce((min, value) => Math.min(min, value), 255);
+        })()`);
+        if (phase || contrast > 128) return;
+        if (Date.now() > settle) throw new Error('The far-origin stripes never appeared.');
+    }
+}
+
+// Even phases render at the origin and odd ones at 1e7 m, with the same sub-ulp camera offsets.
+async function compareFarOriginImages() {
+    const { pairs, motion } = await evaluate(`(() => {
+        const images = window.farOriginImages;
+        // A missing or resized capture yields NaN, which CDP returns as null; both fail the checks below.
+        const difference = (a, b) => a?.length && a.length === b?.length
+            ? a.reduce((sum, value, i) => sum + Math.abs(value - b[i]), 0) / (255 * a.length) : NaN;
+        const origins = Array.from({ length: ${phases} / 2 }, (_, i) => 2 * i);
+        return { pairs: origins.map(phase => difference(images[phase], images[phase + 1])),
+            motion: difference(images[0], images[${phases} - 2]) };
+    })()`);
+    console.log('BROWSER_FAR_ORIGIN_DIFFERENCES', pairs, 'motion', motion);
+    if (pairs.length !== phases / 2 || pairs.some(difference => !Number.isFinite(difference) || difference > 0.02))
+        throw new Error(`The far-origin images differ from the origin: ${pairs}.`);
+    if (!Number.isFinite(motion) || motion < 0.1) throw new Error(`The camera offsets did not move the stripes: ${motion}.`);
 }
 
 // Returns undefined for light-list samples, else { passed } or { error }.
