@@ -1875,7 +1875,7 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           overwrite: true
-          name: web-smoke-failure-${{ needs.check-natives.outputs.line }}-${{ matrix.flavor }}-aot-${{ matrix.aot }}-${{ github.run_attempt }}-${{ matrix.precision }}
+          name: web-smoke-failure-${{ needs.check-natives.outputs.line }}-${{ matrix.flavor }}-aot-${{ matrix.aot }}-${{ matrix.framework }}-${{ github.run_attempt }}-${{ matrix.precision }}
           path: |
             demos/showcase/showcase.${{ matrix.flavor }}/AppBundle/
             demos/showcase/showcase.blazor/bin/${{ env.TWODOG_BUILD_SUBDIR }}Release/${{ matrix.framework }}/publish/

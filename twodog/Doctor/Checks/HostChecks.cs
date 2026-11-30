@@ -18,7 +18,7 @@ internal static class HostChecks
         new("host.web-threads-shared", Category.Hosts, "each Web and Blazor host sets its own WasmEnableThreads"),
         new("host.target-framework", Category.Hosts, "no host targets an older .NET than the game"),
         new("host.global-json-band", Category.Hosts, "a host's own global.json pins an SDK that builds the host"),
-        new("host.blazor-sdk", Category.Hosts, "net10.0 Blazor hosts build with a .NET 10 SDK"),
+        new("host.blazor-sdk", Category.Hosts, "no global.json pin lets a .NET 11 SDK build a net10.0 Blazor host"),
         new("host.duplicate-analyzers", Category.Hosts, "hosts referencing the game strip the duplicate Godot analyzers"),
         new("host.app-manifest", Category.Hosts, "the app.manifest a host declares exists"),
         new("host.web-props-shim", Category.Hosts, "browser hosts chain to the root Directory.Build.props"),
@@ -41,6 +41,8 @@ internal static class HostChecks
 
         if (SharedWebThreads(p) is { } shared) yield return Issue(shared);
         var gameMajor = DotNet.Of(p.GameCsproj);
+        // Without a root global.json the SDK resolver uses the nearest one above the project.
+        var rootPin = File.Exists(Path.Combine(p.Dir, "global.json")) ? Path.Combine(p.Dir, "global.json") : LayoutChecks.FindAbove(p.Dir, "global.json");
 
         foreach (var host in p.Hosts)
         {
@@ -75,13 +77,21 @@ internal static class HostChecks
                         : null));
 
             // SDK 11 keeps a stale dotnet.js.gz in net10.0 Blazor builds (fixed only in the .NET 11 WebAssembly pack).
+            // The root pin is shared with the game and other hosts, so only the host's own pin may be lowered to SDK 10.
             if (host.Kind == HostKind.Blazor && hostMajor == 10)
-                foreach (var (pin, label) in new[] { (hostPin, $"{host.Folder}/global.json"), (Path.Combine(p.Dir, "global.json"), "global.json") })
+                foreach (var (pin, remedy) in new[]
+                         {
+                             (hostPin, "pin a 10.0 SDK with rollForward latestFeature there, or run 2dog update --dotnet 11"),
+                             (rootPin, $"run 2dog update --dotnet 11 to retarget {host.Folder}"),
+                         })
                     if (File.Exists(pin) && DotNet.PinReaches(File.ReadAllText(pin), 11))
+                    {
+                        var label = Path.GetRelativePath(p.Dir, pin).Replace('\\', '/');
                         yield return Issue(new Finding("host.blazor-sdk", c, Severity.Warn,
                             $"{label} lets a .NET 11 SDK build the net10.0 Blazor host {host.Folder}",
                             "that SDK serves dev builds a stale dotnet.js.gz, so `dotnet run` pages 404 after a change; publish is unaffected",
-                            "pin a 10.0 SDK with rollForward latestFeature there, or run 2dog update --dotnet 11", label));
+                            remedy, label));
+                    }
 
             foreach (var include in host.Doc.Descendants().Where(e => e.Name.LocalName == "ProjectReference")
                          .Select(e => (string?)e.Attribute("Include")).OfType<string>())

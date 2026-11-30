@@ -196,7 +196,7 @@ internal static class LayoutChecks
     private static bool IsTrue(string? value) => string.Equals(value, "true", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>A monorepo may keep the file above the project; MSBuild and the SDK resolver find it there.</summary>
-    private static string? FindAbove(string dir, string fileName)
+    internal static string? FindAbove(string dir, string fileName)
     {
         for (var parent = Directory.GetParent(dir); parent != null; parent = parent.Parent)
             if (File.Exists(Path.Combine(parent.FullName, fileName))) return Path.Combine(parent.FullName, fileName);
