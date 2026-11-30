@@ -145,6 +145,35 @@ public class GodotSignalTests(HeadlessFixture godot)
     }
 
     [Fact]
+    public void ShowcaseSignalTable_ServerRowIsHiddenUntilShownAndCountsRelayedSignals()
+    {
+        using var scene = GD.Load<PackedScene>("res://main.tscn");
+        var instance = scene.Instantiate();
+        try
+        {
+            godot.Tree.Root.AddChild(instance);
+            // Only the Blazor host has a server; here the test plays its part and relays one pushed signal.
+            var table = instance.GetNode("Signals/Table");
+            var inCSharp = table.GetNode<showcase.SignalCounter>("ServerSignalInCSharp");
+            var inGDScript = table.GetNode("ServerSignalInGDScript");
+            var row = godot.Tree.GetNodesInGroup(showcase.ServerSignal.RowGroup).Cast<CanvasItem>().ToList();
+            Assert.Equal(3, row.Count);
+            Assert.All(row, cell => Assert.False(cell.Visible)); // hosts without a server never list it
+
+            var source = instance.GetNode<showcase.ServerSignal>("Signals/Sources/ServerSignal");
+            source.ShowRow();
+            Assert.All(row, cell => Assert.True(cell.Visible));
+            source.Relay(7);
+
+            Assert.Equal((1, 7), (inCSharp.Received, inCSharp.LastCount));
+            using var received = inGDScript.Get("received");
+            using var lastCount = inGDScript.Get("last_count");
+            Assert.Equal((1, 7), (received.AsInt32(), lastCount.AsInt32()));
+        }
+        finally { instance.Free(); }
+    }
+
+    [Fact]
     public void MultipleListeners_AllReceiveSignal()
     {
         var node = new Node();

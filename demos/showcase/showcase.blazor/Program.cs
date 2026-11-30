@@ -30,5 +30,6 @@ app.MapStaticAssets();
 app.MapRazorComponents<App>()
     .AddInteractiveWebAssemblyRenderMode()
     .AddAdditionalAssemblies(typeof(showcase.blazor.Client._Imports).Assembly);
+app.MapSignalRelay(); // showcase only: the signal round trip (SignalRelay.cs)
 
 app.Run();

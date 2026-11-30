@@ -11,7 +11,9 @@ a `.gdignore`):
   the Android host builds the arm64/x86_64 Android libraries with the NDK's clang, and 2dog.android packages them
 - `signals/` - the signal table in the top-left corner: four sources tick once per second (a C# `[Signal]`, a GDScript
   `signal`, an engine `Timer` and the GDExtension's `TwoDogTicker`), and each row counts what a C# (`SignalCounter.cs`)
-  and a GDScript (`signal_counter.gd`) listener received. Both columns should advance in lockstep on every host
+  and a GDScript (`signal_counter.gd`) listener received. Both columns should advance in lockstep on every host. A
+  fifth row, `ServerSignal`, is hidden except in the Blazor host: its page posts each C# tick to the ASP.NET Core
+  server (`showcase.blazor/SignalRelay.cs`), which pushes it back to every open page as a Server-Sent Event
 - `main.tscn` - three cube rows with a color-keyed legend: blue cubes run a C# script, red ones GDScript, and every
   host drives the white ones itself. `camera_fit.gd` keeps the 3D rows aligned with the 2D legend at any window
   shape. Host controls belong in the top-right corner (overlays) or a toolbar; GUI hosts share one dark style with
