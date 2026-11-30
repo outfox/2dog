@@ -87,7 +87,13 @@ try {
                 await waitFor("document.querySelector('canvas').width === 640 && document.querySelector('canvas').height === 480");
             }
             console.log('BROWSER_RENDERING_METHOD', actual);
-            if (farOrigin) phases = Number(await evaluate('document.documentElement.dataset.phaseCount'));
+            if (farOrigin) {
+                // Origin/far-origin pairs, and at least two offsets for the motion check.
+                const count = await evaluate('document.documentElement.dataset.phaseCount');
+                phases = Number(count);
+                if (!Number.isInteger(phases) || phases < 4 || phases % 2)
+                    throw new Error(`The far-origin page reported an invalid phaseCount: ${count}.`);
+            }
         }
         if (farOrigin) {
             await storeFarOriginImage(phase);
@@ -179,7 +185,7 @@ async function compareFarOriginImages() {
             motion: difference(images[0], images[${phases} - 2]) };
     })()`);
     console.log('BROWSER_FAR_ORIGIN_DIFFERENCES', pairs, 'motion', motion);
-    if (!(pairs.length >= 2) || pairs.some(difference => !Number.isFinite(difference) || difference > 0.02))
+    if (pairs.length !== phases / 2 || pairs.some(difference => !Number.isFinite(difference) || difference > 0.02))
         throw new Error(`The far-origin images differ from the origin: ${pairs}.`);
     if (!Number.isFinite(motion) || motion < 0.1) throw new Error(`The camera offsets did not move the stripes: ${motion}.`);
 }
