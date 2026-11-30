@@ -148,18 +148,64 @@ internal static class EnvironmentChecks
 
         if (ctx.Versions.TryGetValue("TwoDogVersion", out var engine) && ctx.GlobalPackages is { } cache)
         {
-            var expected = new List<(string Id, PackageVersion Version)> { ("2dog.engine", engine) };
+            bool? useDouble;
+            try { useDouble = BuildSettings.IsDouble(project.Dir); }
+            catch (Exception ex) when (ex is System.Xml.XmlException or IOException or UnauthorizedAccessException) { useDouble = null; }
+            if (useDouble is null)
+            {
+                yield return new Finding("env.packages-restored", c, Severity.Info, "could not read the project's package precision");
+                yield break;
+            }
+            var suffix = useDouble.Value ? ".double" : "";
+            var expected = new HashSet<(string Id, PackageVersion Version)> { ("2dog.engine" + suffix, engine) };
+            var checkedAll = true;
             if (ctx.Versions.TryGetValue("TwoDogNativesVersion", out var natives))
             {
-                expected.Add(("2dog.tools", natives));
-                if (SupportedRids.Contains(rid)) expected.Add(($"2dog.{rid}.editor", natives));
-                if (ctx.BuildHosts.Any(h => h.IsWebLike)) expected.Add(("2dog.browser-wasm.release", natives));
+                expected.Add(("2dog.tools" + suffix, natives));
+                if (SupportedRids.Contains(rid)) expected.Add(($"2dog.{rid}.editor{suffix}", natives));
+                foreach (var host in ctx.BuildHosts.Where(h => h.IsWebLike))
+                {
+                    var path = host.Kind == HostKind.Blazor ? host.ClientCsprojPath : host.CsprojPath;
+                    if (path == null || ctx.BrowserSettings(path) is not { } settings)
+                    {
+                        checkedAll = false;
+                        yield return new Finding("env.packages-restored", c, Severity.Info,
+                            $"could not evaluate browser package settings for {host.Folder} ({ctx.Options.Configuration})");
+                        continue;
+                    }
+                    var threadSuffix = settings.Threaded ? ".threads" : "";
+                    var framework = settings.FrameworkMajor >= 11 ? "net11" : "net10";
+                    var folder = "godot-web" + (settings.Threaded ? "-threads" : "") + (framework == "net11" ? "-net11" : "");
+                    var archive = Path.Combine(folder, "libgodot", "libgodot.a");
+                    var bundled = $"2dog.browser-wasm.{settings.Variant}{suffix}";
+                    if (settings.SingleReference != null && ctx.Env.FileExists(Path.Combine(cache, bundled, natives.Normalized, archive)))
+                        continue;
+
+                    var package = $"2dog.browser-wasm{threadSuffix}.{settings.Variant}";
+                    expected.Add((package + suffix, natives));
+                    if (settings.Threaded && settings.SingleReference is { } stale)
+                    {
+                        checkedAll = false;
+                        yield return new Finding("env.packages-restored", c, Severity.Warn,
+                            $"{host.Folder} enables WasmEnableThreads but references {stale}",
+                            Remedy: $"select 2dog.browser-wasm.threads{suffix} when WasmEnableThreads is true",
+                            Path: Path.GetRelativePath(project.Dir, path));
+                    }
+                    var payload = $"{package}.{framework}{suffix}";
+                    if (!ctx.Env.FileExists(Path.Combine(cache, payload, natives.Normalized, archive)))
+                    {
+                        checkedAll = false;
+                        yield return new Finding("env.packages-restored", c, Severity.Warn,
+                            $"{payload} {natives} is missing {archive} in the NuGet cache",
+                            Remedy: $"restore the {payload} package for {host.Folder}");
+                    }
+                }
             }
 
             var missing = expected.Where(e => !Restored(ctx.Env, cache, e.Id, e.Version)).Select(e => $"{e.Id} {e.Version}").ToList();
-            if (missing.Count == 0)
+            if (missing.Count == 0 && checkedAll)
                 yield return Finding.Pass("env.packages-restored", c, "packages restored");
-            else
+            else if (missing.Count != 0)
                 yield return new Finding("env.packages-restored", c, Severity.Warn,
                     $"{missing.Count} package(s) not in the NuGet cache: {string.Join(", ", missing)}",
                     "the import step and the native copy need them at build time", "dotnet restore");

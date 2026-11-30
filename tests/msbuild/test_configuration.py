@@ -38,7 +38,9 @@ class ConfigurationTests(unittest.TestCase):
             archive.write_bytes(b"fixture archive; no native linking required")
 
     def archive(self, variant, payload="web"):
-        return self.cache / f"2dog.browser-wasm.{variant}/1.0.0/godot-{payload}/libgodot/libgodot.a"
+        mode = ".threads" if "threads" in payload else ""
+        framework = "net11" if "net11" in payload else "net10"
+        return self.cache / f"2dog.browser-wasm{mode}.{variant}.{framework}/1.0.0/godot-{payload}/libgodot/libgodot.a"
 
     def project(self, properties=""):
         path = self.scratch / "consumer.csproj"

@@ -54,7 +54,7 @@ internal static class HostChecks
 
             if (host.Doc == null) continue;
 
-            var hostMajor = new[] { DotNet.Of(host.Doc), host.ClientText is { } clientText ? DotNet.Of(TryParse(clientText)) : null }.Min();
+            var hostMajor = new[] { DotNet.Of(host.Doc), host.ClientDoc is { } clientDoc ? DotNet.Of(clientDoc) : null }.Min();
             if (hostMajor < gameMajor)
                 yield return Issue(new Finding("host.target-framework", c, Severity.Fail,
                     $"{csproj} targets net{hostMajor}.0, older than the game's net{gameMajor}.0",
@@ -321,12 +321,6 @@ internal static class HostChecks
         var pin = Path.Combine(p.Dir, host.Folder, "global.json");
         foreach (var path in new[] { host.CsprojPath, host.ClientCsprojPath, File.Exists(pin) ? pin : null }.OfType<string>())
             DotNet.RetargetFile(path, major);
-    }
-
-    private static XDocument? TryParse(string text)
-    {
-        try { return XDocument.Parse(text); }
-        catch (System.Xml.XmlException) { return null; }
     }
 
     private static void WriteTemplateFile(ProjectModel p, HostModel host, string fileName)

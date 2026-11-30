@@ -37,8 +37,9 @@ def build_suffix(run, ref):
 
 
 def versions(suffix):
-    # A global property beats Directory.Build.props' CI rule and the imported ci-packages.props.
-    props = json.loads(command("dotnet", "msbuild", "twodog.engine/twodog.engine.csproj", f"-p:TwoDogBuildSuffix={suffix}",
+    # Override any suffix from a previous import while keeping this checkout's revision counters.
+    props = json.loads(command("dotnet", "msbuild", "twodog.engine/twodog.engine.csproj",
+                               f"-p:TwoDogBuildSuffix={suffix}",
                                "-getProperty:GodotVersion", "-getProperty:TwoDogVersion", "-getProperty:NativesVersion",
                                capture=True))["Properties"]
     return props["GodotVersion"], normalize_version(props["TwoDogVersion"]), normalize_version(props["NativesVersion"])
@@ -147,7 +148,16 @@ def collect_packages(staging, precisions, expected, source_commit, native_commit
                      "win-x64", "linux-x64", "osx-arm64", "ios-arm64", "iossimulator-arm64")}
         payloads = {f"2dog.{rid}.{variant}{suffix}" for rid in ("win-x64", "linux-x64", "osx-arm64")
                     for variant in ("debug", "release", "editor")}
-        payloads |= {f"2dog.browser-wasm.{variant}{suffix}" for variant in ("debug", "release")}
+        if f"2dog.browser-wasm.threads{suffix}" in packages:
+            for mode in ("", ".threads"):
+                required.add(f"2dog.browser-wasm{mode}{suffix}")
+                for variant in ("debug", "release"):
+                    required.add(f"2dog.browser-wasm{mode}.{variant}{suffix}")
+                    for framework in (("net10",) if expected[0].startswith("4.7.") else ("net10", "net11")):
+                        payloads.add(f"2dog.browser-wasm{mode}.{variant}.{framework}{suffix}")
+        else:
+            # Earlier CI runs shipped both thread modes under the original variant IDs.
+            payloads |= {f"2dog.browser-wasm.{variant}{suffix}" for variant in ("debug", "release")}
         payloads |= {f"2dog.{rid}.{variant}{suffix}" for rid in ("ios-arm64", "iossimulator-arm64")
                      for variant in ("debug", "release")}
         required |= payloads

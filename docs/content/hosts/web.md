@@ -49,10 +49,15 @@ Side modules cannot use `EM_ASM` or `EM_JS`.
 :::
 
 Set `<WasmEnableThreads>true</WasmEnableThreads>` in `MyGame.web.csproj` to
-link the threaded engine. `Main` and Godot's main loop then run on
-a Web Worker. `System.Threading` and Godot's `WorkerThreadPool` run in
-parallel. Use `TwoDogWebExportPreset` to select an export preset that has
-`variant/thread_support=true`. The threaded engine has no WebXR.
+link the threaded engine. Current templates select the matching NuGet package
+during restore. In an existing threaded host, change the package reference from
+`2dog.browser-wasm` to `2dog.browser-wasm.threads` (keep `.double` if used).
+Pass the same thread setting to a separate restore and publish.
+
+`Main` and Godot's main loop then run on a Web Worker. `System.Threading` and
+Godot's `WorkerThreadPool` run in parallel. Use `TwoDogWebExportPreset` to
+select an export preset that has `variant/thread_support=true`. The threaded
+engine has no WebXR.
 
 The setting belongs to each host, so one project can publish a threaded and a
 single-threaded host side by side. `2dog add --web --web-threads` scaffolds a

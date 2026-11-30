@@ -29,7 +29,8 @@
         <PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly" Version="$(TwoDogAspNetCoreVersion)"/>
         <PackageReference Include="2dog.engineTWODOG_PRECISION_SUFFIX" Version="$(TwoDogVersion)" PrivateAssets="all" Publish="true"/>
         <PackageReference Include="2dog.blazor" Version="$(TwoDogVersion)"/>
-        <PackageReference Include="2dog.browser-wasmTWODOG_PRECISION_SUFFIX" Version="[$(TwoDogNativesVersion)]" PrivateAssets="all"/>
+        <PackageReference Include="2dog.browser-wasmTWODOG_PRECISION_SUFFIX" Version="[$(TwoDogNativesVersion)]" PrivateAssets="all" Condition="'$(WasmEnableThreads)' != 'true'"/>
+        <PackageReference Include="2dog.browser-wasm.threadsTWODOG_PRECISION_SUFFIX" Version="[$(TwoDogNativesVersion)]" PrivateAssets="all" Condition="'$(WasmEnableThreads)' == 'true'"/>
     </ItemGroup>
     <ItemGroup>
         <ProjectReference Include="../../TPLRAWNAME.csproj" PrivateAssets="all"/>

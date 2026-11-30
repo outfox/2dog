@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<package xmlns="http://schemas.microsoft.com/packaging/2012/06/nuspec.xsd">
+    <metadata>
+        <id>$id$</id>
+        <version>$version$</version>
+        <authors>$authors$</authors>
+        <license type="expression">MIT</license>
+        <icon>icon.png</icon>
+        <readme>README.md</readme>
+        <projectUrl>https://github.com/outfox/2dog</projectUrl>
+        <description>$description$</description>
+        <dependencies>
+            <group targetFramework="net10.0">
+                <dependency id="$baseId$.net10$precision$" version="[$version$]"/>
+            </group>
+            <group targetFramework="net11.0">
+                <dependency id="$baseId$.net11$precision$" version="[$version$]"/>
+            </group>
+        </dependencies>
+    </metadata>
+    <files>
+        <file src="../../nuget/icon.png" target="icon.png"/>
+        <file src="README.md" target="README.md"/>
+        <file src="../../nuget/GODOT_LICENSE.txt" target="LICENSE.txt"/>
+        <file src="../../nuget/GODOT_AUTHORS.md" target="AUTHORS.md"/>
+        <file src="$assetDir$/build/$id$.props" target="build/"/>
+        <file src="$assetDir$/buildTransitive/$id$.props" target="buildTransitive/"/>
+        <file src="$assetDir$/build/2dog.precision.props" target="build/"/>
+        <file src="$assetDir$/buildTransitive/2dog.precision.props" target="buildTransitive/"/>
+    </files>
+</package>

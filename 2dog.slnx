@@ -69,6 +69,17 @@
     <Project Path="platforms/twodog.browser-wasm/twodog.browser-wasm.release.csproj">
       <BuildType Solution="Editor|*" Project="Debug" />
     </Project>
+    <Project Path="platforms/twodog.browser-wasm/twodog.browser-wasm.debug.net10.csproj" />
+    <Project Path="platforms/twodog.browser-wasm/twodog.browser-wasm.debug.net11.csproj" />
+    <Project Path="platforms/twodog.browser-wasm/twodog.browser-wasm.release.net10.csproj" />
+    <Project Path="platforms/twodog.browser-wasm/twodog.browser-wasm.release.net11.csproj" />
+    <Project Path="platforms/twodog.browser-wasm/twodog.browser-wasm.threads.csproj" />
+    <Project Path="platforms/twodog.browser-wasm/twodog.browser-wasm.threads.debug.csproj" />
+    <Project Path="platforms/twodog.browser-wasm/twodog.browser-wasm.threads.debug.net10.csproj" />
+    <Project Path="platforms/twodog.browser-wasm/twodog.browser-wasm.threads.debug.net11.csproj" />
+    <Project Path="platforms/twodog.browser-wasm/twodog.browser-wasm.threads.release.csproj" />
+    <Project Path="platforms/twodog.browser-wasm/twodog.browser-wasm.threads.release.net10.csproj" />
+    <Project Path="platforms/twodog.browser-wasm/twodog.browser-wasm.threads.release.net11.csproj" />
   </Folder>
   <Folder Name="/platforms/linux-x64/">
     <Project Path="platforms/twodog.linux-x64/twodog.linux-x64.csproj" />

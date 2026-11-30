@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk">
+    <PropertyGroup>
+        <WebThreadSuffix>.threads</WebThreadSuffix>
+        <WebVariant>release</WebVariant>
+    </PropertyGroup>
+    <Import Project="browser-meta.props"/>
+</Project>

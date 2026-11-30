@@ -17,8 +17,11 @@ bundle.
 ## Requirements
 
 - .NET SDK 10.0+ with the `wasm-tools` workload (`dotnet workload install wasm-tools`)
-- A host project: `net10.0`, `OutputType=Exe`, `RuntimeIdentifier=browser-wasm`,
-  `PackageReference` to `2dog` and `2dog.browser-wasm`, `<GodotProjectDir>` set
+- A browser host targeting `net10.0` for Godot 4.7, or `net10.0` or `net11.0`
+  for Godot 4.8. On .NET 11, use `Microsoft.NET.Sdk.WebAssembly` for a
+  standalone host or `Microsoft.NET.Sdk.BlazorWebAssembly` for a Blazor client.
+- Set `OutputType=Exe`, `RuntimeIdentifier=browser-wasm`, and `GodotProjectDir`
+  in the host project, and reference `2dog` and `2dog.browser-wasm`.
 - The Godot project needs a `Web` export preset, a solution file, and
   a `2dog.godotsharp` reference and `AllowUnsafeBlocks` in its csproj
 - A `wwwroot/index.html` boot page (create a project with
@@ -26,6 +29,10 @@ bundle.
 - Or a Blazor WebAssembly project: the package detects the Blazor SDK and
   leaves layout and boot to Blazor; `2dog.blazor`'s `GodotView` starts the
   engine (`dnx 2dog new MyGame --blazor`)
+
+Threaded hosts use `2dog.browser-wasm.threads` with
+`<WasmEnableThreads>true</WasmEnableThreads>`. Keep the `.double` suffix on
+double-precision projects. The templates select the package during restore.
 
 ## Usage
 

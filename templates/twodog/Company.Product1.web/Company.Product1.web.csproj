@@ -23,7 +23,8 @@
 
     <ItemGroup>
         <PackageReference Include="2dog.engineTWODOG_PRECISION_SUFFIX" Version="$(TwoDogVersion)"/>
-        <PackageReference Include="2dog.browser-wasmTWODOG_PRECISION_SUFFIX" Version="[$(TwoDogNativesVersion)]"/>
+        <PackageReference Include="2dog.browser-wasmTWODOG_PRECISION_SUFFIX" Version="[$(TwoDogNativesVersion)]" Condition="'$(WasmEnableThreads)' != 'true'"/>
+        <PackageReference Include="2dog.browser-wasm.threadsTWODOG_PRECISION_SUFFIX" Version="[$(TwoDogNativesVersion)]" Condition="'$(WasmEnableThreads)' == 'true'"/>
     </ItemGroup>
     <ItemGroup>
         <ProjectReference Include="../TPLRAWNAME.csproj"/>

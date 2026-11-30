@@ -1,0 +1,14 @@
+<Project>
+    <PropertyGroup>
+        <WebPayloadName>web$(WebThreadSuffix.Replace('.', '-'))</WebPayloadName>
+        <WebPayloadName Condition="'$(WebFramework)' == 'net11'">$(WebPayloadName)-net11</WebPayloadName>
+        <WebPayloadDir>$(GodotBinDir)$(WebPayloadName)/template_$(WebVariant)/</WebPayloadDir>
+        <PackageId>2dog.browser-wasm$(WebThreadSuffix).$(WebVariant).$(WebFramework)$(TwoDogPackageSuffix)</PackageId>
+        <Description>Godot $(WebPayloadName) $(WebVariant) static library and browser glue for $(WebFramework).</Description>
+        <IsPackable Condition="'$(ForcePackAllPlatforms)' != 'true' And !Exists('$(WebPayloadDir)libgodot/libgodot.a')">false</IsPackable>
+        <IsPackable Condition="'$(WebFramework)' == 'net11' And $(GodotVersion.StartsWith('4.7.'))">false</IsPackable>
+    </PropertyGroup>
+    <ItemGroup>
+        <None Include="$(WebPayloadDir)**/*" Pack="true" PackagePath="godot-$(WebPayloadName)/" Visible="false"/>
+    </ItemGroup>
+</Project>

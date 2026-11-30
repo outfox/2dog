@@ -43,13 +43,17 @@ class PullPackagesTests(unittest.TestCase):
         self.assertEqual(pull.build_suffix(run, "refs/heads/ci/4.7/abc1234"), "ci.9")
         self.assertEqual(pull.build_suffix(run, "refs/heads/v4.7.2.164"), "ci.9")
         self.assertEqual(pull.build_suffix(run | {"run_attempt": 3}, "refs/heads/main"), "ci.9")
-        _, release, _ = pull.versions("")
+        _, release, release_native = pull.versions("")
         _, managed, native = pull.versions("ci.9")
         self.assertRegex(managed, r"[.-]ci\.9$")
         self.assertRegex(native, r"-ci\.9$")
         # A labelled line keeps its base revision; an unlabelled line takes the next revision.
-        revision = lambda version: int(version.split("-")[0].split(".")[3])
+        def revision(version):
+            parts = version.split("-")[0].split(".")
+            return int(parts[3]) if len(parts) == 4 else 0
+
         self.assertEqual(revision(managed), revision(release) + (0 if "-" in release else 1))
+        self.assertEqual(revision(native), revision(release_native) + 1)
 
     def test_release_artifacts_use_the_tagged_godot_pin(self):
         run = {"head_branch": "v4.7.2.205", "head_sha": "source"}

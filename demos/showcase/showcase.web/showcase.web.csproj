@@ -26,7 +26,8 @@
     </ItemGroup>
     <ItemGroup Condition="'$(Official)' == 'true'">
         <PackageReference Include="2dog.engine$(TwoDogPackageSuffix)" Version="$(TwoDogVersion)"/>
-        <PackageReference Include="2dog.browser-wasm$(TwoDogPackageSuffix)" Version="[$(NativesVersion)]"/>
+        <PackageReference Include="2dog.browser-wasm$(TwoDogPackageSuffix)" Version="[$(NativesVersion)]" Condition="'$(WasmEnableThreads)' != 'true'"/>
+        <PackageReference Include="2dog.browser-wasm.threads$(TwoDogPackageSuffix)" Version="[$(NativesVersion)]" Condition="'$(WasmEnableThreads)' == 'true'"/>
     </ItemGroup>
 
     <!-- Root the game assembly: scripts are resolved by reflection.

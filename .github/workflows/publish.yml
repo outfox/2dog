@@ -39,7 +39,7 @@ jobs:
     if: github.repository == 'outfox/2dog' && startsWith(inputs.tag, 'v')
     name: Publish ${{ inputs.tag }} to ${{ inputs.feed }}
     runs-on: blacksmith-4vcpu-ubuntu-2404
-    timeout-minutes: 15
+    timeout-minutes: 60
     env:
       GH_TOKEN: ${{ github.token }}
       TAG: ${{ inputs.tag }}
