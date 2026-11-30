@@ -99,6 +99,15 @@ def run_godot_pin(repo, run, commit=None):
     return api(repo, f"contents/godot?ref={commit or run['head_sha']}")["sha"]
 
 
+def checked_godot_pin(repo, run, checkout, commit=None):
+    """The Godot commit a run's packages were built against, which must be the checkout's."""
+    pin = run_godot_pin(repo, run, commit)
+    if pin != checkout:
+        raise ValueError("The selected run uses a different Godot commit. Update the checkout "
+                         "or select a matching --run before importing its packages.")
+    return pin
+
+
 @dataclass(frozen=True)
 class Package:
     path: Path
@@ -230,11 +239,8 @@ def pull(args):
     if not branch and not args.run:
         raise ValueError("Detached checkout: specify --branch or --run")
     run, artifacts = choose_run(args.repo, branch, args.run, precisions)
-    native_commit = run_godot_pin(args.repo, run)
     checkout_native = command("git", "rev-parse", ":godot", capture=True).strip()
-    if native_commit != checkout_native:
-        raise ValueError("The selected run uses a different Godot commit. Update the checkout "
-                         "or select a matching --run before importing its packages.")
+    native_commit = checked_godot_pin(args.repo, run, checkout_native)
     names = [f"nuget-packages-{p}" for p in precisions]
     if any(a["name"] == "nuget-packages-maui" and not a["expired"] for a in artifacts):
         names.append("nuget-packages-maui")
@@ -262,10 +268,7 @@ def pull(args):
             suffix = build_suffix(run, build["GITHUB_REF"])
         if commit != run["head_sha"]:
             # A pull request's merge commit can pin another Godot commit than its head.
-            native_commit = run_godot_pin(args.repo, run, commit)
-            if native_commit != checkout_native:
-                raise ValueError("The selected run uses a different Godot commit. Update the checkout "
-                                 "or select a matching --run before importing its packages.")
+            native_commit = checked_godot_pin(args.repo, run, checkout_native, commit)
         expected = versions(suffix)
         packages = collect_packages(staging, precisions, expected, commit, native_commit)
         bindings = []

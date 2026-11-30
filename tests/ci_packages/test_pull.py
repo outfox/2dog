@@ -87,6 +87,9 @@ class PullPackagesTests(unittest.TestCase):
         with patch.object(pull, "api", side_effect=lambda repo, path: {"sha": path.rsplit("=", 1)[1] + "-godot"}):
             self.assertEqual(pull.run_godot_pin("outfox/2dog", run, "merge"), "merge-godot")
             self.assertEqual(pull.run_godot_pin("outfox/2dog", run), "head-godot")
+            self.assertEqual(pull.checked_godot_pin("outfox/2dog", run, "merge-godot", "merge"), "merge-godot")
+            with self.assertRaisesRegex(ValueError, "different Godot commit"):
+                pull.checked_godot_pin("outfox/2dog", run, "head-godot", "merge")
 
     def test_rejects_unsuccessful_explicit_run(self):
         with patch.object(pull, "api", return_value={"id": 1, "status": "completed", "conclusion": "failure"}):
