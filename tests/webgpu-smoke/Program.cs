@@ -54,6 +54,16 @@ internal static class Program
             if (driver == "webgpu" && method is "default" or "forward_plus"
                 && RenderingServer.GetCurrentRenderingMethod() != "forward_plus")
                 throw new Exception($"WebGPU {method} downgraded to {RenderingServer.GetCurrentRenderingMethod()}.");
+            if (args.Contains("--far-origin"))
+            {
+                FarOriginSmoke.Run(engine);
+                engine.Dispose();
+                engine.Completion.GetAwaiter().GetResult();
+                var farErrors = engine.Errors.Drain();
+                if (farErrors.Length != 0) throw new Exception(string.Join("\n", farErrors.Select(error => error.ToString())));
+                Console.WriteLine($"NATIVE_WEBGPU_FAR_ORIGIN_PASSED: lifetime {lifetime + 1}");
+                continue;
+            }
             if (args.Contains("--contract-rejections"))
             {
                 ContractRejections.Run(engine);

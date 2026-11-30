@@ -136,8 +136,6 @@ These options change what the command does:
 - `--plan` shows the run, sizes and expiry, and does not download anything.
 - `--no-restore` imports the feed and does not restore projects.
 
-WebGPU uses single precision.
-
 The downloader checks package versions against `Directory.Build.props` and
 the native source against the checkout's Godot submodule commit. It rejects
 incomplete feeds and empty native stubs. The selected run and package versions
