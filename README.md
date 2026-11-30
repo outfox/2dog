@@ -16,9 +16,9 @@
 that your .NET application hosts. Keep your Godot project exactly as it is, and run it on the desktop, in the
 browser, inside a .NET UI, or under **xUnit and NUnit with a real Godot engine**, all with `dotnet` and your IDE.
 
-📖 End-user documentation: **[2dog.dev](https://2dog.dev)**
+## 📖 End-user documentation: **[2dog.dev](https://2dog.dev)**
 
-## Build and develop locally
+<details><summary>Contributing / Building 2dog Locally</summary>
 
 Poe is the build entry point; tasks live in [pyproject.toml](pyproject.toml).
 `uv run --locked` installs the Python tools from `uv.lock`; [global.json](global.json)
@@ -118,6 +118,7 @@ uv run poe promote v4.7.2.189 v4.8.0.188-beta3
 For CI on another line without releasing, run
 `uv run --locked poe release --ci --line 4.7`; delete its temporary `ci/4.7/<commit>`
 branch after the run.
+</details>
 
 ## Dogs and robots are nice
 
