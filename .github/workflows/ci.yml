@@ -1834,7 +1834,8 @@ jobs:
           set +e
           timeout 130s node .github/scripts/browser-restart-smoke.mjs http://127.0.0.1:8000/ 120000 9222 \
             | tee /tmp/2dog-blazor-restart.log
-          RESTART_STATUS=$?
+          # The smoke's status, not tee's.
+          RESTART_STATUS=${PIPESTATUS[0]}
           set -e
           if [ "$RESTART_STATUS" -ne 0 ]; then
             # Distinguish a dead host from a browser-side fetch/cache failure.
@@ -1870,9 +1871,11 @@ jobs:
             if curl --fail --silent http://127.0.0.1:8000/ > /dev/null; then break; fi
             sleep 1
           done
+          # Without ANGLE on SwiftShader, Chrome cannot allocate the WebGPU canvas swap chain (SharedImage) and
+          # destroys the device about a second into the first lifetime.
           "$CHROME" --headless=new --no-sandbox --disable-dev-shm-usage \
             --enable-unsafe-webgpu --enable-features=Vulkan --use-vulkan=swiftshader \
-            --disable-vulkan-surface --enable-unsafe-swiftshader \
+            --disable-vulkan-surface --enable-unsafe-swiftshader --use-gl=angle --use-angle=swiftshader \
             --remote-debugging-address=127.0.0.1 --remote-debugging-port=9232 \
             "--user-data-dir=${RUNNER_TEMP}/2dog-chrome-blazor-webgpu" \
             'http://127.0.0.1:8000/?renderer=webgpu&method=mobile' > /tmp/2dog-blazor-webgpu-browser.log 2>&1 &
@@ -1885,7 +1888,8 @@ jobs:
           timeout 130s node .github/scripts/browser-restart-smoke.mjs \
             'http://127.0.0.1:8000/?renderer=webgpu&method=mobile' 120000 9232 webgpu \
             | tee /tmp/2dog-blazor-webgpu-restart.log
-          SMOKE_STATUS=$?
+          # The smoke's status, not tee's.
+          SMOKE_STATUS=${PIPESTATUS[0]}
           set -e
           cat /tmp/2dog-blazor-webgpu-server.log
           cat /tmp/2dog-blazor-webgpu-browser.log

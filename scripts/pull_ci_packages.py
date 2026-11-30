@@ -36,6 +36,16 @@ def build_suffix(run, ref):
     return "" if ref.startswith("refs/tags/v") else f"ci.{run['id']}"
 
 
+def built_commit(run, build):
+    """The commit a run's packages were built from, after checking that they belong to that run."""
+    # Pull request runs build the PR's merge commit, which the run object does not name.
+    commit = build["GITHUB_SHA"] if run.get("event") == "pull_request" else run["head_sha"]
+    if (str(run["id"]) != build["GITHUB_RUN_ID"] or build["GITHUB_SHA"] != commit
+            or not 1 <= int(build["GITHUB_RUN_ATTEMPT"]) <= int(run["run_attempt"])):
+        raise ValueError("Package artifacts belong to a different CI attempt")
+    return commit
+
+
 def versions(suffix):
     # Override any suffix from a previous import while keeping this checkout's revision counters.
     props = json.loads(command("dotnet", "msbuild", "twodog.engine/twodog.engine.csproj",
@@ -245,14 +255,13 @@ def pull(args):
         metadata = staging / names[0] / "ci-build.json"
         # Older runs have unsuffixed packages. New runs record the actual ref, including tag/branch kind.
         suffix = ""
+        commit = run["head_sha"]
         if metadata.is_file():
             build = json.loads(metadata.read_text(encoding="utf-8"))
-            if (str(run["id"]) != build["GITHUB_RUN_ID"] or build["GITHUB_SHA"] != run["head_sha"]
-                    or not 1 <= int(build["GITHUB_RUN_ATTEMPT"]) <= int(run["run_attempt"])):
-                raise ValueError("Package artifacts belong to a different CI attempt")
+            commit = built_commit(run, build)
             suffix = build_suffix(run, build["GITHUB_REF"])
         expected = versions(suffix)
-        packages = collect_packages(staging, precisions, expected, run["head_sha"], native_commit)
+        packages = collect_packages(staging, precisions, expected, commit, native_commit)
         bindings = []
         for precision in precisions:
             assets = staging / f"bindings-{precision}"
