@@ -38,9 +38,9 @@ The Godot Editor does not offer this web override in its renderer selector.
 The setting sticks unless you explicitly clear it in Project Settings.
 
 During bundling, Forward+ and Mobile select WebGPU when the native payload
-includes it; other settings select WebGL. Use a single-precision browser
-payload. See [WebGPU](./webgpu) for threaded package support, host overrides,
-fallback behavior, and adapter limits.
+includes it; other settings select WebGL. See [WebGPU](./webgpu) for threaded
+and double-precision package support, host overrides, fallback behavior, and
+adapter limits.
 
 ## Bake shaders before exporting
 

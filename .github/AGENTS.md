@@ -37,6 +37,7 @@ These rules add to the root `AGENTS.md` for `.github/workflows/` and `.github/sc
   Preserve the harness's cancellation, cleanup and source-isolation assertions and subprocess deadlines.
 - Desktop publish and editor lifecycle checks use the normal renderer settings. `webgpu-desktop` alone
   runs the native WebGPU pixels, restart and shader-contract checks, once per supported OS in single precision.
+  Its one double cell (Linux, not on 4.7) runs only the far-origin pixels and the restart, for Forward+ and Mobile.
   Its Linux host also verifies the engine's ignored-X11-event fallback, which prevents libX11 cookie cleanup crashes.
   Keep it in the revision-bump family list and the release gate.
 - The native build runs the real C++ shader compiler regressions once, against the single-precision,
@@ -45,12 +46,14 @@ These rules add to the root `AGENTS.md` for `.github/workflows/` and `.github/sc
 - `web-smoke` runs Web, WebXR, threaded Web and Blazor in separate flavor/precision/AOT matrix cells;
   its single `checks` cell runs MSBuild contracts and browser diagnostics. Portable showcase cells select
   Compatibility before publishing. The WebGPU image tests use the shipped single-precision packages,
-  including the threaded payload on supported lines. Keep single-precision Blazor WebGPU restart coverage independent.
+  including the threaded payload on supported lines. Keep single-precision Blazor WebGPU restart coverage independent;
+  the non-AOT double Blazor cell also runs it, off the 4.7 line.
   Pin Chrome through `actions/setup-chrome` and use its `CHROME` environment variable in every browser probe.
   The image's Chrome 151 intermittently crashes threaded Wasm; Chrome 157 passed 64 identical Blacksmith probes.
   `check-natives` warms the versioned Linux browser disk; consumers mount it read-only. macOS uses its tool cache.
-- `webgpu-browser-build` publishes the single-precision image-test bundle after pack; `webgpu-browser`
-  consumes it without waiting for Web Smoke. The browser job gates the release and requires the bundle job to
+- `webgpu-browser-build` publishes the single-precision image-test bundle after pack, plus a double cell (not on
+  4.7) whose single-threaded net10 bundle runs only the far-origin image test; `webgpu-browser`
+  consumes both without waiting for Web Smoke. The browser job gates the release and requires the bundle job to
   succeed.
 - Android Smoke uses one APK per precision/variant matrix cell. `android-prepare` warms the SDK and a clean
   emulator snapshot in parallel with packing; consumers mount SDK/snapshot disks with `commit: false` and
