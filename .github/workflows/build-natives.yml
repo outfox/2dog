@@ -413,9 +413,10 @@ jobs:
           python-version: '3.12'
           enable-cache: false
 
-      # The pinned Dawn SDK uses STL helpers newer than the runner's VS 2022 toolset. Both precisions build Dawn.
+      # The pinned Dawn SDK uses STL helpers newer than the runner's VS 2022 toolset. Double builds include Dawn only
+      # where the fork supports double-precision WebGPU (not on 4.7).
       - name: Install MSVC Build Tools for native Dawn
-        if: matrix.platform == 'windows'
+        if: matrix.platform == 'windows' && (inputs.precision == 'single' || needs.preflight.outputs.line != '4.7')
         shell: pwsh
         run: |
           $vswhere = "${env:ProgramFiles(x86)}/Microsoft Visual Studio/Installer/vswhere.exe"
