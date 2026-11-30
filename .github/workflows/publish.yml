@@ -72,10 +72,12 @@ jobs:
         run: |
           if [ "$FEED" = nuget ]; then
             host=https://www.nuget.org index=https://api.nuget.org/v3/index.json
+            cdn=https://globalcdn.nuget.org
           else
             host=https://int.nugettest.org index=https://apiint.nugettest.org/v3/index.json
+            cdn=https://globalcdn.int.nugettest.org
           fi
-          { echo "host=$host"; echo "index=$index"; } >> "$GITHUB_OUTPUT"
+          { echo "host=$host"; echo "index=$index"; echo "cdn=$cdn"; } >> "$GITHUB_OUTPUT"
 
       - name: Setup .NET
         uses: actions/setup-dotnet@v6
@@ -95,6 +97,7 @@ jobs:
 
       - name: Push packages
         env:
+          NUGET_CDN: ${{ steps.feed.outputs.cdn }}
           NUGET_API_KEY: ${{ steps.nuget-login.outputs.NUGET_API_KEY }}
         run: bash .github/scripts/push-nuget.sh packages "${{ steps.feed.outputs.index }}"
 
