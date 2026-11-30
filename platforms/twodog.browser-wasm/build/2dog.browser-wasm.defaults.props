@@ -14,4 +14,10 @@
         <WasmFingerprintAssets Condition="'$(WasmFingerprintAssets)' == ''">false</WasmFingerprintAssets>
         <CompressionEnabled Condition="'$(CompressionEnabled)' == ''">false</CompressionEnabled>
     </PropertyGroup>
+    <!-- SDK 11 builds of net10.0 Blazor clients keep a stale dotnet.js.gz after any change: its inlined boot manifest
+         names the previous build's files, so the page 404s. Publish recompresses correctly; builds serve uncompressed.
+         shortcut: also skips compression for unaffected SDKs; drop it once the SDK fixes the build-time .gz. -->
+    <PropertyGroup Condition="'$(RuntimeIdentifier)' == 'browser-wasm' And '$(UsingMicrosoftNETSdkBlazorWebAssembly)' == 'true'">
+        <DisableBuildCompression Condition="'$(DisableBuildCompression)' == ''">true</DisableBuildCompression>
+    </PropertyGroup>
 </Project>
