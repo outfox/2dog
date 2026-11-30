@@ -77,8 +77,11 @@ public class WebShellDriftTests
         var showcase = HostFile(file, "demos", "showcase", "showcase.blazor").ReplaceLineEndings("\n");
         if (file == "Program.cs")
         {
-            Assert.Contains(ShowcaseSignalRelay, showcase);
-            showcase = showcase.Replace(ShowcaseSignalRelay, "");
+            // Exactly once: a second copy must fail here rather than be stripped too.
+            var index = showcase.IndexOf(ShowcaseSignalRelay, StringComparison.Ordinal);
+            Assert.True(index >= 0, "the showcase Program.cs does not map the signal relay");
+            Assert.Equal(-1, showcase.IndexOf(ShowcaseSignalRelay, index + 1, StringComparison.Ordinal));
+            showcase = showcase.Remove(index, ShowcaseSignalRelay.Length);
         }
 
         Assert.Equal(template.ReplaceLineEndings("\n"), showcase);

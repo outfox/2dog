@@ -93,7 +93,8 @@ public partial class Home : ComponentBase, IDisposable
         }
         catch (Exception exception)
         {
-            _serverStatus = $"send failed: {exception.Message}";
+            // The Sent row, not the stream status: the next successful send replaces it.
+            _sent = $"tick {count} failed: {exception.Message}";
         }
     }
 

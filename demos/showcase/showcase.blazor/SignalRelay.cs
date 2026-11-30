@@ -13,8 +13,11 @@ internal static class SignalRelay
     {
         var pages = new ConcurrentDictionary<Channel<int>, byte>();
 
-        app.MapPost("/signals/{count:int}", (int count) =>
+        app.MapPost("/signals/{count:int}", (int count, HttpRequest request) =>
         {
+            // A bodiless POST needs no CORS preflight, so any site could post here; browsers mark those cross-site.
+            if (request.Headers["Sec-Fetch-Site"] is { Count: > 0 } site && site != "same-origin")
+                return Results.StatusCode(StatusCodes.Status403Forbidden);
             foreach (var page in pages.Keys) page.Writer.TryWrite(count);
             return Results.NoContent();
         });
@@ -25,7 +28,12 @@ internal static class SignalRelay
     private static async IAsyncEnumerable<int> Listen(ConcurrentDictionary<Channel<int>, byte> pages,
         [EnumeratorCancellation] CancellationToken aborted)
     {
-        var channel = Channel.CreateUnbounded<int>();
+        // A page that reads slowly only needs the latest ticks: keep the newest 64, so its queue cannot grow unbounded.
+        var channel = Channel.CreateBounded<int>(new BoundedChannelOptions(64)
+        {
+            FullMode = BoundedChannelFullMode.DropOldest,
+            SingleReader = true,
+        });
         pages.TryAdd(channel, 0);
         try
         {
