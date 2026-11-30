@@ -16,7 +16,7 @@
 that your .NET application hosts. Keep your Godot project exactly as it is, and run it on the desktop, in the
 browser, inside a .NET UI, or under **xUnit and NUnit with a real Godot engine**, all with `dotnet` and your IDE.
 
-## 📖 End-user documentation: **[2dog.dev](https://2dog.dev)**
+## 📖 Read the Documentation at **[2dog.dev](https://2dog.dev)**
 
 <details><summary>Contributing / Building 2dog</summary>
 
