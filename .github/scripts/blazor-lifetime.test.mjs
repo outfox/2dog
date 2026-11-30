@@ -82,6 +82,32 @@ test('WebGPU preparation falls back to OpenGL without a browser GPU', async () =
     assert.deepEqual(v.calls, ['copy', 'observe', 'configure']);
 });
 
+test('double-precision runtimes fall back to OpenGL when the WebGPU self-test fails', async () => {
+    const v = await view();
+    let destroyed = false;
+    const device = { lost: new Promise(() => {}), destroy() { destroyed = true; } };
+    globalThis.Blazor.runtime.Module.godotCheckDoublePrecision = async value => {
+        assert.equal(value, device);
+        throw new Error('WebGPU on this adapter failed the double-precision self-test');
+    };
+    Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { gpu: {
+        requestAdapter: async () => ({ features: new Set(), limits: {}, requestDevice: async () => device }),
+    } } });
+    globalThis.fetch = async () => ({ ok: true, arrayBuffer: async () => new ArrayBuffer(0) });
+    const warn = console.warn;
+    const warnings = [];
+    console.warn = (...values) => warnings.push(values.join(' '));
+    try {
+        v.options.renderingDriver = 'webgpu';
+        assert.equal(await v.prepare(v.canvas, v.options), 'opengl3');
+    } finally {
+        console.warn = warn;
+    }
+    assert.match(warnings.join(' '), /failed the double-precision self-test/);
+    assert.equal(destroyed, true);
+    assert.equal(globalThis.Blazor.runtime.Module.preinitializedWebGPUDevice, undefined);
+});
+
 test('cancelling WebGPU preparation destroys the unclaimed device', async () => {
     const v = await view();
     const pending = deferred();

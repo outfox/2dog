@@ -900,32 +900,12 @@ jobs:
             exit 1
           fi
 
-      - name: Verify WebGPU capability rejections and headless startup
+      - name: Verify WebGPU headless startup
         if: runner.os == 'Linux'
         shell: bash
         run: |
-          # Single precision supports Forward+ and Mobile; only double precision rejects WebGPU,
-          # before creating a display or GPU device.
-          METHOD=forward_plus
-          if [ '${{ matrix.precision }}' = double ]; then
-            METHOD=mobile
-            REASON='WebGPU is unavailable in double-precision runtimes'
-            if dotnet run --project tests/webgpu-smoke -c Release -- webgpu "$METHOD" --startup-only > webgpu-rejection.log 2>&1; then
-              cat webgpu-rejection.log
-              echo 'Unsupported WebGPU startup unexpectedly succeeded'
-              exit 1
-            fi
-            cat webgpu-rejection.log
-            grep -q "$REASON" webgpu-rejection.log
-            if dotnet run --project tests/webgpu-smoke -c Release -- webgpu mobile --startup-only --project-settings > webgpu-project-rejection.log 2>&1; then
-              cat webgpu-project-rejection.log
-              exit 1
-            fi
-            cat webgpu-project-rejection.log
-            grep -q "$REASON" webgpu-project-rejection.log
-          fi
-          # Headless imports and exports start without a WebGPU device.
-          dotnet run --project tests/webgpu-smoke -c Release -- webgpu "$METHOD" --startup-only --headless --project-settings > webgpu-headless.log 2>&1
+          # Headless imports and exports start without a WebGPU device, in both precisions.
+          dotnet run --project tests/webgpu-smoke -c Release -- webgpu forward_plus --startup-only --headless --project-settings > webgpu-headless.log 2>&1
           cat webgpu-headless.log
           grep -q NATIVE_RENDERER_STARTUP_PASSED webgpu-headless.log
           if grep -Eq '^ERROR:|^WARNING:' webgpu-headless.log; then exit 1; fi
@@ -1271,6 +1251,8 @@ jobs:
       (!cancelled() && needs.pack.result == 'success')
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 12
+    env:
+      TwoDogPrecision: ${{ matrix.precision || 'single' }}
     strategy:
       fail-fast: false
       matrix:
@@ -1281,6 +1263,10 @@ jobs:
             runner: windows-2025
           - name: osx-arm64
             runner: macos-15
+          # Double precision on the cheapest runner: far-origin pixels and the restart, not the whole pixel suite.
+          - name: linux-x64-double
+            runner: blacksmith-4vcpu-ubuntu-2404
+            precision: double
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
@@ -1297,7 +1283,7 @@ jobs:
       - name: Download NuGet packages
         uses: actions/download-artifact@v8
         with:
-          name: runtime-packages-single
+          name: runtime-packages-${{ env.TwoDogPrecision }}
           path: packages
 
       - name: Build packaged WebGPU smoke host
@@ -1311,7 +1297,20 @@ jobs:
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y xvfb mesa-vulkan-drivers libvulkan1
 
+      - name: Render far-origin double-precision pixels and restart
+        # The 4.7 fork keeps rejecting WebGPU in double-precision runtimes.
+        if: env.TwoDogPrecision == 'double' && needs.check-natives.outputs.line != '4.7'
+        shell: bash
+        run: |
+          for method in forward_plus mobile; do
+            xvfb-run -a tests/webgpu-smoke/bin/double/Release/net10.0/NativeWebGpuSmoke webgpu "$method" --far-origin > webgpu-smoke.log 2>&1 || { cat webgpu-smoke.log; exit 1; }
+            cat webgpu-smoke.log
+            grep -q 'NATIVE_WEBGPU_FAR_ORIGIN_PASSED: lifetime 2' webgpu-smoke.log
+            if grep -Eq '^ERROR:|^WARNING:' webgpu-smoke.log; then exit 1; fi
+          done
+
       - name: Render and restart WebGPU Mobile
+        if: env.TwoDogPrecision == 'single'
         shell: bash
         run: |
           SMOKE=tests/webgpu-smoke/bin/Release/net10.0/NativeWebGpuSmoke
@@ -1339,6 +1338,7 @@ jobs:
           if grep -Eq '^ERROR:|^WARNING:' webgpu-smoke.log; then exit 1; fi
 
       - name: Verify default selection and unsupported shader contracts
+        if: env.TwoDogPrecision == 'single'
         shell: bash
         run: |
           if [ "$RUNNER_OS" = Linux ]; then
@@ -1834,7 +1834,10 @@ jobs:
           echo "Blazor engine restart smoke passed"
 
       - name: Run Blazor WebGPU browser restart smoke
-        if: matrix.flavor == 'blazor' && matrix.precision == 'single' && matrix.aot == false
+        # Double also boots WebGPU (through its startup self-test); the 4.7 fork keeps rejecting it there.
+        if: >-
+          matrix.flavor == 'blazor' && matrix.aot == false &&
+          (matrix.precision == 'single' || needs.check-natives.outputs.line != '4.7')
         run: |
           cleanup() {
             if [ -n "${CHROME_PID:-}" ]; then kill "$CHROME_PID" 2>/dev/null || true; fi
@@ -1884,13 +1887,19 @@ jobs:
 
   # Produce the image test independently so macOS does not wait for the Web Smoke matrix.
   webgpu-browser-build:
-    name: WebGPU Browser Bundle
+    name: WebGPU Browser Bundle [${{ matrix.precision }}]
     needs: [pack, check-natives]
     if: github.repository == 'outfox/2dog' && (!cancelled() && needs.pack.result == 'success')
     runs-on: blacksmith-4vcpu-ubuntu-2404
     timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        # The double bundle feeds only the far-origin image test; the 4.7 fork rejects double-precision WebGPU.
+        precision: ${{ fromJSON(needs.check-natives.outputs.line == '4.7' && '["single"]' || '["single", "double"]') }}
     env:
-      TwoDogPrecision: single
+      TwoDogPrecision: ${{ matrix.precision }}
+      TWODOG_NATIVE_SUFFIX: ${{ matrix.precision == 'double' && '.double' || '' }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
@@ -1918,19 +1927,19 @@ jobs:
       - name: Download native and NuGet inputs concurrently
         uses: ./.github/actions/download-ci-inputs
         with:
-          precision: single
+          precision: ${{ matrix.precision }}
           web: 'true'
 
       - name: Prepare import helper
         run: |
-          chmod +x godot/bin/godot.linuxbsd.editor.x86_64.executable.mono
+          chmod +x godot/bin/godot.linuxbsd.editor${{ env.TWODOG_NATIVE_SUFFIX }}.x86_64.executable.mono
           dotnet build twodog.import -c Release
 
       - name: Publish WebGPU Mobile image regression
         run: dotnet publish tests/webgpu-browser-smoke -c Release
 
       - name: Publish the threaded WebGPU smoke fixture from the NuGet package
-        if: needs.check-natives.outputs.line != '4.7'
+        if: matrix.precision == 'single' && needs.check-natives.outputs.line != '4.7'
         run: |
           dotnet publish tests/webgpu-browser-smoke -c Release -p:WasmEnableThreads=true \
             -p:WasmAppDir="$RUNNER_TEMP/threaded-webgpu"
@@ -1940,7 +1949,7 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           overwrite: true
-          name: webgpu-mobile-bundle
+          name: webgpu-mobile-bundle${{ matrix.precision == 'double' && '-double' || '' }}
           path: tests/webgpu-browser-smoke/AppBundle/
           if-no-files-found: error
           retention-days: 7
@@ -1974,6 +1983,13 @@ jobs:
           name: webgpu-mobile-bundle
           path: tests/webgpu-browser-smoke/AppBundle
 
+      - name: Download the double-precision far-origin image test
+        if: needs.check-natives.outputs.line != '4.7'
+        uses: actions/download-artifact@v8
+        with:
+          name: webgpu-mobile-bundle-double
+          path: tests/webgpu-browser-smoke/AppBundle/double
+
       - name: Verify browser WebGPU light lists, depth fog, ambient light and MSAA
         env:
           GODOT_LINE: ${{ needs.check-natives.outputs.line }}
@@ -2003,6 +2019,9 @@ jobs:
               'http://127.0.0.1:8000/threaded/?threads=1&method=forward_plus' 9233 240000 /tmp/2dog-mobile-webgpu-captures-threaded
             node .github/scripts/webgpu-mobile-smoke.mjs \
               'http://127.0.0.1:8000/threaded/?threads=1&method=forward_plus&expect=mobile&limited-compute=1&base-formats=1&limited-bindings=1' 9233 240000 /tmp/2dog-mobile-webgpu-captures-threaded-limited
+            # Double precision: the startup self-test on Metal, then origin and far-origin images must match.
+            node .github/scripts/webgpu-mobile-smoke.mjs \
+              'http://127.0.0.1:8000/double/?far-origin=1&method=forward_plus' 9233 240000 /tmp/2dog-mobile-webgpu-captures-double
           fi
 
       - name: Preserve WebGPU browser images and diagnostics
@@ -2016,6 +2035,7 @@ jobs:
             /tmp/2dog-mobile-webgpu-captures/
             /tmp/2dog-mobile-webgpu-captures-limited/
             /tmp/2dog-mobile-webgpu-captures-threaded*/
+            /tmp/2dog-mobile-webgpu-captures-double/
           retention-days: 7
 
   # Packs the precision-neutral iOS host and every MAUI TFM. The iOS Simulator cells only need these packages, so

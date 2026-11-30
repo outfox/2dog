@@ -9,11 +9,12 @@ keywords: "Godot WebGPU, Godot Forward+ browser, Godot C# WebGPU"
 
 WebGPU is opt-in. It supports the Forward+ and Mobile renderers on these targets:
 
-- Windows, Linux and macOS, in single precision
-- single-precision browser runtimes, including supported threaded packages
+- Windows, Linux and macOS
+- browser runtimes, including supported threaded packages
 
 2dog does not change your existing renderer defaults. If you use WebGPU with
-Android or double precision, you get a clear error.
+Android, you get a clear error. Both precisions are supported; see
+[Double precision](#double-precision).
 Native threading remains supported. Headless imports and exports do not require
 a WebGPU device. WebXR's immersive rendering is outside this experimental scope.
 
@@ -52,10 +53,11 @@ run. Dawn also caches device-specific pipelines on the player's machine.
 
 ## Browser requirements
 
-Single-precision browser packages include WebGPU and WebGL. For threaded WebGPU,
+Browser packages include WebGPU and WebGL. For threaded WebGPU,
 use a 4.8 native release after `4.8.0.207` and set `WasmEnableThreads=true`.
 The stock `4.8.0.207` package includes WebGPU only in its single-threaded
-payload. The 4.7 threaded runtime and double-precision runtimes use WebGL.
+payload. The 4.7 threaded and double-precision runtimes use WebGL, as do 4.8
+double-precision releases built before WebGPU supported double precision.
 WebGPU requires a secure context and browser support.
 
 The project's `renderer/rendering_method.web` selects WebGPU for Forward+ and
@@ -111,6 +113,18 @@ If the browser has no WebGPU device, `GodotView` logs a warning and starts
 `opengl3` with `gl_compatibility`, ignoring the renderer options in `Args`.
 Later views reuse the same device. If initialization is cancelled, 2dog releases
 a device that no view has claimed.
+
+## Double precision
+
+Double-precision runtimes keep Godot's large-world emulation on WebGPU: each
+transform is sent as two floats and the vertex shader adds them back together
+without losing the low half. Compatibility has no such emulation, so on the web
+WebGPU renders far-away scenes more precisely than WebGL.
+
+When it creates the device, a double-precision runtime runs a short compute
+self-test that checks the shader compiler keeps that low half. Mobile uses the
+same code, so an adapter that fails the test is refused with an error rather
+than downgraded. In the browser, the host then starts Compatibility.
 
 ## Adapter and shader limits
 
