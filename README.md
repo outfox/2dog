@@ -10,15 +10,15 @@
 
 ### Godot normally loads .NET, now .NET loads Godot.
 
-**2dog** is available fully precompiled from [NuGet.org](https://www.nuget.org/packages/2dog/) and as [GitHub Releases](https://github.com/outfox/2dog/releases). *(no need to clone this repo)*
-
 **2dog** packages Godot as a library (a slightly modified [`libgodot`](https://github.com/godotengine/godot/pull/110863))
 that your .NET application hosts. Keep your Godot project exactly as it is, and run it on the desktop, in the
 browser, inside a .NET UI, or under **xUnit and NUnit with a real Godot engine**, all with `dotnet` and your IDE.
 
 ## 📖 Read the Documentation at **[2dog.dev](https://2dog.dev)**
 
-<details><summary>Contributing / Building 2dog</summary>
+**2dog** is available fully precompiled from [NuGet.org](https://www.nuget.org/packages/2dog/) and as [GitHub Releases](https://github.com/outfox/2dog/releases/latest). *(no need to clone this repo)*
+
+<details><summary>Contributing or building 2dog from source</summary>
 
 Poe is the build entry point; tasks live in [pyproject.toml](pyproject.toml).
 `uv run --locked` installs the Python tools from `uv.lock`; [global.json](global.json)
