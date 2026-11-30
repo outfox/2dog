@@ -8,6 +8,7 @@ internal sealed class FarOriginScene : IDisposable
     // Quarter-stripe steps; the last is 3/8 of the 4 cm period, so it moves the pattern visibly.
     private static readonly float[] Offsets = [0, 0.005f, 0.01f, 0.015f];
     // Even phases render at the origin, odd ones at the far origin, each offset in turn.
+    // The browser smoke publishes it as dataset.phaseCount for .github/scripts/webgpu-mobile-smoke.mjs.
     public const int PhaseCount = 8;
     private readonly Node3D root = new();
     private readonly Camera3D camera = new() { Current = true };

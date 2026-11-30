@@ -37,7 +37,7 @@ These rules add to the root `AGENTS.md` for `.github/workflows/` and `.github/sc
   Preserve the harness's cancellation, cleanup and source-isolation assertions and subprocess deadlines.
 - Desktop publish and editor lifecycle checks use the normal renderer settings. `webgpu-desktop` alone
   runs the native WebGPU pixels, restart and shader-contract checks, once per supported OS in single precision.
-  Its one double cell (Linux) runs only the far-origin pixels and the restart, for Forward+ and Mobile.
+  Its one double cell (Linux, not on 4.7) runs only the far-origin pixels and the restart, for Forward+ and Mobile.
   Its Linux host also verifies the engine's ignored-X11-event fallback, which prevents libX11 cookie cleanup crashes.
   Keep it in the revision-bump family list and the release gate.
 - The native build runs the real C++ shader compiler regressions once, against the single-precision,

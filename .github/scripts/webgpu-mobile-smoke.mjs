@@ -9,8 +9,9 @@ const requested = query.get('method') ?? 'mobile';
 const expected = query.get('expect') ?? requested;
 const forwardPlus = expected === 'forward_plus';
 // ?far-origin=1 (double-precision runtimes) compares origin and far-origin images instead of lighting pixels.
+// That page publishes FarOriginScene.PhaseCount as dataset.phaseCount once phase 0 is ready.
 const farOrigin = query.has('far-origin');
-const phases = farOrigin ? 8 : forwardPlus ? 7 : 13;
+let phases = farOrigin ? 1 : forwardPlus ? 7 : 13;
 const cdp = `http://127.0.0.1:${port}`;
 const target = await (await fetch(`${cdp}/json/new?about:blank`, { method: 'PUT' })).json();
 const socket = new WebSocket(target.webSocketDebuggerUrl);
@@ -86,6 +87,7 @@ try {
                 await waitFor("document.querySelector('canvas').width === 640 && document.querySelector('canvas').height === 480");
             }
             console.log('BROWSER_RENDERING_METHOD', actual);
+            if (farOrigin) phases = Number(await evaluate('document.documentElement.dataset.phaseCount'));
         }
         if (farOrigin) {
             await storeFarOriginImage(phase);
@@ -169,12 +171,17 @@ async function storeFarOriginImage(phase) {
 async function compareFarOriginImages() {
     const { pairs, motion } = await evaluate(`(() => {
         const images = window.farOriginImages;
-        const difference = (a, b) => a.reduce((sum, value, i) => sum + Math.abs(value - b[i]), 0) / (255 * a.length);
-        return { pairs: [0, 2, 4, 6].map(phase => difference(images[phase], images[phase + 1])), motion: difference(images[0], images[6]) };
+        // A missing or resized capture yields NaN, which CDP returns as null; both fail the checks below.
+        const difference = (a, b) => a?.length && a.length === b?.length
+            ? a.reduce((sum, value, i) => sum + Math.abs(value - b[i]), 0) / (255 * a.length) : NaN;
+        const origins = Array.from({ length: ${phases} / 2 }, (_, i) => 2 * i);
+        return { pairs: origins.map(phase => difference(images[phase], images[phase + 1])),
+            motion: difference(images[0], images[${phases} - 2]) };
     })()`);
     console.log('BROWSER_FAR_ORIGIN_DIFFERENCES', pairs, 'motion', motion);
-    if (pairs.some(difference => difference > 0.02)) throw new Error(`The far-origin images differ from the origin: ${pairs}.`);
-    if (motion < 0.1) throw new Error('The camera offsets did not move the stripes.');
+    if (!(pairs.length >= 2) || pairs.some(difference => !Number.isFinite(difference) || difference > 0.02))
+        throw new Error(`The far-origin images differ from the origin: ${pairs}.`);
+    if (!Number.isFinite(motion) || motion < 0.1) throw new Error(`The camera offsets did not move the stripes: ${motion}.`);
 }
 
 // Returns undefined for light-list samples, else { passed } or { error }.

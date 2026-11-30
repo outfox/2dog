@@ -23,7 +23,9 @@ internal static class Program
         if ((bool)JavaScriptBridge.Eval("new URLSearchParams(location.search).has('far-origin')"))
         {
             // The page script captures each phase and compares the origin and far-origin images.
+            // .github/scripts/webgpu-mobile-smoke.mjs drives the phases it reads from phaseCount.
             JavaScriptBridge.Eval($"document.documentElement.dataset.renderingMethod='{method}'");
+            JavaScriptBridge.Eval($"document.documentElement.dataset.phaseCount='{FarOriginScene.PhaseCount}'");
             var scene = new FarOriginScene(engine.Tree.Root);
             int farPhase = -1, farFrames = 0;
             engine.Run(() =>

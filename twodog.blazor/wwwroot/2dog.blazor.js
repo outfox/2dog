@@ -47,10 +47,12 @@ async function requestWebGpuDevice(Module) {
     }
     const device = await adapter.requestDevice({ requiredFeatures: features.filter(name => adapter.features.has(name)), requiredLimits: limits });
     // Double-precision runtimes refuse adapters whose shader compiler folds the two-sum error terms.
-    await Module.godotCheckDoublePrecision?.(device).catch(error => {
+    try {
+        await Module.godotCheckDoublePrecision?.(device);
+    } catch (error) {
         device.destroy();
         throw error;
-    });
+    }
     return device;
 }
 

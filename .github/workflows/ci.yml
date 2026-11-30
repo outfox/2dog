@@ -900,12 +900,31 @@ jobs:
             exit 1
           fi
 
-      - name: Verify WebGPU headless startup
+      - name: Verify WebGPU headless startup and the 4.7 double-precision rejection
         if: runner.os == 'Linux'
         shell: bash
         run: |
-          # Headless imports and exports start without a WebGPU device, in both precisions.
-          dotnet run --project tests/webgpu-smoke -c Release -- webgpu forward_plus --startup-only --headless --project-settings > webgpu-headless.log 2>&1
+          METHOD=forward_plus
+          if [ '${{ matrix.precision }}' = double ] && [ '${{ needs.check-natives.outputs.line }}' = 4.7 ]; then
+            # The 4.7 fork still rejects double-precision WebGPU, before creating a display or GPU device.
+            METHOD=mobile
+            REASON='WebGPU is unavailable in double-precision runtimes'
+            if dotnet run --project tests/webgpu-smoke -c Release -- webgpu "$METHOD" --startup-only > webgpu-rejection.log 2>&1; then
+              cat webgpu-rejection.log
+              echo 'Unsupported WebGPU startup unexpectedly succeeded'
+              exit 1
+            fi
+            cat webgpu-rejection.log
+            grep -q "$REASON" webgpu-rejection.log
+            if dotnet run --project tests/webgpu-smoke -c Release -- webgpu mobile --startup-only --project-settings > webgpu-project-rejection.log 2>&1; then
+              cat webgpu-project-rejection.log
+              exit 1
+            fi
+            cat webgpu-project-rejection.log
+            grep -q "$REASON" webgpu-project-rejection.log
+          fi
+          # Headless imports and exports start without a WebGPU device.
+          dotnet run --project tests/webgpu-smoke -c Release -- webgpu "$METHOD" --startup-only --headless --project-settings > webgpu-headless.log 2>&1
           cat webgpu-headless.log
           grep -q NATIVE_RENDERER_STARTUP_PASSED webgpu-headless.log
           if grep -Eq '^ERROR:|^WARNING:' webgpu-headless.log; then exit 1; fi
@@ -1244,7 +1263,7 @@ jobs:
 
   # Exercise packaged Dawn once per native platform, separately from the normal desktop lifecycle.
   webgpu-desktop:
-    name: WebGPU Desktop (${{ matrix.name }})
+    name: WebGPU Desktop (${{ matrix.name }}) [${{ matrix.precision }}]
     needs: [check-natives, pack]
     if: >-
       github.repository == 'outfox/2dog' &&
@@ -1252,21 +1271,21 @@ jobs:
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 12
     env:
-      TwoDogPrecision: ${{ matrix.precision || 'single' }}
+      TwoDogPrecision: ${{ matrix.precision }}
     strategy:
       fail-fast: false
       matrix:
+        name: [linux-x64, win-x64, osx-arm64]
+        # Double runs on the cheapest runner: far-origin pixels and the restart, not the whole pixel suite.
+        # The 4.7 fork keeps rejecting WebGPU in double-precision runtimes.
+        precision: ${{ fromJSON(needs.check-natives.outputs.line == '4.7' && '["single"]' || '["single", "double"]') }}
+        exclude:
+          - {name: win-x64, precision: double}
+          - {name: osx-arm64, precision: double}
         include:
-          - name: linux-x64
-            runner: blacksmith-4vcpu-ubuntu-2404
-          - name: win-x64
-            runner: windows-2025
-          - name: osx-arm64
-            runner: macos-15
-          # Double precision on the cheapest runner: far-origin pixels and the restart, not the whole pixel suite.
-          - name: linux-x64-double
-            runner: blacksmith-4vcpu-ubuntu-2404
-            precision: double
+          - {name: linux-x64, runner: blacksmith-4vcpu-ubuntu-2404}
+          - {name: win-x64, runner: windows-2025}
+          - {name: osx-arm64, runner: macos-15}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
@@ -1298,8 +1317,7 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y xvfb mesa-vulkan-drivers libvulkan1
 
       - name: Render far-origin double-precision pixels and restart
-        # The 4.7 fork keeps rejecting WebGPU in double-precision runtimes.
-        if: env.TwoDogPrecision == 'double' && needs.check-natives.outputs.line != '4.7'
+        if: env.TwoDogPrecision == 'double'
         shell: bash
         run: |
           for method in forward_plus mobile; do
@@ -1354,7 +1372,7 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           overwrite: true
-          name: webgpu-desktop-${{ needs.check-natives.outputs.line }}-${{ matrix.name }}
+          name: webgpu-desktop-${{ needs.check-natives.outputs.line }}-${{ matrix.name }}-${{ matrix.precision }}
           path: |
             webgpu-smoke.log
             ~/Library/Logs/DiagnosticReports/*NativeWebGpu*.ips

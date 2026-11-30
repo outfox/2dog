@@ -28,6 +28,8 @@ class WebGpuBuildTests(unittest.TestCase):
             ("web", "single", False, True),
             ("windows", "double", False, True),
             ("web", "double", False, True),
+            # The fixture fork lacks webgpu_device.js, so threaded web still needs that support too.
+            ("web", "double", True, False),
             ("android", "single", False, False),
         ):
             with self.subTest(platform=platform, precision=precision, threads=threads):

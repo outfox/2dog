@@ -13,7 +13,8 @@ WebGPU is opt-in. It supports the Forward+ and Mobile renderers on these targets
 - browser runtimes, including supported threaded packages
 
 2dog does not change your existing renderer defaults. If you use WebGPU with
-Android, you get a clear error. Both precisions are supported; see
+Android, you get a clear error. Double precision needs a 4.8 release with
+double-precision WebGPU; 4.7 double runtimes have none. See
 [Double precision](#double-precision).
 Native threading remains supported. Headless imports and exports do not require
 a WebGPU device. WebXR's immersive rendering is outside this experimental scope.
@@ -122,9 +123,11 @@ without losing the low half. Compatibility has no such emulation, so on the web
 WebGPU renders far-away scenes more precisely than WebGL.
 
 When it creates the device, a double-precision runtime runs a short compute
-self-test that checks the shader compiler keeps that low half. Mobile uses the
-same code, so an adapter that fails the test is refused with an error rather
-than downgraded. In the browser, the host then starts Compatibility.
+self-test that checks the shader compiler keeps that low half. An adapter that
+fails it gets no WebGPU renderer, because Forward+ and Mobile share that code.
+Desktop runtimes switch to Compatibility (OpenGL 3) when
+`rendering/rendering_device/fallback_to_opengl3` is on and otherwise stop with
+an error; browser runtimes warn and start Compatibility (WebGL).
 
 ## Adapter and shader limits
 
