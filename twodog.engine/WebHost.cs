@@ -79,8 +79,7 @@ internal static unsafe partial class WebHost
         {
             emscripten_set_main_loop((nint)(delegate* unmanaged<void>)&MainLoopCallback, -1, 0);
 
-            // Run the first frame immediately (mirrors the reference host in
-            // Godot's LibGodotMain.cs); the engine may already request quit here.
+            // Run the first frame immediately; the engine may already request quit here.
             RunFrame();
         }
         catch
