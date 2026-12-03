@@ -176,6 +176,7 @@ sequence = [
 sequence = [
     {cmd = "python -m unittest discover -s tests/precision -v"},
     {cmd = "python -m unittest discover -s tests/releasing -v"},
+    {cmd = "node --test scripts/release-notes.test.cjs"},
     {cmd = "python -m unittest discover -s tests/webgpu -v"},
     {cmd = "python -m unittest discover -s tests/ci_packages -v"},
     {cmd = "python -m unittest discover -s tests/ios -v"},
@@ -191,6 +192,11 @@ cmd = "nu scripts/release.nu"
 [tool.poe.tasks.promote]
 help = "Promote tested release tags to nuget.org (dispatches publish.yml per tag): poe promote <tag> [tag ...]"
 cmd = "python scripts/promote.py"
+
+[tool.poe.tasks.release-notes]
+help = "Post one Discord message per GitHub release tag"
+args = [{name = "tags", positional = true, multiple = true, required = true}]
+cmd = 'gh workflow run release-notes.yml --repo outfox/2dog -f "tags=${tags}"'
 
 [tool.poe.tasks.sync-versions]
 cmd = "nu scripts/release.nu --sync"

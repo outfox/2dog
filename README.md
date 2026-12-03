@@ -115,6 +115,12 @@ staged packages. Promotion requires the whole tag run to succeed, including its 
 uv run poe promote v4.7.2.189 v4.8.0.188-beta3
 ```
 
+To post the GitHub release notes to Discord, pass one or more tags. Each release gets its own message.
+
+```bash
+uv run poe release-notes v4.7.2.189 v4.8.0.188-beta3
+```
+
 For CI on another line without releasing, run
 `uv run --locked poe release --ci --line 4.7`; delete its temporary `ci/4.7/<commit>`
 branch after the run.
