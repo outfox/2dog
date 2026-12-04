@@ -193,7 +193,7 @@ cmd = "nu scripts/release.nu"
 help = "Promote tested release tags to nuget.org (dispatches publish.yml per tag): poe promote <tag> [tag ...]"
 cmd = "python scripts/promote.py"
 
-[tool.poe.tasks.release-notes]
+[tool.poe.tasks.notes]
 help = "Post one Discord message per GitHub release tag"
 args = [{name = "tags", positional = true, multiple = true, required = true}]
 cmd = 'gh workflow run release-notes.yml --repo outfox/2dog -f "tags=${tags}"'

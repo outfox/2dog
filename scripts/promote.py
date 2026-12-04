@@ -26,12 +26,25 @@ def main() -> int:
     parser.add_argument("tags", nargs="+", metavar="tag", help="release tag, e.g. v4.7.2.189")
     tags = list(dict.fromkeys(parser.parse_args().tags))
 
-    errors = [f"{tag}: not a release tag (vMAJOR.MINOR.PATCH.REVISION[-label])" for tag in tags if not TAG.match(tag)]
-    errors += [
-        f"{tag}: no GitHub release ({result.stderr.strip()})"
-        for tag in tags
-        if TAG.match(tag) and (result := gh("release", "view", tag, "--json", "tagName")).returncode != 0
-    ]
+    errors = []
+    recent_tags = None
+    for tag in tags:
+        if not TAG.fullmatch(tag):
+            errors.append(f"{tag}: not a release tag (vMAJOR.MINOR.PATCH.REVISION[-label])")
+            continue
+        result = gh("release", "view", tag, "--json", "tagName")
+        if result.returncode == 0:
+            continue
+        message = f"{tag}: {result.stderr.strip()}"
+        if "release not found" in result.stderr.lower():
+            if recent_tags is None:
+                releases = gh("release", "list", "--exclude-drafts", "--limit", "100", "--json", "tagName", "--jq", ".[].tagName")
+                recent_tags = releases.stdout.splitlines() if releases.returncode == 0 else []
+            revision = tag.partition("-")[0]
+            matches = [name for name in recent_tags if name.partition("-")[0] == revision]
+            if matches:
+                message += f". Did you mean {', '.join(matches)}?"
+        errors.append(message)
     if errors:
         print("\n".join(errors), file=sys.stderr)
         return 1
