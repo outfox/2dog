@@ -1,7 +1,7 @@
 <Project>
     <PropertyGroup>
         <!-- Source checkout defaults. scripts/release.nu applies the versions recorded in signed release tags. -->
-        <GodotVersion>4.8.0-rc.1</GodotVersion>
+        <GodotVersion>4.8.0-rc.2</GodotVersion>
         <!-- Development revision fallback; release batches allocate from the tags on origin. -->
         <TwoDogRevision>202</TwoDogRevision>
         <!-- The release whose native packages this line reuses; a release whose native inputs differ from that
