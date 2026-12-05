@@ -277,10 +277,12 @@ class ReleaseScript(unittest.TestCase):
         self.assertEqual('<Project Sdk="Godot.NET.Sdk/4.8.0-beta.2" />', (self.root / "game.csproj").read_text())
 
     def test_sync_off_a_release_branch_keeps_the_committed_label_of_a_stable_godot(self):
-        (self.root / "Directory.Build.props").write_text(PROPS.replace("<TwoDogPrerelease></TwoDogPrerelease>",
-                                                                       "<TwoDogPrerelease>rc</TwoDogPrerelease>"))
+        props = self.root / "Directory.Build.props"
+        props.write_text(PROPS.replace("<TwoDogPrerelease></TwoDogPrerelease>", "<TwoDogPrerelease>rc</TwoDogPrerelease>"))
+        timestamp = props.stat().st_mtime_ns
         result = self.run_release("--sync", TEST_BRANCH="")
         self.assertEqual(0, result.returncode, result.stderr)
+        self.assertEqual(timestamp, props.stat().st_mtime_ns)
         self.assertIn("<TwoDogPrerelease>rc</TwoDogPrerelease>", self.props())
         self.assertIn("<GodotVersion>4.7.2</GodotVersion>", self.props())
 

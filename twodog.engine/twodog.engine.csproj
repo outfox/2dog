@@ -77,6 +77,31 @@
         <None Include="$(GodotPluginsSrcDir)GodotPlugins.runtimeconfig.json" Pack="true" PackagePath="build\api\" CopyToOutputDirectory="Never" Condition="Exists('$(GodotPluginsSrcDir)GodotPlugins.runtimeconfig.json')"/>
     </ItemGroup>
 
+    <!-- The headless importer writes the SDK version compiled into GodotTools back to the game csproj. -->
+    <UsingTask TaskName="CheckGodotEditorSdk" TaskFactory="RoslynCodeTaskFactory" AssemblyFile="$(MSBuildToolsPath)/Microsoft.Build.Tasks.Core.dll">
+        <ParameterGroup>
+            <AssemblyPath ParameterType="System.String" Required="true" />
+            <GodotVersion ParameterType="System.String" Required="true" />
+        </ParameterGroup>
+        <Task>
+            <Code Type="Fragment" Language="cs"><![CDATA[
+                var assembly = System.Reflection.Assembly.Load(File.ReadAllBytes(AssemblyPath));
+                var versions = assembly.GetType("GodotTools.Shared.GeneratedGodotNupkgsVersions", true);
+                var sdk = (string)versions.GetField("GodotNETSdk").GetRawConstantValue();
+                if (sdk != GodotVersion)
+                {
+                    Log.LogError($"The Godot editor tools target SDK {sdk}. This engine requires {GodotVersion}. " +
+                        "Run 'uv run --locked poe build-all' with the selected precision to rebuild the editor and packages.");
+                    return false;
+                }
+            ]]></Code>
+        </Task>
+    </UsingTask>
+    <Target Name="TwoDogCheckEditorSdk" BeforeTargets="CoreCompile"
+            Condition="'$(TwoDogGodotToolsDir)' != ''">
+        <CheckGodotEditorSdk AssemblyPath="$(TwoDogGodotToolsDir)/GodotTools.Shared.dll" GodotVersion="$(GodotVersion)" />
+    </Target>
+
     <!-- Import helper published into tools/net10.0/ for TwoDogImportGodotProject (`dotnet exec 2dog.import.dll`);
          carries GodotSharp/GodotSharpEditor copy-local so GodotPlugins' Assembly.Load resolves. -->
     <Target Name="TwoDogPublishImportHelperForPack" BeforeTargets="_GetPackageFiles;GenerateNuspec">

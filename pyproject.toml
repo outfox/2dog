@@ -33,6 +33,11 @@ cmd = "python build-godot.py"
 
 [tool.poe.tasks.build-managed]
 help = "dotnet pack: bindings, engine, Avalonia, Blazor, Qt, xUnit, NUnit, gdUnit, REPL, tool, templates and restore"
+deps = ["_sync-local-versions"]
+args = [{name = "TwoDogPrecision", options = ["--precision"], choices = ["single", "double"], default = "single"}]
+ref = "_pack-managed --precision ${TwoDogPrecision} -- ${POE_EXTRA_ARGS}"
+
+[tool.poe.tasks._pack-managed]
 # Poe exports named arguments directly; env templates are evaluated before those arguments exist.
 args = [{name = "TwoDogPrecision", options = ["--precision"], choices = ["single", "double"], default = "single"}]
 sequence = [
@@ -53,10 +58,11 @@ sequence = [
 
 [tool.poe.tasks.build]
 help = "dotnet build: Platform packages (all platforms), twodog library, and NuGet packages"
+deps = ["_sync-local-versions"]
 args = [{name = "TwoDogPrecision", options = ["--precision"], choices = ["single", "double"], default = "single"}]
 sequence = [
     { cmd = "python scripts/dotnet_build.py pack platforms -p:ForcePackAllPlatforms=true ${POE_EXTRA_ARGS}" },
-    { ref = "build-managed --precision ${TwoDogPrecision} -- ${POE_EXTRA_ARGS}" },
+    { ref = "_pack-managed --precision ${TwoDogPrecision} -- ${POE_EXTRA_ARGS}" },
 ]
 
 [tool.poe.tasks.build-maui]
@@ -200,6 +206,12 @@ cmd = 'gh workflow run release-notes.yml --repo outfox/2dog -f "tags=${tags}"'
 
 [tool.poe.tasks.sync-versions]
 cmd = "nu scripts/release.nu --sync"
+
+# CI checks the pins in its own job and applies signed release tags before packing.
+[tool.poe.tasks._sync-local-versions]
+control = { expr = "os.getenv('GITHUB_ACTIONS') != 'true' and os.path.isfile('godot/version.py')", imports = ["os"] }
+switch = [{ case = "True", ref = "sync-versions" }]
+default = "pass"
 
 [tool.poe.tasks.stage-natives]
 cmd = "python scripts/stage_natives_release.py"

@@ -176,7 +176,9 @@ def main [
         if $dry_run { print $"Would set ($summary)"; return }
         let apply = {||
             if $target != null { checkout-line $target }
-            $props | save --force --raw Directory.Build.props
+            if $props != (open --raw Directory.Build.props) {
+                $props | save --force --raw Directory.Build.props
+            }
             for file in $retargeted { open --raw $file | retarget $godot | save --force --raw $file }
         }
         if not $ci {

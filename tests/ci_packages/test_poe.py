@@ -14,9 +14,11 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 class PoeBuildTests(unittest.TestCase):
-    def run_task(self, task, precision, *arguments):
+    def run_task(self, task, precision, *arguments, ci=False):
         with tempfile.TemporaryDirectory(prefix="2dog-poe-") as directory:
             root = Path(directory)
+            (root / "godot").mkdir()
+            (root / "godot/version.py").touch()
             recorder = root / "record.py"
             recorder.write_text('''import json, os, subprocess, sys
 from pathlib import Path
@@ -45,6 +47,7 @@ with Path(os.environ["TWODOG_POE_TEST_LOG"]).open("a") as output:
             config_path.write_text(json.dumps(config["tool"]["poe"]))
             log = root / "commands.jsonl"
             with patch.dict(os.environ, {"TWODOG_POE_TEST_LOG": str(log), "TwoDogPrecision": "opposite",
+                    "GITHUB_ACTIONS": "true" if ci else "false",
                     "TWODOG_POE_TEST_PROJECT": str(ROOT / "platforms/twodog.win-x64/twodog.win-x64.csproj")}):
                 app = PoeThePoet(cwd=root, config_name=config_path.name, output=io.StringIO())
                 self.assertEqual(0, app([task, "--precision", precision, *arguments]))
@@ -55,10 +58,16 @@ with Path(os.environ["TWODOG_POE_TEST_LOG"]).open("a") as output:
             for precision in ("single", "double"):
                 with self.subTest(task=task, precision=precision):
                     commands = self.run_task(task, precision)
+                    if task in ("build", "build-managed"):
+                        self.assertEqual("nu scripts/release.nu --sync", commands.pop(0)["command"])
                     self.assertTrue(commands)
                     self.assertEqual({precision}, {command["precision"] for command in commands})
                     if task == "build":
                         self.assertEqual("2dog.win-x64" + (".double" if precision == "double" else ""), commands[0]["package_id"])
+
+    def test_ci_packs_the_versions_prepared_by_the_workflow(self):
+        commands = self.run_task("build", "single", ci=True)
+        self.assertNotIn("nu scripts/release.nu --sync", [c["command"] for c in commands])
 
     def test_native_flags_do_not_leak_into_the_managed_pack_sequence(self):
         commands = self.run_task("build-all", "double", "--", "--debug-symbols", "yes")

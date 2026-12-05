@@ -173,6 +173,19 @@ Console.WriteLine("Shared integration binaries loaded with " + typeof(Vector2).G
             "-t:TwoDogValidateManagedPrecision", f"-p:TwoDogPrecision={wrong}",
             f"-p:TwoDogGodotSharpApiDir={(self.dir / 'api').as_posix()}/", error="TDG006")
 
+    def test_engine_pack_checks_the_editor_sdk_that_import_will_write(self):
+        tools_id = "2dog.tools" + SUFFIX
+        with zipfile.ZipFile(FEED / f"{ENGINE}.{VERSION}.nupkg") as package:
+            spec = ET.fromstring(package.read(f"{ENGINE}.nuspec"))
+            native_version = spec.find(f".//{{*}}dependency[@id='{tools_id}']").get("version").strip("[]")
+        with zipfile.ZipFile(FEED / f"{tools_id}.{native_version}.nupkg") as package:
+            dll = "GodotTools.Shared.dll"
+            (self.dir / dll).write_bytes(package.read("tools/GodotSharp/Tools/" + dll))
+        target = ["msbuild", REPO / "twodog.engine/twodog.engine.csproj", "-t:TwoDogCheckEditorSdk",
+                  f"-p:TwoDogGodotToolsDir={self.dir.as_posix()}"]
+        self.dotnet(*target)
+        self.dotnet(*target, "-p:GodotVersion=0.0.1-test", error=f"editor tools target SDK {GODOT}")
+
     def test_package_payload_and_dependencies(self):
         for pkg, assembly in ((CORE, "GodotSharp"), (EDITOR, "GodotSharpEditor")):
             with zipfile.ZipFile(self.local / f"{pkg}.{VERSION}.nupkg") as z:

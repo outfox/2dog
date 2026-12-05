@@ -9,7 +9,7 @@
         <NativesRevision>202</NativesRevision>
         <!-- Prerelease label: Godot's status for a Godot prerelease (4.8.0.156-beta2), else the release branch label
              (4.7-rc releases 4.7.2.N-rc); empty for stable releases. -->
-        <TwoDogPrerelease>rc1</TwoDogPrerelease>
+        <TwoDogPrerelease>rc2</TwoDogPrerelease>
     </PropertyGroup>
     <!-- Imported suffixes apply only to the checkout versions recorded by pull-packages. -->
     <Import Project="$(MSBuildThisFileDirectory)packages/ci-packages.props"

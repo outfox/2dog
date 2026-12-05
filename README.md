@@ -24,7 +24,7 @@ Poe is the build entry point; tasks live in [pyproject.toml](pyproject.toml).
 `uv run --locked` installs the Python tools from `uv.lock`; [global.json](global.json)
 pins the .NET SDK and optional workload set. Install **uv**, **Git LFS**, that .NET SDK,
 and your platform's [Godot build dependencies](https://docs.godotengine.org/en/stable/engine_details/development/compiling/index.html).
-Configuration checks and releases also need [Nushell](https://www.nushell.sh/).
+Local package builds, configuration checks and releases also need [Nushell](https://www.nushell.sh/).
 Configure GitHub SSH access for the Godot submodule before cloning.
 
 On Windows, enable [Developer Mode](https://learn.microsoft.com/windows/advanced-settings/developer-mode)
@@ -47,8 +47,10 @@ land in `packages/`, and the desktop/test solution filter is restored last.
 | `uv run --locked poe build` | Repack platform and managed packages from existing native outputs. Unbuilt platforms get empty stubs. |
 | `uv run --locked poe build-managed` | Repack bindings, engine and integrations using existing platform packages; no C++ build. |
 
-A checkout builds and consumes its own packages at one fixed version: revision 950 with the Godot
-label, such as `4.8.0.950-rc1` (`TwoDogLocalRevision` in `Directory.Build.props`). It is never
+Before packing, `poe build` and `poe build-managed` sync the package version and the SDK pins in the
+showcase and test projects with the checked-out Godot fork.
+A checkout builds and consumes its own packages at revision 950 with the Godot
+label, such as `4.8.0.950-rc2` (`TwoDogLocalRevision` in `Directory.Build.props`). It is never
 published, so `packages/` always holds what the demos and tests ask for. Run `poe build` once per
 clone or worktree; a restore that finds nothing there names that command. CI, pulled CI packages and
 release tags use their computed versions. Projects outside this tree cache packages by version, so
