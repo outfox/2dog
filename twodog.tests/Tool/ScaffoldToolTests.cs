@@ -517,6 +517,46 @@ public class SolutionOpsTests
     }
 
     [Fact]
+    public void Add_MapsGodotExportReleaseToRelease_ForNewHostAndTests()
+    {
+        using var tmp = new TempProjectDir();
+        tmp.Write("project.godot", "[application]\nconfig/name=\"Game\"\n\n[dotnet]\nproject/assembly_name=\"Game\"\n");
+        tmp.Write("Game.csproj", "<Project Sdk=\"Godot.NET.Sdk/4.7.2\">\n  <PropertyGroup>\n    <TargetFramework>net10.0</TargetFramework>\n  </PropertyGroup>\n</Project>\n");
+        const string game = """
+                              <Project Path="Game.csproj">
+                                <BuildType Solution="ExportRelease|*" Project="Debug" />
+                              </Project>
+                            """;
+        var slnx = tmp.Write("Game.slnx",
+            $"""
+            <Solution>
+              <Configurations>
+                <BuildType Name="Debug" />
+                <BuildType Name="ExportDebug" />
+                <BuildType Name="ExportRelease" />
+                <BuildType Name="Release" />
+              </Configurations>
+            {game}
+            </Solution>
+            """);
+
+        Assert.Equal(0, CliConsole.Run("add", tmp.Dir, "--generic", "--xunit", "--no-web", "--no-restore", "--yes").ExitCode);
+
+        var text = File.ReadAllText(slnx);
+        Assert.Contains(game.Replace("\r\n", "\n"), text.Replace("\r\n", "\n"));
+        var added = System.Xml.Linq.XDocument.Parse(text).Descendants("Project")
+            .Where(p => (string?)p.Attribute("Path") != "Game.csproj").ToList();
+        Assert.Equal(2, added.Count);
+        foreach (var project in added)
+        {
+            string? Mapped(string solution) => (string?)project.Elements("BuildType")
+                .FirstOrDefault(b => (string?)b.Attribute("Solution") == solution)?.Attribute("Project");
+            Assert.Equal("Release", Mapped("ExportRelease|*"));
+            Assert.Equal("Debug", Mapped("ExportDebug|*"));
+        }
+    }
+
+    [Fact]
     public void MigrateToSlnx_BacksUpAndReplacesClassicSolution()
     {
         using var tmp = new TempProjectDir();

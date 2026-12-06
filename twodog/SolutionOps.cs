@@ -89,9 +89,41 @@ internal static class SolutionOps
         // `dotnet sln add` is idempotent (already-present projects are reported
         // and skipped) and handles both .sln and .slnx.
         // Every project is listed: with references followed, the .NET 11 SDK fails on a project it already added itself.
+        var projects = projectPaths.ToList();
         var args = new List<string> { "sln", solutionPath, "add", "--include-references", "false" };
-        args.AddRange(projectPaths);
+        args.AddRange(projects);
         Run(Path.GetDirectoryName(solutionPath)!, $"updating {Path.GetFileName(solutionPath)}", args.ToArray());
+        if (solutionPath.EndsWith(".slnx", StringComparison.OrdinalIgnoreCase))
+            MapExportReleaseToRelease(solutionPath, projects);
+    }
+
+    /// <summary>
+    /// `dotnet sln add` maps solution build types a project lacks onto its first one, so Godot's ExportRelease
+    /// builds new hosts and tests in Debug. Point it at Release for the given projects when they have one.
+    /// </summary>
+    internal static void MapExportReleaseToRelease(string solutionPath, IEnumerable<string> projectPaths)
+    {
+        var text = File.ReadAllText(solutionPath);
+        var updated = text;
+        var solutionDir = Path.GetDirectoryName(Path.GetFullPath(solutionPath))!;
+        foreach (var project in projectPaths)
+        {
+            var fullPath = Path.GetFullPath(project, solutionDir);
+            if (!HasReleaseConfiguration(fullPath)) continue;
+            var path = SlnxPathPattern(Path.GetRelativePath(solutionDir, fullPath));
+            updated = Regex.Replace(updated, $"(<Project Path=\"{path}\"\\s*>(?:(?!</Project>).)*?" +
+                "<BuildType\\s+Solution=\"ExportRelease\\|\\*\"\\s+Project=\")Debug\"",
+                "$1Release\"", RegexOptions.IgnoreCase | RegexOptions.Singleline);
+        }
+        if (updated != text) File.WriteAllText(solutionPath, updated);
+    }
+
+    // SDK projects have Debug and Release unless <Configurations> says otherwise.
+    private static bool HasReleaseConfiguration(string csprojPath)
+    {
+        if (!File.Exists(csprojPath)) return false;
+        var match = Regex.Match(File.ReadAllText(csprojPath), "<Configurations>(?<c>[^<]*)</Configurations>");
+        return !match.Success || match.Groups["c"].Value.Split(';').Any(c => c.Trim() == "Release");
     }
 
     /// <summary>Whether the solution already references the given project file name.</summary>
