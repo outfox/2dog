@@ -206,8 +206,12 @@ libraries inside, as above:
 dotnet publish MyGame.2dog -p:PublishProfile=win-x64
 ```
 
-Edit the profiles to change the defaults, or add your own. Visual Studio lists
-them in its Publish dialog.
+The profiles publish to `dist/MyGame.2dog/<platform>/` at the project root,
+next to the web hosts' `dist/MyGame.web/`. `dist/.gdignore` keeps the Godot
+editor out of it. Each publish empties its folder first, so files from
+earlier settings never ship; 2dog only empties folders inside `dist/`. Edit
+the profiles to change the defaults or the `PublishDir`, or add your own.
+Visual Studio lists them in its Publish dialog.
 
 ### Limits
 

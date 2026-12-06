@@ -2,6 +2,9 @@
 bin/
 obj/
 AppBundle/
+# Publish output; its .gdignore keeps the Godot editor out
+/dist/*
+!/dist/.gdignore
 *.dll
 *.exe
 *.pdb

@@ -14,6 +14,8 @@
         <RootNamespace>Company.Product1.WebXr</RootNamespace>
         <!-- Marks this host as the WebXR flavor for the 2dog tool's host scan. -->
         <TwoDogWebXR>true</TwoDogWebXR>
+        <!-- Publish output; the Godot editor skips dist/ through its .gdignore -->
+        <WasmAppDir>$(MSBuildProjectDirectory)/../dist/$(MSBuildProjectName)</WasmAppDir>
     </PropertyGroup>
     <!-- Godot project location: the parent directory (hosts are nested inside
          the Godot project, hidden from the Godot editor by their .gdignore) -->
@@ -38,6 +40,6 @@
     </ItemGroup>
 
     <Target Name="DeepClean" AfterTargets="Clean">
-        <RemoveDir Directories="AppBundle"/>
+        <RemoveDir Directories="$(WasmAppDir)"/>
     </Target>
 </Project>

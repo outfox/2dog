@@ -91,6 +91,7 @@
         <EmbeddedResource Include="../templates/twodog/Directory.Build.targets" LogicalName="tpl/Directory.Build.targets"/>
         <EmbeddedResource Include="../templates/twodog/Directory.Build.props" LogicalName="tpl/Directory.Build.props"/>
         <EmbeddedResource Include="../templates/twodog/export_presets.cfg" LogicalName="tpl/export_presets.cfg"/>
+        <EmbeddedResource Include="../templates/twodog/dist/.gdignore" LogicalName="tpl/dist/.gdignore"/>
         <EmbeddedResource Include="../templates/twodog/global.json" LogicalName="tpl/global.json"/>
         <!-- Godot project files, for `2dog new` -->
         <EmbeddedResource Include="../templates/twodog/project.godot" LogicalName="tpl/project.godot"/>

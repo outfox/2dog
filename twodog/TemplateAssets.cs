@@ -60,6 +60,9 @@ internal static class TemplateAssets
     /// <summary>The template's root global.json (wasm-capable SDK pin) for that .NET major - no tokens.</summary>
     public static string RootGlobalJson(int major = DotNet.Default) => For(major, ReadRaw("tpl/global.json"));
 
+    /// <summary>The .gdignore that keeps the Godot editor out of the publish output folder.</summary>
+    public static string DistGdIgnore() => ReadRaw("tpl/dist/.gdignore");
+
     /// <summary>The template's root MSBuild cleanup target, verbatim.</summary>
     public static string RootBuildTargets() => ReadRaw("tpl/Directory.Build.targets");
 

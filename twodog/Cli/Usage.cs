@@ -249,7 +249,7 @@ internal static class Usage
                 ("2dog add path/to/project --no-web", ""),
                 ("2dog doctor", "check the project; offers fixes"),
                 ("2dog update", "packages to this tool's versions"),
-                ("2dog pack list MyGame.web/AppBundle/godot.pck", ""),
+                ("2dog pack list dist/MyGame.web/godot.pck", ""),
                 ("2dog repl exec -s agent 'ls'", "code in a running REPL host"),
             ],
             Verb.New =>
@@ -279,7 +279,7 @@ internal static class Usage
                 ("2dog update path/to/project --dry-run", "show what would change"),
                 ("dnx 2dog@4.7.2.80 update", "a specific tool version"),
             ],
-            Verb.Pack => [("2dog pack list MyGame.web/AppBundle/godot.pck", "")],
+            Verb.Pack => [("2dog pack list dist/MyGame.web/godot.pck", "")],
             Verb.Repl =>
             [
                 ("2dog repl", "attach this terminal"),

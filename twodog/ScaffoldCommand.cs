@@ -656,6 +656,15 @@ internal static class ScaffoldCommand
                 File.WriteAllBytes(target, content);
             }));
         }
+
+        // Desktop publish profiles and web hosts publish into dist/, which the Godot editor must not scan.
+        var distGdIgnore = Path.Combine(projectDir, "dist", ".gdignore");
+        if (hosts.Any(h => h.Kind is HostKind.Desktop or HostKind.Web or HostKind.WebXr) && !File.Exists(distGdIgnore))
+            plan.Add(new PlannedAction("create dist/.gdignore", ActionKind.CreateFile, () =>
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(distGdIgnore)!);
+                File.WriteAllText(distGdIgnore, TemplateAssets.DistGdIgnore());
+            }));
     }
 
     private static void PlanSolution(

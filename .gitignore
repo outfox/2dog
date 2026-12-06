@@ -39,6 +39,9 @@ __pycache__/
 .Python
 develop-eggs/
 dist/
+!templates/twodog/dist/
+templates/twodog/dist/*
+!templates/twodog/dist/.gdignore
 downloads/
 eggs/
 .eggs/
