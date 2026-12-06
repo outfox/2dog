@@ -567,7 +567,9 @@ public class SolutionOpsTests
         {
             var profile = File.ReadAllText(System.IO.Path.Combine(dir, "Game.2dog", "Properties", "PublishProfiles", $"{rid}.pubxml"));
             Assert.Contains($"<RuntimeIdentifier>{rid}</RuntimeIdentifier>", profile);
-            Assert.Contains("<TwoDogEmbedPack>true</TwoDogEmbedPack>", profile);
+            foreach (var setting in new[] { "SelfContained", "PublishSingleFile", "IncludeNativeLibrariesForSelfExtract",
+                         "PublishReadyToRun", "TwoDogEmbedPack" })
+                Assert.Contains($"<{setting}>true</{setting}>", profile);
             Assert.Contains($"/../dist/$(MSBuildProjectName)/{rid}/</PublishDir>", profile);
         }
         Assert.Contains("<WasmAppDir>$(MSBuildProjectDirectory)/../dist/$(MSBuildProjectName)</WasmAppDir>",
