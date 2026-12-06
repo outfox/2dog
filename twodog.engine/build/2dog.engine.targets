@@ -488,6 +488,19 @@
         <Delete Files="$(_TwoDogPartialPack)" Condition="'$(_TwoDogPartialPack)' != ''"/>
     </Target>
 
+    <!-- A publish only adds files, so a folder publish's libraries would sit beside a later single-file executable.
+         Start from an empty PublishDir, but only below the Godot project's dist/: never a folder 2dog does not own. -->
+    <Target Name="TwoDogCleanDistPublishDir"
+            BeforeTargets="PrepareForPublish"
+            Condition="'$(DesignTimeBuild)' != 'true' And '$(TwoDogGodotProjectFullPath)' != ''">
+        <PropertyGroup>
+            <_TwoDogDistDir>$([MSBuild]::NormalizeDirectory('$(TwoDogGodotProjectFullPath)', 'dist').ToLowerInvariant())</_TwoDogDistDir>
+            <_TwoDogPublishFullDir>$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)', '$(PublishDir)'))</_TwoDogPublishFullDir>
+        </PropertyGroup>
+        <RemoveDir Directories="$(_TwoDogPublishFullDir)"
+                   Condition="$(_TwoDogPublishFullDir.ToLowerInvariant().StartsWith('$(_TwoDogDistDir)')) And '$(_TwoDogPublishFullDir.ToLowerInvariant())' != '$(_TwoDogDistDir)'"/>
+    </Target>
+
     <!-- The SDK regenerates or recopies only a missing executable, and an embedded one is never up to date. -->
     <Target Name="TwoDogResetEmbeddedExecutable"
             BeforeTargets="PrepareForPublish"

@@ -556,6 +556,27 @@ public class SolutionOpsTests
         }
     }
 
+    [Fact]
+    public void New_PublishesDesktopProfilesAndWebHostsIntoGdIgnoredDist()
+    {
+        using var tmp = new TempProjectDir();
+        var dir = System.IO.Path.Combine(tmp.Dir, "Game");
+        Assert.Equal(0, CliConsole.Run("new", "Game", dir, "--generic", "--web", "--no-restore").ExitCode);
+
+        foreach (var rid in new[] { "win-x64", "linux-x64", "osx-arm64" })
+        {
+            var profile = File.ReadAllText(System.IO.Path.Combine(dir, "Game.2dog", "Properties", "PublishProfiles", $"{rid}.pubxml"));
+            Assert.Contains($"<RuntimeIdentifier>{rid}</RuntimeIdentifier>", profile);
+            foreach (var setting in new[] { "SelfContained", "PublishSingleFile", "IncludeNativeLibrariesForSelfExtract",
+                         "PublishReadyToRun", "TwoDogEmbedPack" })
+                Assert.Contains($"<{setting}>true</{setting}>", profile);
+            Assert.Contains($"/../dist/$(MSBuildProjectName)/{rid}/</PublishDir>", profile);
+        }
+        Assert.Contains("<WasmAppDir>$(MSBuildProjectDirectory)/../dist/$(MSBuildProjectName)</WasmAppDir>",
+            File.ReadAllText(System.IO.Path.Combine(dir, "Game.web", "Game.web.csproj")));
+        Assert.True(File.Exists(System.IO.Path.Combine(dir, "dist", ".gdignore")));
+    }
+
     // A classic .sln migration makes callers list projects the .slnx already has; their mappings must stay.
     [Fact]
     public void AddProjects_MapsOnlyNewProjects_WithEscapedPathsAndInheritedConfigurations()

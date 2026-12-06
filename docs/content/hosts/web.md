@@ -18,7 +18,7 @@ missing, accept the offer from `add` to install it:
 ```bash
 dnx 2dog add --web
 dotnet publish MyGame.web
-dnx dotnet-serve -- -d MyGame.web/AppBundle
+dnx dotnet-serve -- -d dist/MyGame.web
 ```
 
 Open the URL that the server prints. Game output appears in the browser
@@ -26,7 +26,9 @@ console. To customize the page, edit `MyGame.web/wwwroot/`. Then publish again.
 
 ## Publishing
 
-Upload the contents of `MyGame.web/AppBundle/` to a static web server.
+Upload the contents of `dist/MyGame.web/` to a static web server. Web hosts
+created by earlier 2dog versions publish to `MyGame.web/AppBundle/` instead;
+the `WasmAppDir` property in the host's project file sets the folder.
 Serve it compressed for faster downloads; see
 [Precompression](/configuration/web#precompression) for the settings that
 match your server. Only
@@ -67,7 +69,7 @@ threaded one, and publishing writes the host's setting into the deployed
 The page must be cross-origin isolated, so serve it with these headers:
 
 ```bash
-dnx dotnet-serve -- -d MyGame.web/AppBundle -h "Cross-Origin-Opener-Policy: same-origin" -h "Cross-Origin-Embedder-Policy: require-corp"
+dnx dotnet-serve -- -d dist/MyGame.web -h "Cross-Origin-Opener-Policy: same-origin" -h "Cross-Origin-Embedder-Policy: require-corp"
 ```
 
 GDExtensions need a `-pthread` side module under a `web.wasm32.threads` key.

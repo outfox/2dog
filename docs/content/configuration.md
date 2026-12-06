@@ -167,7 +167,7 @@ would break the signature.
 
 ```bash
 dotnet publish MyGame.2dog -c Release -r win-x64 \
-  -p:PublishSingleFile=true -p:TwoDogEmbedPack=true -p: IncludeNativeLibrariesForSelfExtract=true
+  -p:PublishSingleFile=true -p:TwoDogEmbedPack=true -p:IncludeNativeLibrariesForSelfExtract=true
 ```
 
 `IncludeNativeLibrariesForSelfExtract=true` also packs the Godot libraries
@@ -192,6 +192,26 @@ executable and the `licenses` folder. It is off by default, because:
 See
 [native libraries](https://learn.microsoft.com/dotnet/core/deploying/single-file/overview#native-libraries)
 for how .NET handles them.
+
+### Publish Profiles
+
+New generic hosts come with a
+[publish profile](https://learn.microsoft.com/visualstudio/deployment/publish-overview)
+per desktop platform in `MyGame.2dog/Properties/PublishProfiles`:
+`win-x64`, `linux-x64` and `osx-arm64`. Each one publishes a self-contained,
+single-file [ReadyToRun](#readytorun) build with the game pack and the native
+libraries inside, as above:
+
+```bash
+dotnet publish MyGame.2dog -p:PublishProfile=win-x64
+```
+
+The profiles publish to `dist/MyGame.2dog/<platform>/` at the project root,
+next to the web hosts' `dist/MyGame.web/`. `dist/.gdignore` keeps the Godot
+editor out of it. Each publish empties its folder first, so files from
+earlier settings never ship; 2dog only empties folders inside `dist/`. Edit
+the profiles to change the defaults or the `PublishDir`, or add your own.
+Visual Studio lists them in its Publish dialog.
 
 ### Limits
 

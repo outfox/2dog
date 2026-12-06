@@ -13,7 +13,7 @@ project file name, so all of them must be space-free.
 
 The symptom is that the publish output contains the game's own DLL, but not its
 NuGet packages. Every package that the game references, such as a JSON library
-or a logging framework, is missing from `AppBundle/_framework`. The app then
+or a logging framework, is missing from the bundle's `_framework`. The app then
 crashes at startup with this error:
 
 ```text

@@ -23,11 +23,11 @@ dnx 2dog add --web
 dotnet publish MyGame.web
 ```
 
-Your app/game and `index.html` are then in `MyGame.web/AppBundle/` - easy!
+Your app/game and `index.html` are then in `dist/MyGame.web/` - easy!
 
 Upload that folder to itch.io or to your web
 space. To test it locally, serve it with one of these commands:  
-`dnx dotnet-serve -- -d MyGame.web/AppBundle` or `npx serve MyGame.web/AppBundle`
+`dnx dotnet-serve -- -d dist/MyGame.web` or `npx serve dist/MyGame.web`
 
 *(replace `MyGame` with the project name from `project.godot`)*
 :::

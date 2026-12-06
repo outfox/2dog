@@ -147,4 +147,4 @@ in the host's csproj instead of `PublishAot`. This setting applies to
 
 `-p:RunAOTCompilation=true` sets it for a single publish.
 
-See the [Web host guide](/hosts/web) for serving and deploying `AppBundle/`.
+See the [Web host guide](/hosts/web) for serving and deploying `dist/MyGame.web/`.
