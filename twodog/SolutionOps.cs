@@ -89,9 +89,45 @@ internal static class SolutionOps
         // `dotnet sln add` is idempotent (already-present projects are reported
         // and skipped) and handles both .sln and .slnx.
         // Every project is listed: with references followed, the .NET 11 SDK fails on a project it already added itself.
+        var projects = projectPaths.ToList();
+        // Callers plan against a .slnx that a migration may not have written yet, so they can list present projects.
+        var added = projects.Where(p => !ContainsProject(solutionPath, Path.GetFileName(p))).ToList();
         var args = new List<string> { "sln", solutionPath, "add", "--include-references", "false" };
-        args.AddRange(projectPaths);
+        args.AddRange(projects);
         Run(Path.GetDirectoryName(solutionPath)!, $"updating {Path.GetFileName(solutionPath)}", args.ToArray());
+        if (solutionPath.EndsWith(".slnx", StringComparison.OrdinalIgnoreCase))
+            MapExportReleaseToRelease(solutionPath, added);
+    }
+
+    /// <summary>
+    /// `dotnet sln add` maps solution build types a project lacks onto its first one, so Godot's ExportRelease
+    /// builds new hosts and tests in Debug. Point it at Release for the given projects when they have one.
+    /// </summary>
+    internal static void MapExportReleaseToRelease(string solutionPath, IEnumerable<string> projectPaths)
+    {
+        var text = File.ReadAllText(solutionPath);
+        var updated = text;
+        var solutionDir = Path.GetDirectoryName(Path.GetFullPath(solutionPath))!;
+        foreach (var project in projectPaths)
+        {
+            var fullPath = Path.GetFullPath(project, solutionDir);
+            if (!HasReleaseConfiguration(fullPath)) continue;
+            var path = SlnxPathPattern(Path.GetRelativePath(solutionDir, fullPath));
+            updated = Regex.Replace(updated, $"(<Project Path=\"{path}\"\\s*>(?:(?!</Project>).)*?" +
+                "<BuildType\\s+Solution=\"ExportRelease\\|\\*\"\\s+Project=\")Debug\"",
+                "$1Release\"", RegexOptions.IgnoreCase | RegexOptions.Singleline);
+        }
+        if (updated != text) File.WriteAllText(solutionPath, updated);
+    }
+
+    // SDK projects have Debug and Release unless <Configurations> says otherwise; an MSBuild expression such as
+    // $(Configurations) may keep them, so it counts as having Release.
+    private static bool HasReleaseConfiguration(string csprojPath)
+    {
+        if (!File.Exists(csprojPath)) return false;
+        var match = Regex.Match(File.ReadAllText(csprojPath), "<Configurations>(?<c>[^<]*)</Configurations>");
+        return !match.Success || match.Groups["c"].Value.Split(';')
+            .Any(c => c.Trim() == "Release" || c.Contains("$(", StringComparison.Ordinal));
     }
 
     /// <summary>Whether the solution already references the given project file name.</summary>
@@ -216,9 +252,12 @@ internal static class SolutionOps
         Regex.IsMatch(text, $"<Project Path=\"{pathPattern}\"\\s*>(?:(?!</Project>).)*?<Build Project=\"false\"\\s*/>",
             RegexOptions.IgnoreCase | RegexOptions.Singleline);
 
-    /// <summary>The project path as a regex accepting either separator (dotnet sln writes both over time).</summary>
+    /// <summary>
+    /// The project path as a regex over the XML text, accepting either separator (dotnet sln writes both over time).
+    /// Only '&amp;' needs escaping: '&lt;', '&gt;' and '"' cannot appear in Windows file names.
+    /// </summary>
     private static string SlnxPathPattern(string projectRelativePath) =>
-        string.Join("[\\\\/]", projectRelativePath.Split('/', '\\').Select(Regex.Escape));
+        string.Join("[\\\\/]", projectRelativePath.Split('/', '\\').Select(s => Regex.Escape(s.Replace("&", "&amp;"))));
 
     /// <summary>
     /// Counts the project's ".Build.0" lines in classic sln text; when found, yields the text with them removed.

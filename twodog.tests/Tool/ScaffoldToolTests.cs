@@ -517,6 +517,87 @@ public class SolutionOpsTests
     }
 
     [Fact]
+    public void Add_MapsGodotExportReleaseToRelease_ForNewHostAndTests()
+    {
+        using var tmp = new TempProjectDir();
+        tmp.Write("project.godot", "[application]\nconfig/name=\"Game\"\n\n[dotnet]\nproject/assembly_name=\"Game\"\n");
+        tmp.Write("Game.csproj", "<Project Sdk=\"Godot.NET.Sdk/4.7.2\">\n  <PropertyGroup>\n    <TargetFramework>net10.0</TargetFramework>\n  </PropertyGroup>\n</Project>\n");
+        const string game = """
+                              <Project Path="Game.csproj">
+                                <BuildType Solution="ExportRelease|*" Project="Debug" />
+                              </Project>
+                            """;
+        var slnx = tmp.Write("Game.slnx",
+            $"""
+            <Solution>
+              <Configurations>
+                <BuildType Name="Debug" />
+                <BuildType Name="ExportDebug" />
+                <BuildType Name="ExportRelease" />
+                <BuildType Name="Release" />
+              </Configurations>
+            {game}
+            </Solution>
+            """);
+
+        Assert.Equal(0, CliConsole.Run("add", tmp.Dir, "--generic", "--xunit", "--no-web", "--no-restore", "--yes").ExitCode);
+
+        var text = File.ReadAllText(slnx);
+        Assert.Contains(game.Replace("\r\n", "\n"), text.Replace("\r\n", "\n"));
+        var added = System.Xml.Linq.XDocument.Parse(text).Descendants("Project")
+            .Where(p => (string?)p.Attribute("Path") != "Game.csproj").ToList();
+        Assert.Equal(2, added.Count);
+        foreach (var project in added)
+        {
+            string? Mapped(string solution) => (string?)project.Elements("BuildType")
+                .FirstOrDefault(b => (string?)b.Attribute("Solution") == solution)?.Attribute("Project");
+            Assert.Equal("Release", Mapped("ExportRelease|*"));
+            Assert.Equal("Debug", Mapped("ExportDebug|*"));
+        }
+    }
+
+    // A classic .sln migration makes callers list projects the .slnx already has; their mappings must stay.
+    [Fact]
+    public void AddProjects_MapsOnlyNewProjects_WithEscapedPathsAndInheritedConfigurations()
+    {
+        using var tmp = new TempProjectDir();
+        const string sdk = "<Project Sdk=\"Microsoft.NET.Sdk\">\n  <PropertyGroup>\n    <TargetFramework>net10.0</TargetFramework>\n";
+        var old = tmp.Write("Old/Old.csproj", sdk + "  </PropertyGroup>\n</Project>\n");
+        var added = tmp.Write("A&B/A&B.csproj",
+            sdk + "    <Configurations>$(Configurations);Editor</Configurations>\n  </PropertyGroup>\n</Project>\n");
+        const string existing = """
+                                  <Project Path="Old/Old.csproj">
+                                    <BuildType Solution="ExportRelease|*" Project="Debug" />
+                                  </Project>
+                                """;
+        var slnx = tmp.Write("Game.slnx",
+            $"""
+            <Solution>
+              <Configurations>
+                <BuildType Name="Debug" />
+                <BuildType Name="ExportDebug" />
+                <BuildType Name="ExportRelease" />
+                <BuildType Name="Release" />
+              </Configurations>
+            {existing}
+            </Solution>
+            """);
+
+        CliConsole.Capture(() =>
+        {
+            SolutionOps.AddProjects(slnx, [old, added]);
+            return 0;
+        });
+
+        var text = File.ReadAllText(slnx);
+        Assert.Contains(existing.Replace("\r\n", "\n"), text.Replace("\r\n", "\n"));
+        var project = System.Xml.Linq.XDocument.Parse(text).Descendants("Project")
+            .Single(p => ((string?)p.Attribute("Path"))!.Replace('\\', '/') == "A&B/A&B.csproj");
+        Assert.Equal("Release", (string?)project.Elements("BuildType")
+            .Single(b => (string?)b.Attribute("Solution") == "ExportRelease|*").Attribute("Project"));
+    }
+
+    [Fact]
     public void MigrateToSlnx_BacksUpAndReplacesClassicSolution()
     {
         using var tmp = new TempProjectDir();

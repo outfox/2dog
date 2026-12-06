@@ -604,7 +604,13 @@ internal static class ScaffoldCommand
             // Even without a web host, matching dotnet-new output: the template
             // always ships all presets, so adding a host later just works.
             plan.Add(new PlannedAction($"create {ExportPresetOps.FileName} (web, desktop, Android and iOS export presets)", ActionKind.CreateFile,
-                () => File.WriteAllText(path, TemplateAssets.ExportPresets())));
+                () =>
+                {
+                    File.WriteAllText(path, TemplateAssets.ExportPresets());
+                    Out.Note($"the new {ExportPresetOps.FileName} presets export all resources, so the .pck also packs " +
+                             "unused and editor-only assets; narrow each preset's export filter in the Godot editor " +
+                             "to keep it small.");
+                }));
             return;
         }
 
