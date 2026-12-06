@@ -556,6 +556,21 @@ public class SolutionOpsTests
         }
     }
 
+    [Fact]
+    public void New_GenericHost_ShipsADesktopPublishProfilePerRid()
+    {
+        using var tmp = new TempProjectDir();
+        var dir = System.IO.Path.Combine(tmp.Dir, "Game");
+        Assert.Equal(0, CliConsole.Run("new", "Game", dir, "--generic", "--no-web", "--no-restore").ExitCode);
+
+        foreach (var rid in new[] { "win-x64", "linux-x64", "osx-arm64" })
+        {
+            var profile = File.ReadAllText(System.IO.Path.Combine(dir, "Game.2dog", "Properties", "PublishProfiles", $"{rid}.pubxml"));
+            Assert.Contains($"<RuntimeIdentifier>{rid}</RuntimeIdentifier>", profile);
+            Assert.Contains("<TwoDogEmbedPack>true</TwoDogEmbedPack>", profile);
+        }
+    }
+
     // A classic .sln migration makes callers list projects the .slnx already has; their mappings must stay.
     [Fact]
     public void AddProjects_MapsOnlyNewProjects_WithEscapedPathsAndInheritedConfigurations()
