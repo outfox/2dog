@@ -556,6 +556,47 @@ public class SolutionOpsTests
         }
     }
 
+    // A classic .sln migration makes callers list projects the .slnx already has; their mappings must stay.
+    [Fact]
+    public void AddProjects_MapsOnlyNewProjects_WithEscapedPathsAndInheritedConfigurations()
+    {
+        using var tmp = new TempProjectDir();
+        const string sdk = "<Project Sdk=\"Microsoft.NET.Sdk\">\n  <PropertyGroup>\n    <TargetFramework>net10.0</TargetFramework>\n";
+        var old = tmp.Write("Old/Old.csproj", sdk + "  </PropertyGroup>\n</Project>\n");
+        var added = tmp.Write("A&B/A&B.csproj",
+            sdk + "    <Configurations>$(Configurations);Editor</Configurations>\n  </PropertyGroup>\n</Project>\n");
+        const string existing = """
+                                  <Project Path="Old/Old.csproj">
+                                    <BuildType Solution="ExportRelease|*" Project="Debug" />
+                                  </Project>
+                                """;
+        var slnx = tmp.Write("Game.slnx",
+            $"""
+            <Solution>
+              <Configurations>
+                <BuildType Name="Debug" />
+                <BuildType Name="ExportDebug" />
+                <BuildType Name="ExportRelease" />
+                <BuildType Name="Release" />
+              </Configurations>
+            {existing}
+            </Solution>
+            """);
+
+        CliConsole.Capture(() =>
+        {
+            SolutionOps.AddProjects(slnx, [old, added]);
+            return 0;
+        });
+
+        var text = File.ReadAllText(slnx);
+        Assert.Contains(existing.Replace("\r\n", "\n"), text.Replace("\r\n", "\n"));
+        var project = System.Xml.Linq.XDocument.Parse(text).Descendants("Project")
+            .Single(p => ((string?)p.Attribute("Path"))!.Replace('\\', '/') == "A&B/A&B.csproj");
+        Assert.Equal("Release", (string?)project.Elements("BuildType")
+            .Single(b => (string?)b.Attribute("Solution") == "ExportRelease|*").Attribute("Project"));
+    }
+
     [Fact]
     public void MigrateToSlnx_BacksUpAndReplacesClassicSolution()
     {

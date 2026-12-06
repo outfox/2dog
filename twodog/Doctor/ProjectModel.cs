@@ -186,7 +186,8 @@ internal sealed class ProjectModel
 
     /// <summary>Whether a solution lists that project file as a whole path segment (Game.csproj is not OtherGame.csproj).</summary>
     internal static bool NamesProject(string solutionText, string csprojName) =>
-        Regex.IsMatch(solutionText, $@"(?<=^|[\s""'=,/\\]){Regex.Escape(csprojName)}(?=$|[\s""',<])",
+        // A .slnx escapes '&' as XML; a classic .sln writes it as is.
+        Regex.IsMatch(solutionText, $@"(?<=^|[\s""'=,/\\]){Regex.Escape(csprojName).Replace("&", "&(?:amp;)?")}(?=$|[\s""',<])",
             RegexOptions.IgnoreCase | RegexOptions.Multiline);
 
     /// <summary>The file's text, or null when it is absent or unreadable (recorded as a load problem).</summary>
