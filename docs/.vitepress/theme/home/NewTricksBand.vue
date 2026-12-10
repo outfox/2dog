@@ -7,6 +7,12 @@ import TrickDiagram, { type Diagram } from './TrickDiagram.vue'
 
 const tricks: { title: string; description: string; href: string; diagram: Diagram }[] = [
   {
+    title: 'Custom URI schemes',
+    description: 'Open your desktop game from a link and handle the URL in C#.',
+    href: '/configuration/new-tricks/#custom-uri-schemes',
+    diagram: 'uri',
+  },
+  {
     title: 'WebGPU driver',
     description: "Forward+ and Mobile Renderers on <code>browser-wasm</code>, an alternative to Compatibility Renderer.",
     href: '/build-variants#experimental-webgpu',

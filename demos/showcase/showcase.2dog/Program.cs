@@ -11,6 +11,20 @@ internal static class Program
     [STAThread]
     private static void Main(string[] args)
     {
+        const string scheme = "twodog-showcase-2dog";
+        if (args is ["--register-uri"] && OperatingSystem.IsWindows())
+        {
+            twodog.Engine.RegisterUriScheme(scheme, Environment.ProcessPath!);
+            return;
+        }
+        twodog.Engine.UriOpened += uri => Console.WriteLine(uri.OriginalString);
+        if (args is ["--open-uri", ..])
+        {
+            if (args.Length != 2 || !twodog.Engine.DispatchUri(scheme, args[1]))
+                return;
+            args = [];
+        }
+
         // The console event runs on another thread. Only signal the owner thread;
         // calling Godot here, or terminating immediately, skips orderly teardown.
         var quitRequested = 0;

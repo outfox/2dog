@@ -2,7 +2,7 @@
      sky, .NET violet, and 2dog's lime for the path the trick adds; amber marks a game's scene and the rest stays
      neutral. -->
 <script lang="ts">
-export type Diagram = 'webgpu' | 'instances' | 'double' | 'wasm-threads' | 'zero-copy' | 'single-file' | 'readback'
+export type Diagram = 'uri' | 'webgpu' | 'instances' | 'double' | 'wasm-threads' | 'zero-copy' | 'single-file' | 'readback'
 
 // The parts a single-file publish folds in, in their owners' colors.
 const singleFiles = [
@@ -21,7 +21,11 @@ defineProps<{ name: Diagram }>()
   <svg class="trick-svg" viewBox="0 0 240 120" width="240" height="120" aria-hidden="true">
     <!-- Godot renders through WebGPU (the logo's triangle strip, shaded like it) to a desktop window and a
          browser tab. -->
-    <template v-if="name === 'webgpu'">
+    <g v-if="name === 'uri'" fill="currentColor" text-anchor="middle">
+      <text x="120" y="52">mygame://level/2</text>
+      <text x="120" y="84">UriOpened</text>
+    </g>
+    <template v-else-if="name === 'webgpu'">
       <g class="c-godot">
         <rect class="f" x="8" y="40" width="56" height="40" rx="6" />
         <text x="36" y="64" text-anchor="middle">Godot</text>
