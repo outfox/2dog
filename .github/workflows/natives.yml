@@ -1,7 +1,8 @@
 name: 2dog Natives
-# Builds the natives of every Godot line (both precisions) when main changes their inputs, such as a godot pin bump,
+# Builds the natives of main's Godot line (both precisions) when main changes their inputs, such as a godot pin bump,
 # so the release tag that follows reuses them by fingerprint instead of building them on its critical path.
-# Another line's tree (godot-lines.json) is pushed as ci/<line>/<commit> with the workflow token, which starts no CI.
+# A manual dispatch also builds the other lines (godot-lines.json) before their release: each tree is pushed as
+# ci/<line>/<commit> with the workflow token, which starts no CI. Without it, that line's tag run builds them.
 # The concurrency groups match ci.yml's: a tag run that needs the same natives waits for this build, then skips.
 # Paths mirror scripts/native_inputs.py BUILD_INPUTS, minus Directory.Build.props: release commits only touch that
 # file, and a props-only change (an Emscripten bump) still builds at tag time.
@@ -10,7 +11,6 @@ on:
     branches: [main]
     paths:
       - godot
-      - godot-lines.json
       - build-godot.py
       - pyproject.toml
       - global.json
@@ -80,7 +80,7 @@ jobs:
       create_release: true
 
   line-trees:
-    if: github.repository == 'outfox/2dog'
+    if: github.repository == 'outfox/2dog' && github.event_name == 'workflow_dispatch'
     name: Other Line Trees
     runs-on: blacksmith-4vcpu-ubuntu-2404
     timeout-minutes: 10

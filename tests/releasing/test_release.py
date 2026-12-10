@@ -90,6 +90,8 @@ LINE_ENV = {
     "LINE_TAG_PROPS": "<NativesRevision>120</NativesRevision>",
     "REMOTE_TAGS": REMOTE_TAGS + "\nline139\trefs/tags/v4.7.2.139",
 }
+# A plain release tags only the tree's line; another line is released by naming it.
+PAIR = ("--lines", "4.8,4.7")
 
 
 @unittest.skipUnless(NU, "Nushell is required")
@@ -162,7 +164,7 @@ class ReleaseScript(unittest.TestCase):
     def test_pair_signs_tags_on_the_same_source_and_pushes_them_together(self):
         env = self.main_tree_with_another_line()
         before = self.props()
-        result = self.run_release(**env)
+        result = self.run_release(*PAIR, **env)
         self.assertEqual(0, result.returncode, result.stderr)
         self.assertEqual(before, self.props())
         calls = self.calls()
@@ -177,6 +179,17 @@ class ReleaseScript(unittest.TestCase):
         ], [call for call in calls if call[:2] == ["tag", "-s"] or call[0] == "push"
             or call[:3] == ["-C", "godot", "push"]])
         self.assertFalse(any(call[0] in ("add", "checkout", "commit", "update-index", "workflow") for call in calls))
+
+    def test_default_releases_only_the_line_in_the_tree(self):
+        result = self.run_release(**self.main_tree_with_another_line())
+        self.assertEqual(0, result.returncode, result.stderr)
+        self.assertEqual([
+            ["tag", "-s", "--message", "2dog-release-v1 pinned-godot 141", "v4.8.0.141-beta3", "remote-head"],
+            ["-C", "godot", "push", "--atomic", "git@example.com:fork/godot.git",
+             "pinned-godot:refs/tags/2dog-pin-pinned-godot"],
+            ["push", "--atomic", "origin", "refs/tags/v4.8.0.141-beta3:refs/tags/v4.8.0.141-beta3"],
+        ], [call for call in self.calls() if call[:2] == ["tag", "-s"] or call[0] == "push"
+            or call[:3] == ["-C", "godot", "push"]])
 
     def test_single_secondary_line_reuses_legacy_native_packages(self):
         env = self.main_tree_with_another_line()
@@ -197,7 +210,7 @@ class ReleaseScript(unittest.TestCase):
     def test_pair_previews_both_tags_without_mutation(self):
         env = self.main_tree_with_another_line()
         before = self.props()
-        result = self.run_release("--dry-run", **env)
+        result = self.run_release("--dry-run", *PAIR, **env)
         self.assertEqual(0, result.returncode, result.stderr)
         self.assertIn("Release v4.8.0.141-beta3:", result.stdout)
         self.assertIn("Release v4.7.2.141:", result.stdout)
@@ -212,11 +225,11 @@ class ReleaseScript(unittest.TestCase):
         env = self.main_tree_with_another_line()
         for args, overrides in [
             (["--lines", "4.8,4.6"], {}),
-            ([], {"TEST_STATUS": " M source.cs"}),
-            ([], {"TEST_HEAD": "stale-head"}),
-            ([], {"LOCAL_TAG": "v4.8.0.141-beta3"}),
-            ([], {"LINE_VERSION_PY": 'major = 4\nminor = 8\npatch = 0\nstatus = "stable"\n'}),
-            ([], {"FAIL_GIT": "ls-remote origin refs/heads/main refs/tags/v*"}),
+            (PAIR, {"TEST_STATUS": " M source.cs"}),
+            (PAIR, {"TEST_HEAD": "stale-head"}),
+            (PAIR, {"LOCAL_TAG": "v4.8.0.141-beta3"}),
+            (PAIR, {"LINE_VERSION_PY": 'major = 4\nminor = 8\npatch = 0\nstatus = "stable"\n'}),
+            (PAIR, {"FAIL_GIT": "ls-remote origin refs/heads/main refs/tags/v*"}),
         ]:
             with self.subTest(args=args, overrides=overrides):
                 self.log.unlink(missing_ok=True)
@@ -228,7 +241,7 @@ class ReleaseScript(unittest.TestCase):
     def test_failed_second_signature_leaves_no_remote_tags(self):
         env = self.main_tree_with_another_line()
         result = self.run_release(
-            FAIL_GIT="tag -s --message 2dog-release-v1 line-commit 141 v4.7.2.141 remote-head", **env)
+            *PAIR, FAIL_GIT="tag -s --message 2dog-release-v1 line-commit 141 v4.7.2.141 remote-head", **env)
         self.assertNotEqual(0, result.returncode)
         self.assertIn("simulated failure", result.stderr)
         self.assert_no_push()

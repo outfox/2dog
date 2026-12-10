@@ -4,13 +4,14 @@ These rules add to the root `AGENTS.md` for `.github/workflows/` and `.github/sc
 
 ## Workflows
 
-- `natives.yml` builds every line's natives as soon as main changes their inputs, so release tags reuse them. Other
-  lines build from `poe release --ci --line` trees (`build-natives.yml` `ref`), pushed with the workflow token (which
-  starts no CI) and deleted afterwards. Its `paths` mirror `BUILD_INPUTS` in `scripts/native_inputs.py` plus
-  `godot-lines.json`, minus `Directory.Build.props` (release commits).
+- `natives.yml` builds the natives of main's line as soon as main changes their inputs, so release tags reuse them.
+  Other lines are optional: only a manual dispatch builds theirs, from `poe release --ci --line` trees
+  (`build-natives.yml` `ref`), pushed with the workflow token (which starts no CI) and deleted afterwards; otherwise
+  that line's tag run builds them. Its `paths` mirror `BUILD_INPUTS` in `scripts/native_inputs.py`, minus
+  `Directory.Build.props` (release commits).
   Tag runs never see each other's `actions/cache` entries: Linux native builds keep their SCons caches on per-job
   sticky disks (Blacksmith has none on Windows or macOS), and Windows/macOS tag runs restore the caches natives.yml
-  saves on main.
+  saves on main (main's line only: another line's tag run builds cold there).
 - `ci.yml` reuses `godot-<input-fingerprint>` and `godot-<input-fingerprint>-double` native releases or builds missing natives through
   `build-natives.yml`, then packs and tests both precisions on three OSes in Debug/Release/Editor and runs smoke jobs. `v*` tags
   also deploy to NuGet. CI runs on pull requests, `v*` tags, `ci/**` branch pushes and manual dispatch.
@@ -98,18 +99,18 @@ These rules add to the root `AGENTS.md` for `.github/workflows/` and `.github/sc
   stays with the app developer; CI publishes native packages and downloadable Simulator apps.
   Simulator first boot and app testing have separate time budgets; keep installation bounded and always
   shut down the created device, including after boot/test failure. Preserve both boot and app logs.
-- `main` builds every Godot line from one tree. The tree is one line (4.8 today): the `godot` gitlink, the
+- `main` can build every Godot line from one tree. The tree is one line (4.8 today): the `godot` gitlink, the
   `.gitmodules` branch, the version fields, the `Godot.NET.Sdk` pins and the `project.godot` feature tags.
-  `godot-lines.json` lists the other lines' fork branch and commit (4.7). `nu scripts/release.nu --line 4.7` builds
-  that line from the same commit: with `--sync` it turns the working tree into it, with `--ci` it pushes that tree as
-  the branch `ci/4.7/<commit>` (CI runs on it; delete the branch afterwards), and alone it releases it. A line's
+  `godot-lines.json` lists the other lines' fork branch and commit (4.7). They are optional: built and released only
+  on request. `nu scripts/release.nu --line 4.7` builds that line from the same commit: with `--sync` it turns the
+  working tree into it, with `--ci` it pushes that tree as the branch `ci/4.7/<commit>` (CI runs on it; delete the
+  branch afterwards). `--lines 4.7` releases it; a release without `--lines` tags only the tree's line. A line's
   release commit is tagged but stays off `main`, and its `NativesRevision` is read from its latest release tag.
 - Code that needs a newer Godot's API goes behind `#if GODOT4_8_OR_GREATER` (set from `GodotVersion` in
-  `Directory.Build.props`); everything else must compile against every line.
+  `Directory.Build.props`); everything else should compile against every line. No run on `main` checks the other
+  lines, so run `poe release --ci --line 4.7` before releasing 4.7.
 - `.gitmodules` names the fork branch of the line in the tree (`2dog-4.8`) and `godot-lines.json` those of the other
   lines; CI fails when the godot pin is not on it, so push the fork branch before the 2dog commit that bumps a pin.
-- Transitional: the branches `4.7` and `4.8` predate `main` and go once `main` has released both lines. Fixes made
-  there still have to reach `main`.
 - `scripts/release.nu` is the normal release path from `main`: it computes
   `GodotVersion`, the committed `Godot.NET.Sdk` pins and feature tags (from `godot/version.py`), `TwoDogRevision` (next after every
   `v*` tag), `NativesRevision` (kept while the native inputs match that release's tag) and `TwoDogPrerelease` (Godot's

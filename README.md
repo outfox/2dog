@@ -90,15 +90,18 @@ Release from a clean, up-to-date `main` checkout in your own shell, with your Gi
 signing key and push access to 2dog and its Godot fork:
 
 ```bash
-uv run --locked poe release --dry-run       # preview both release tags locally
-uv run --locked poe release                 # release all configured lines
+uv run --locked poe release --dry-run       # preview the release tag locally
+uv run --locked poe release                 # release the line on main (4.8)
 uv run --locked poe release --lines 4.7     # release only the 4.7 line
+uv run --locked poe release --lines 4.8,4.7 # release both lines together
 ```
 
 Run one release at a time. Each batch shares one revision from the tags on `origin`.
 The command signs the tags against the current source commit, protects the Godot fork
 pins, and pushes the 2dog tags together. Each line reuses its native revision while
-its inputs match. [godot-lines.json](godot-lines.json) defines the other lines.
+its inputs match. [godot-lines.json](godot-lines.json) defines the other lines, which
+are released only when named. Their natives are not built ahead of time: the tag run
+builds them, or dispatch the `2dog Natives` workflow on `main` first.
 
 Each tag starts its own CI run. CI verifies the tag against
 [the release signers](.github/release-signers) and applies its Godot pin and package

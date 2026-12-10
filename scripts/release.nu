@@ -126,7 +126,7 @@ def detached [start: string, work: closure] {
 
 def main [
     --dry-run       # Preview without changing tracked files, commits, tags or remote refs.
-    --lines: string = '' # Comma-separated Godot lines to release; empty selects every configured line.
+    --lines: string = '' # Comma-separated Godot lines to release; empty selects the line in the tree.
     --apply-tag: string # Apply a signed release to this checkout for building.
     --sync          # Only align GodotVersion, TwoDogPrerelease, the Godot.NET.Sdk pins and feature tags with godot/version.py (after a fork bump). With --line: switch the working tree to that line.
     --ci            # With --line: push that line's tree to the branch ci/<line>/<commit>, which runs CI on it.
@@ -216,7 +216,7 @@ def main [
     let main_pin = (git rev-parse HEAD:godot)
     let main_godot = (godot-version (godot-version-py $main_pin))
     let all_lines = ([$main_godot.feature ...((open godot-lines.json) | columns)] | uniq)
-    let selected = if $lines == '' { $all_lines } else { $lines | split row ',' | str trim | uniq }
+    let selected = if $lines == '' { [$main_godot.feature] } else { $lines | split row ',' | str trim | uniq }
     let unknown = ($selected | where {|line| $line not-in $all_lines })
     if ($unknown | is-not-empty) {
         error make {msg: $"Select Godot lines from ($all_lines | str join ', ')."}
