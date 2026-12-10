@@ -11,6 +11,11 @@ internal static class Program
     // Qt Bridge runs Main on its own thread; Qt's GUI thread pumps the engine (see QtGodotSession).
     private static void Main(string[] args)
     {
+        const string scheme = "twodog-showcase-qt";
+        twodog.Engine.UriOpened += uri => Console.WriteLine(uri.OriginalString);
+        if (!twodog.Engine.PrepareUriStartup(scheme, ref args))
+            return;
+
         // Command-line arguments are forwarded to Godot (--quit-after, --verbose, ...).
         using var session = Session = new QtGodotSession("showcase", args: args);
         session.Started += (_, _) => DriveWhiteCubes(session);

@@ -266,6 +266,7 @@ export default defineConfig<ThemeConfig>({
               { text: 'WebGPU', link: '/configuration/new-tricks/webgpu' }
             ]
           },
+          { text: 'URI Schemas', link: '/configuration/uri-schemas' },
           { text: gd('layers') + 'Build Variants', link: '/build-variants' },
           { text: gd('wrench') + 'Environment Variables', link: '/configuration/environment-variables' },
           {

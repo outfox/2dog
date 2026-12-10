@@ -11,6 +11,11 @@ internal static class Program
     [STAThread]
     private static void Main(string[] args)
     {
+        const string scheme = "twodog-showcase-2dog";
+        twodog.Engine.UriOpened += uri => Console.WriteLine(uri.OriginalString);
+        if (!twodog.Engine.PrepareUriStartup(scheme, ref args))
+            return;
+
         // The console event runs on another thread. Only signal the owner thread;
         // calling Godot here, or terminating immediately, skips orderly teardown.
         var quitRequested = 0;

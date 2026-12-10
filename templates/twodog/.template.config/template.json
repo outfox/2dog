@@ -28,6 +28,12 @@
       "description": "If specified, skips the automatic restore of the project on create.",
       "defaultValue": "false"
     },
+    "uriName": {
+      "type": "derived",
+      "valueSource": "name",
+      "valueTransform": "uriSchemePart",
+      "replaces": "TPLURINAME"
+    },
     "rawName": {
       "type": "derived",
       "valueSource": "name",
@@ -229,6 +235,15 @@
     }
   },
   "forms": {
+    "uriSchemePart": {
+      "identifier": "chain",
+      "steps": ["androidLower", "uriCharacters"]
+    },
+    "uriCharacters": {
+      "identifier": "replace",
+      "pattern": "[^a-z0-9.+-]+",
+      "replacement": "-"
+    },
     "androidLower": {
       "identifier": "lowerCase"
     },

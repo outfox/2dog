@@ -12,7 +12,7 @@ using twodog.pck;
 namespace twodog;
 
 /// <summary>Configures and owns an embedded Godot instance.</summary>
-public class Engine : IDisposable, IAsyncDisposable
+public partial class Engine : IDisposable, IAsyncDisposable
 {
     private enum LifecycleState
     {

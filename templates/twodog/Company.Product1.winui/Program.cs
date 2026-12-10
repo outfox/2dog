@@ -7,6 +7,10 @@ internal static class Program
     [STAThread]
     private static void Main(string[] args)
     {
+        twodog.Engine.UriOpened += uri => Console.WriteLine(uri.OriginalString);
+        if (!twodog.Engine.PrepareUriStartup("twodog-TPLURINAME-winui", ref args))
+            return;
+
         WinRT.ComWrappersSupport.InitializeComWrappers();
 
         // Command-line arguments are forwarded to Godot (--quit-after, --verbose, ...).

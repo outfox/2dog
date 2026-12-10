@@ -23,3 +23,7 @@ break compatibility on some platforms.
 [build variants](/build-variants).
 - A project that depends on a trick may not run on official Godot builds.
 - Behavior may change between 2dog releases while a trick matures.
+
+## Custom URI schemes
+
+[Register and handle desktop links](/configuration/uri-schemas) in your host.

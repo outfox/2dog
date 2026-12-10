@@ -9,6 +9,10 @@ internal static class Program
     [STAThread]
     private static void Main(string[] args)
     {
+        twodog.Engine.UriOpened += uri => Console.WriteLine(uri.OriginalString);
+        if (!twodog.Engine.PrepareUriStartup("twodog-TPLURINAME-2dog", ref args))
+            return;
+
         // The default constructor finds raw project content during development
         // and the exe-adjacent .pck after publish. Arguments are forwarded to Godot.
         using var engine = new Engine("TPLRAWNAME", args: args);
