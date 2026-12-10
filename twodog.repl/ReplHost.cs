@@ -278,8 +278,9 @@ public static class ReplHost
                         if (result.Cancelled) output.Message("Submission cancelled.");
                         else if (result.Error is { } error)
                         {
-                            output.Error(error);
+                            // Status first: a quit triggered by the visible error returns exitCode right away.
                             if (!interactive) exitCode = 1;
+                            output.Error(error);
                         }
                         else if (result.Tree is { } hierarchy) output.Tree(hierarchy, result.Styled);
                         else if (result.Value is { } value) output.Result(value, result.Styled);
@@ -290,8 +291,8 @@ public static class ReplHost
                     catch (OperationCanceledException) { output.Message("Submission cancelled."); }
                     catch (Exception error)
                     {
-                        output.Error(error.ToString());
                         if (!interactive) exitCode = 1;
+                        output.Error(error.ToString());
                     }
                 }, skipped: queued is null ? null : () =>
                 {
