@@ -12,6 +12,10 @@ internal static class Program
 
     private static void Main(string[] args)
     {
+        twodog.Engine.UriOpened += uri => Console.WriteLine(uri.OriginalString);
+        if (!UriStartup.Prepare("twodog-TPLURINAME-qt", ref args))
+            return;
+
         // Command-line arguments are forwarded to Godot (--quit-after, --verbose, ...). Disposing waits for the engine
         // to shut down, which must happen before Main returns.
         using var session = Session = new QtGodotSession("TPLRAWNAME", args: args);

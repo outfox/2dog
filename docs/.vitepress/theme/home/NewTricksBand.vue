@@ -9,7 +9,7 @@ const tricks: { title: string; description: string; href: string; diagram: Diagr
   {
     title: 'Custom URI schemes',
     description: 'Open your desktop game from a link and handle the URL in C#.',
-    href: '/configuration/new-tricks/#custom-uri-schemes',
+    href: '/configuration/uri-schemas',
     diagram: 'uri',
   },
   {
