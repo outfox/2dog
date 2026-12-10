@@ -24,6 +24,8 @@ public class QtHostTests
         Assert.Contains("import TwoDog", File.ReadAllText(Path.Combine(host, "Main.qml")));
         Assert.Contains("new QtGodotSession(\"Game\"", File.ReadAllText(Path.Combine(host, "Program.cs")));
 
+        Assert.Contains("twodog-game-qt", File.ReadAllText(Path.Combine(host, "Program.cs")));
+
         Assert.Equal(BridgeVersion, PropsPatcher.Read(Path.Combine(tmp.Dir, "Directory.Build.props"))["TwoDogQtBridgeVersion"]);
         Assert.Contains("Game.qt/**", File.ReadAllText(Path.Combine(tmp.Dir, "Game.csproj")));
         // CMake, Ninja and a C++ toolchain are not a plain build's business; the host keeps its Editor configuration.

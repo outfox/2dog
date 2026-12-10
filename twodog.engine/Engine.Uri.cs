@@ -21,6 +21,30 @@ public partial class Engine
         return true;
     }
 
+    /// <summary>Handles desktop URI startup switches. Continue normal startup only when true is returned.</summary>
+    public static bool PrepareUriStartup(string scheme, ref string[] args)
+    {
+        if (args is ["--register-uri"])
+        {
+            if (!OperatingSystem.IsWindows())
+                throw new PlatformNotSupportedException("Automatic URI registration requires Windows.");
+            var executable = Environment.ProcessPath;
+            if (executable is null || string.Equals(Path.GetFileName(executable), "dotnet.exe", StringComparison.OrdinalIgnoreCase))
+                throw new InvalidOperationException("Run the published host executable to register its URI scheme.");
+            RegisterUriScheme(scheme, executable);
+            return false;
+        }
+
+        if (args is not ["--open-uri", ..])
+            return true;
+
+        if (args.Length != 2 || !DispatchUri(scheme, args[1]))
+            return false;
+
+        args = [];
+        return true;
+    }
+
     /// <summary>Registers a desktop executable to receive --open-uri and the URL for the current Windows user.</summary>
     [SupportedOSPlatform("windows")]
     public static void RegisterUriScheme(string scheme, string executablePath)

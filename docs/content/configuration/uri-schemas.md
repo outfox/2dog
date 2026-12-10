@@ -8,18 +8,19 @@ tagline: "Open your game from a link and handle the request in Program.cs."
 
 The generic, Avalonia, Qt, REPL, WinForms and WinUI 3 templates include URI
 startup handling. From the installed directory, register your published Windows
-host once. For example, for an Avalonia host generated with the name MyGame:
+host once. For example, for an Avalonia host generated with the name MyGame, run this command.
 
-```powershell
-.\MyGame.avalonia.exe --register-uri
-Start-Process 'twodog-mygame-avalonia://level/2?mode=coop#spawn'
+```bash
+./MyGame.avalonia.exe --register-uri
 ```
+
+Press Windows+R and enter `twodog-mygame-avalonia://level/2?mode=coop#spawn`
+to open that host.
 
 Each host's Program.cs contains its generated scheme and a subscription to
 `Engine.UriOpened`. Replace the console output with your application's handler.
 
 ## Showcase
-
 
 On Windows, run a published generic, WinUI 3, Qt, or Avalonia showcase executable
 once with `--register-uri`. Then open a link such as
@@ -37,12 +38,8 @@ passing other startup options to Godot.
 
 ```csharp
 twodog.Engine.UriOpened += uri => LoadLevel(uri.AbsolutePath, uri.Query);
-if (args is ["--open-uri", ..])
-{
-    if (args.Length != 2 || !twodog.Engine.DispatchUri("mygame", args[1]))
-        return;
-    args = [];
-}
+if (!twodog.Engine.PrepareUriStartup("mygame", ref args))
+    return;
 ```
 
 The handler receives a System.Uri synchronously, including OriginalString,

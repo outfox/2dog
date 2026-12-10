@@ -25,7 +25,4 @@
         <PackageReference Include="2dog.godotsharp.editorTWODOG_PRECISION_SUFFIX" Version="$(TwoDogVersion)" />
         <ProjectReference Include="../TPLRAWNAME.csproj" />
     </ItemGroup>
-    <ItemGroup>
-        <Compile Include="../TPLRAWNAME.2dog/UriStartup.cs" Link="UriStartup.cs" />
-    </ItemGroup>
 </Project>

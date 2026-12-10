@@ -5,7 +5,7 @@ internal static class Program
     private static void Main(string[] args)
     {
         twodog.Engine.UriOpened += uri => Console.WriteLine(uri.OriginalString);
-        if (!UriStartup.Prepare("twodog-TPLURINAME-winforms", ref args))
+        if (!twodog.Engine.PrepareUriStartup("twodog-TPLURINAME-winforms", ref args))
             return;
 
         // Applies visual styles and the csproj's SystemAware DPI mode before Godot starts, so the

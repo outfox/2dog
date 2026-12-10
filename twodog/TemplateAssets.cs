@@ -136,6 +136,7 @@ internal static class TemplateAssets
     [
         (SourceName, Hosts.NamespaceName(baseName)),
         ("TPLRAWNAME", baseName),
+        ("TPLURINAME", Regex.Replace(baseName.ToLowerInvariant(), "[^a-z0-9.+-]+", "-")),
         ("tplandroidname", Hosts.AndroidPackageName(baseName)),
         ("TWODOG_PKG_VERSION", ToolVersions.TwoDogVersion),
         ("NATIVES_PKG_VERSION", ToolVersions.NativesVersion),

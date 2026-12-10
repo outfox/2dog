@@ -4,6 +4,22 @@ namespace twodog.tests.EngineTests;
 
 public class UriActivationTests
 {
+    [Theory]
+    [InlineData(true, "--verbose")]
+    [InlineData(true, "--open-uri", "mygame://level/2")]
+    [InlineData(false, "--open-uri")]
+    [InlineData(false, "--open-uri", "https://example.org")]
+    [InlineData(false, "--open-uri", "mygame://level/2", "--verbose")]
+    public void StartupConsumesOnlyValidActivation(bool start, params string[] args)
+    {
+        var original = args;
+        Assert.Equal(start, Engine.PrepareUriStartup("mygame", ref args));
+        if (start && original[0] == "--open-uri")
+            Assert.Empty(args);
+        else
+            Assert.Same(original, args);
+    }
+
     [Fact]
     public void DispatchDeliversOnlyTheExpectedSchemeAndPreservesOriginalText()
     {

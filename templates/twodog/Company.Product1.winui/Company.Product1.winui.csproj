@@ -41,7 +41,4 @@
         <TwoDogVariant Condition="'$(Configuration)' == 'Editor'">editor</TwoDogVariant>
         <TwoDogRemoveDuplicateGodotAnalyzers>true</TwoDogRemoveDuplicateGodotAnalyzers>
     </PropertyGroup>
-    <ItemGroup>
-        <Compile Include="../TPLRAWNAME.2dog/UriStartup.cs" Link="UriStartup.cs" />
-    </ItemGroup>
 </Project>
