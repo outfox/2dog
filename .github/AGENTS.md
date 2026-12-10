@@ -137,6 +137,10 @@ These rules add to the root `AGENTS.md` for `.github/workflows/` and `.github/sc
   without root Markdown and `AGENTS.md` files; `docs/` counts, because tool tests read it). Keep the tag step's
   family list in step with the job names, and never ignore files a test reads. Manual dispatches always run in full.
 - Keep the `github.repository == 'outfox/2dog'` gate on jobs that build, test or release.
+- The .NET 10 SDK that jobs install next to global.json's SDK is pinned (`dotnet-version: 10.0.404`): offline test
+  feeds need the exact net10.0 packs that SDK asks for (`TargetingPackVersion` for net10.0 in its
+  `Microsoft.NETCoreSdk.BundledVersions.props`, 10.0.15 for 11.0.100). Bump both together. `build-natives.yml` keeps
+  `10.0.x`: it restores online, and editing it rebuilds every native.
 - Poe owns the ordered pack recipes and source/browser checks; CI calls those same tasks. Use `UV_LOCKED=1` in CI.
   global.json pins the SDK. Its top-level workloadVersion is read by `poe install-workloads` and the private MAUI setup;
   do not move it under sdk: that makes ordinary desktop builds demand installed workload manifests.
