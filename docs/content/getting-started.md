@@ -12,10 +12,11 @@ keywords: "embed Godot in .NET, Godot C# web export"
 ![Illus. Diego Rago: a white anthro dog in a hacker hoodie and glasses walking their blue godot robot dog](img/2dog-walkies-big.png)
 *(illustration by [Diego Rago](https://diegorago.com) - Dogbot and Lucky!)*
 
-## Who's a good robot?
-Things you can do with 2dog may be complex, so we try to make it developer friendly.
-::: tip From stock Godot to the browser
-You'll need the [.NET 10 SDK](https://dotnet.microsoft.com/download).
+## From stock Godot to the browser!
+
+Things you can do with 2dog may be complex, so we try to make it extra friendly for developers.
+
+::: tip You'll need the [.NET 10 SDK](https://dotnet.microsoft.com/download) and a Godot project (.NET or otherwise).
 
 1. **ADD**
 
