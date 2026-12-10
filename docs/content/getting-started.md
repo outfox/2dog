@@ -15,21 +15,33 @@ keywords: "embed Godot in .NET, Godot C# web export"
 ## Who's a good robot?
 Things you can do with 2dog may be complex, so we try to make it developer friendly.
 ::: tip From stock Godot to the browser
-Install the [.NET 10 SDK](https://dotnet.microsoft.com/download). Then, in the
-base directory of your Godot project (for example `~/MyGame`), run:
+You'll need the [.NET 10 SDK](https://dotnet.microsoft.com/download).
 
-```bash
-dnx 2dog add --web
-dotnet publish MyGame.web
-```
+1. **ADD**
 
-Your app/game and `index.html` are then in `dist/MyGame.web/` - easy!
+   Open a terminal in the folder containing `project.godot` (for example,
+   `~/MyGame`) and add the web host.
 
-Upload that folder to itch.io or to your web
-space. To test it locally, serve it with one of these commands:  
-`dnx dotnet-serve -- -d dist/MyGame.web` or `npx serve dist/MyGame.web`
+   ```bash
+   dnx 2dog add --web
+   ```
 
-*(replace `MyGame` with the project name from `project.godot`)*
+2. **PUBLISH**
+
+   Replace `MyGame` with your project name from `project.godot`.
+
+   ```bash
+   dotnet publish MyGame.web
+   ```
+
+3. **DONE**
+
+   Your game or app and its `index.html` are in `dist/MyGame.web/`.
+   To try it locally, serve that folder and open the URL printed in the terminal.
+
+   ```bash
+   dnx dotnet-serve -- -d dist/MyGame.web
+   ```
 :::
 
 
