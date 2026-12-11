@@ -10,8 +10,8 @@
             animation: bob 0.6s ease-in-out infinite;
         }
         @keyframes bob {
-            0%, 100% { transform: translateY(0) rotate(-0.6deg) scale(0.99); }
-            50% { transform: translateY(-5px) rotate(0.6deg) scale(1); }
+            0%, 100% { transform: translateY(0) rotate(-0.1deg) scale(0.99); }
+            50% { transform: translateY(-5px) rotate(0.1deg) scale(1); }
         }
         /* Pivot at the mouth corner; tip drops while the head rises and flips up as it lands. */
         #tongue {
