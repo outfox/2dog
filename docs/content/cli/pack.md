@@ -1,26 +1,27 @@
 ---
 title: 2dog pack
-description: "Reference for 2dog pack list: list an exported .pck's contents by size, without an engine or project."
+description: "Reference for 2dog pack: inspect exported .pck files and embedded packs without an engine or project."
 tagline: "Learn how to peek inside your exported .pck files."
 ---
 
 # `2dog pack`
 
-Runs file-format operations on Godot `.pck` bundles. It reads the pack
-directly, so it needs no engine and no project.
+Inspects Godot `.pck` bundles directly, without needing an engine or project. Also reads `.pck` data [embedded in an executable](/configuration#pack-inside-the-app).
 
 ```bash
 2dog pack list <pck>
 ```
 
-`list` prints the pack format, the Godot version and every entry, largest
-first; `--json` puts the listing in the report. Use it to see why a pck
-is 99 MiB, or to confirm that a [web publish](/hosts/web) contains an asset.
-It also reads a pack [embedded in an executable](/configuration#pack-inside-the-app):
-pass the executable instead of the pck.
+| Argument | Description |
+|----------|-------------|
+| `<pck>` | Path to a `.pck` file or an executable with an embedded `.pck` |
+
+`list` prints the pack format version, Godot version, and every entry sorted largest first. Supports the [global and output options](/dnx-2dog#global-options) (pass `--json` for structured output).
+
+## Examples
 
 ```bash
-2dog pack list dist/MyGame.web/godot.pck
+dnx 2dog pack list dist/MyGame.web/godot.pck
 ```
 
 ```text

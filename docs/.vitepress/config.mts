@@ -60,10 +60,10 @@ export default defineConfig<ThemeConfig>({
   description: "2dog is Godot C# running in .NET! Export for HTML5, run unit tests, embed and automate. Keep your scenes, scripts, and Godot workflow.",
 
   head: [
-    // Self-hosted (public/fonts, vendored from godot/thirdparty/fonts). Inter paints
-    // nearly every pixel of text, so it leads; discovered from CSS it would start a
-    // round-trip late and widen the font-display: swap window.
-    ['link', { rel: 'preload', href: '/fonts/Inter_Regular.woff2', as: 'font', type: 'font/woff2', crossorigin: '' }],
+    // Self-hosted (public/fonts). Atkinson Hyperlegible paints nearly every pixel
+    // of text, so it leads; discovered from CSS it would start a round-trip late
+    // and widen the font-display: swap window.
+    ['link', { rel: 'preload', href: '/fonts/AtkinsonHyperlegible-Regular.woff2', as: 'font', type: 'font/woff2', crossorigin: '' }],
     ['link', { rel: 'preload', href: '/fonts/JetBrainsMono_Regular.woff2', as: 'font', type: 'font/woff2', crossorigin: '' }],
     ['link', { rel: "apple-touch-icon", sizes: "180x180", href: "/apple-touch-icon.png" }],
     ['link', { rel: "icon", type: "image/png", sizes: "96x96", href: "/favicon-96x96.png" }],
@@ -264,7 +264,7 @@ export default defineConfig<ThemeConfig>({
             collapsed: true,
             items: [
               { text: 'Forward+ & Mobile (Web)', link: '/configuration/new-tricks/web-renderers' },
-              { text: 'URI Schemas', link: '/configuration/new-tricks/uri-schemas' },
+              { text: 'URI Schemes', link: '/configuration/new-tricks/uri-schemas' },
               { text: 'WebGPU', link: '/configuration/new-tricks/webgpu' }
             ]
           },

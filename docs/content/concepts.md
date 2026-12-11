@@ -6,98 +6,71 @@ tagline: "An overview of the concepts behind 2dog, Godot in .NET."
 
 # Core Concepts
 
-Teaching an old robot new tricks! *(and it won't forget any of the older ones)*
+Teaching an old robot new tricks – without making it forget any of the old ones.
 
-2dog adds small "sidecar" projects called [Hosts](/hosts/) to your solution. These hosts embed Godot, and they let you run your own code before, on top of, or after Godot. To do this, 2dog uses `libgodot`, which became an official part of Godot in version 4.6.
+2dog adds small "sidecar" .NET projects called [Hosts](/hosts/) alongside your Godot project. Each host embeds Godot via `libgodot` (introduced in Godot 4.6) so your .NET code can run before, alongside, or after the engine.
 
-
-![Illus. Moritz Voss: a white anthro dog in a hacker hoodie and glasses scouting ahead with their blue godot robot dog](img/2dog-scouting.png)
+![Illus. Moritz Voss: a white anthro dog in a hacker hoodie and glasses scouting ahead with their blue Godot robot dog](img/2dog-scouting.png)
 *"It's a companion, not a replacement."*
 
-Your original Godot project stays and works the same. Continue to develop it in the official Godot editor as you like.
+Your Godot project stays unchanged. Keep editing scenes, GDScript, and C# in the official Godot editor as usual.
 
-## 2dog is Godot, backwards!
-However, the sidecar projects let us do things quite differently!
+## 2dog is Godot, backwards
 
-In a traditional Godot application, Godot controls the process lifecycle:
+In a stock Godot app, Godot owns the process and loads .NET inside it. 2dog flips ownership: your .NET host owns startup, frames, and shutdown, treating Godot as a rendering, physics, and audio library.
 
-```
-Godot Process
-→ GodotSharp (.NET)
-→ SceneTree → Scripts
-```
+<ConceptDiagram name="inversion" />
 
-2dog rolls over and reverses the order:
+Because your .NET process is in charge, you can run your game as a desktop app, a browser WebAssembly site, a mobile app, a control inside Avalonia/WinUI/Qt/MAUI, or a headless xUnit/NUnit test suite – all from the same Godot project.
 
-```
-.NET Process 
-→ twodog.Engine → Godot (as libgodot) 
-→ GodotSharp
-→ SceneTree → Scripts
-```
+## One project, many hosts
 
-Your .NET process controls startup, frames, and shutdown. Godot becomes a
-rendering, physics, and audio library that your application drives.
+Hosts sit in `.gdignore` subfolders next to `project.godot` so the Godot editor ignores them while your `.slnx` solution builds everything together. Each host references your existing `MyGame.csproj` and pulls `2dog.engine` plus platform-specific `libgodot` binaries from NuGet.
 
-## `libgodot` ... ?!
+<ConceptDiagram name="hosts" />
 
-2dog uses `libgodot`, a shared-library build of Godot Engine. A .NET process loads the library. The library supports direct
-P/Invoke calls to native APIs and keeps full access to the managed GodotSharp bindings. It compiles and runs on most platforms.
+- **At dev time**, hosts read scenes and scripts directly from `GodotProjectDir` (`..`), and MSBuild auto-imports changed resources before running ([Resource Import](/import-tool)).
+- **On `dotnet publish`**, .NET ships your compiled assemblies and `libgodot`, while 2dog packs your Godot resources into a `.pck` alongside (or inside) the app.
 
-#### Wait, so Godot could just *do that all this time?*
-Almost, but... yay for free and libre open source!
+See [Project Layout](/project-layout) for the exact folder structure.
 
-2dog is technically a 'fork' or a 'distro' of Godot. It makes some limited changes to the engine. For example, the engine can stop and start again more cleanly, and it does not have to be the first or primary loader of .NET assemblies. 2dog provides these engine builds as binaries in `.nuget` packages that are easy to install. The [2dog tool](./dnx-2dog) gets all these packages for you. To see what it gets, check its output or use `--dry-run`.
+## `libgodot`, NuGet packages, and build variants
 
-`2dog.engine` adds the native `libgodot` for your platform in three variants:
-`debug`, `release` and `editor`. They match the Debug, Release and Editor .NET
-configurations. [Build Variants](./build-variants) is the complete guide.
+2dog ships prebuilt `libgodot` binaries as NuGet packages (`2dog.*` on NuGet; `twodog.*` in C# namespaces) built from a small [Godot fork](/godot-forks). The fork adds clean engine restart and lets an existing .NET runtime host Godot rather than Godot bootstrapping .NET.
 
-## Lookin' sharp... GodotSharp ... !
+`2dog.engine` selects the native `libgodot` variant matching your build configuration – `debug`, `release`, or `editor` – automatically. See [Build Variants](/build-variants) for details, including double precision.
 
-That's the current official C# API for Godot. 
-::: info ...but what about ❓
-<details><summary><i>🔜 <a href="https://github.com/godotengine/godot-dotnet">Godot .NET</a></i></summary>
-Made you look! 😃 Godot's shiny new C# integration is going to come in due time, and it will make many things nicer for game developers. Even some of the moving parts of Godot become simpler, but you will still have a reason to keep 2dog around as a faithful <s>fool</s> tool. 
+## GodotSharp (plus GDScript and GDExtensions)
 
-It still gets us all the hosts, application embedding, custom imports &amp; exports, and most of all, <b>solid unit and integration testing</b> in popular frameworks. And oh, that REPL Reddit had been talking about for a week or a half in November '26...
-</details>
-:::
-
-Your C# game needs GodotSharp, and 2dog gives it to you. After the engine starts, you can use the full GodotSharp API:
+Once the engine starts, the full official GodotSharp C# API works as usual, alongside any GDScript and GDExtensions in your project:
 
 ```csharp
 using var engine = new Engine("MyGame", args: args);
-GodotInstance godot = engine.Start(); // Borrowed compatibility handle.
+GodotInstance godot = engine.Start();
 
-// Access the scene tree
 SceneTree tree = engine.Tree;
-
-// Load and instantiate scenes
 var scene = GD.Load<PackedScene>("res://my_scene.tscn");
-var instance = scene.Instantiate();
-tree.Root.AddChild(instance);
-
-// Use any Godot API
-var viewport = tree.Root.GetViewport();
-var physics = PhysicsServer3D.Singleton;
+tree.Root.AddChild(scene.Instantiate());
 ```
 
-## Wow, I have a Main Loop now?
+Wondering how 2dog relates to Godot's upcoming `godot-dotnet` bindings? See the [FAQ](/faq).
 
-Unlike traditional Godot, the host explicitly runs Godot frame by frame in its own main loop. The host has a basic loop that works like stock Godot. You can change this loop separately in each host project.
+## Your main loop and engine lifecycle
+
+Instead of Godot hiding the main loop, each host steps the engine frame by frame:
 
 ```csharp
 while (engine.Update())
 {
-    // Godot processes physics, rendering, input, and your frame logic here.
-    if (someCondition)
-        break; // Exit when you decide
+    // Godot runs physics, rendering, input, and your scripts here.
+    if (shouldQuit)
+        break;
 }
 ```
 
-`Engine` owns the running instance. `Update()` returns `false` when Godot
-wants to quit, for example when the window closes. `RequestQuit()` asks Godot to stop.
-After teardown, `Completion` completes and `Exited` fires on every platform.
-Desktop disposal is synchronous; browser disposal is asynchronous.
+<ConceptDiagram name="lifecycle" />
+
+`Engine` owns the running instance. `Update()` returns `false` once Godot wants to quit (for example when the window closes), and `RequestQuit()` asks Godot to stop. When teardown finishes, `Exited` fires and `Completion` completes on every platform – synchronously on desktop (`Dispose`), asynchronously in the browser (`DisposeAsync`).
+
+Only one `Engine` instance can be active in a process at a time, though you can shut it down and start another sequentially. See [Single Godot Instance](/known-issues/single-instance) and the [Engine API](/api/engine) for lifecycle details.
 

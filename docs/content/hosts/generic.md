@@ -10,15 +10,10 @@ keywords: "Godot C# console app, Native AOT, single-file publish"
 The generic .NET host is a console application that runs Godot on Windows,
 Linux, or macOS. Godot opens a window unless you run it headless.
 
-It is truly the Swiss Army knife of hosts: it gives you a blank .NET canvas
-to build on.
+It is the Swiss Army knife of hosts: a blank .NET canvas to build on.
 
-![Illus. Moritz Voss: a white anthro dog in a hacker hoodie and glasses walking their blue godot robot dog](../img/2dog-victory.png)
+![Illus. Moritz Voss: a white anthro dog in a hacker hoodie and glasses walking their blue Godot robot dog](../img/2dog-victory.png)
 *It's pawesome! Robotastic!*
-
-Edit `MyGame.2dog/Program.cs` to add your own C# code to an existing Godot
-game. You can run, test, and debug the game in your IDE or with the `dotnet`
-CLI.
 
 ## Use It
 
@@ -35,21 +30,23 @@ Pass Godot arguments after `--`. For a headless run:
 dotnet run --project MyGame.2dog -- --headless --quit-after 300
 ```
 
-## Publishing
+## Customize It
+
+Edit `MyGame.2dog/Program.cs` to add your own C# startup code or frame loop, and
+run or debug from your IDE or the `dotnet` CLI. See [Engine](/api/engine) for
+the frame loop API and [Build Variants](/build-variants) to pick an engine
+build.
+
+## Publish It
 
 ```bash
 dotnet publish MyGame.2dog -c Release
 ```
 
-The publish folder includes the executable, .NET runtime, engine, and game
-pack. Copy the whole folder to the target machine. Add `-r win-x64`,
-`-r linux-x64`, or `-r osx-arm64` to select a platform.
-
-Release builds hide the Windows console. See
+The publish folder contains the executable, .NET runtime, engine, and game pack.
+Add `-r win-x64`, `-r linux-x64`, or `-r osx-arm64` to target a platform. Release
+builds hide the Windows console. See
 [Desktop Publishing](/configuration#desktop-publishing) for framework-dependent,
-single-file, Native AOT and ReadyToRun builds.
+single-file, Native AOT, and ReadyToRun builds.
 
-See [Engine](/api/engine) to customize the frame loop and
-[Build Variants](/build-variants) to select an engine build. See
-[Generic .NET Configuration](/configuration/generic) for build and publish settings.
-
+See [Generic .NET Configuration](/configuration/generic).

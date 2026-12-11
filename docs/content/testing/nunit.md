@@ -7,20 +7,18 @@ keywords: "Godot NUnit, Godot C# unit testing"
 
 # Testing with NUnit
 
-Add a test project from your Godot project directory:
+Add and run an NUnit host from your Godot project directory (see [NUnit host](/hosts/nunit) for setup details):
 
 ```bash
 dnx 2dog add --nunit
-dotnet test MyGame.nunit
+dotnet test --project MyGame.nunit
 ```
 
-The generated `BasicTests.cs` has runnable examples of async work, signals,
-and deletion. Extend them with tests for your game.
+Extend the generated `BasicTests.cs` with tests for your game.
 
 ## Your first test
 
-Derive from `GodotTestFixture`. Its `EngineFixture` property gives your test
-class a shared headless engine. This test waits for a real Godot timer:
+Derive from `GodotTestFixture`. Its `EngineFixture` property exposes `Engine`, `GodotInstance`, `Tree`, `Input`, and `Errors` for a headless engine owned by that fixture class:
 
 ```csharp
 using Godot;
@@ -48,96 +46,46 @@ public class TimerTests : GodotTestFixture
 }
 ```
 
-`EngineFixture` exposes `Engine`, `GodotInstance`, `Tree`, `Input`, and `Errors`.
-Each derived test class gets one engine; clean up the objects each test creates.
+Clean up objects each test creates; see [Writing engine tests](/testing/writing-tests) for scene loading, frame waits, signal helpers, and error checks. Use `using Timer = Godot.Timer;` (or `global::Godot.Timer`) because the inherited `Godot` compatibility property shadows the `Godot` namespace inside derived classes.
 
-Fixtures skip the configured main scene, but project autoloads still
-initialize. Load and instantiate scenes explicitly in your tests. If a scene
-changes shared state such as `SceneTree.Paused`, restore that state.
+## Choose a fixture
 
-::: details Why the Timer alias?
-The fixture's `Godot` compatibility property shadows the `Godot` namespace in
-derived classes, so alias Godot types such as `Timer`.
-:::
+| Base class | Mode |
+|------------|------|
+| `GodotTestFixture` | Headless (`--headless`); Windows, Linux, macOS |
+| `GodotRenderingTestFixture` | Rendering; Windows (STA + comctl32) and Linux (requires display) |
 
-## Setup and teardown
+Each NUnit fixture class owns its own engine (no cross-class sharing). On macOS, NUnit's standard runner does not reserve the process main thread, so use `GodotTestFixture` (or [xUnit's `RenderingCollection`](/testing/xunit) for windowed macOS tests).
 
-Use your own `[SetUp]` and `[TearDown]` methods for per-test work, or
-`[OneTimeSetUp]` and `[OneTimeTearDown]` for work shared by the class.
-These methods can return `Task`.
-
-::: warning Keep the engine on its thread
-Do not change the inherited `SingleThreaded`, `NonParallelizable`, and
-`FixtureLifeCycle(LifeCycle.SingleInstance)` settings. Around Godot access, do
-not use `Task.Run`, `ConfigureAwait(false)`, or NUnit attributes that switch
-threads, such as `Timeout` and `RequiresThread`. Godot access must stay on the
-engine's owner thread.
-:::
-
-## Rendering tests
-
-Derive from `GodotRenderingTestFixture` to open a window and render frames:
-
-```csharp
-public class RenderingTests : GodotRenderingTestFixture
-{
-    [Test]
-    public void WindowIsVisible()
-        => Assert.That(EngineFixture.Tree.Root.Visible, Is.True);
-}
-```
-
-Each NUnit fixture owns its engine. Unlike an xUnit collection, this
-integration does not share an engine across test classes.
-
-| Platform | Requirement                                                                                  |
-|----------|----------------------------------------------------------------------------------------------|
-| Linux    | A display and a compatible renderer                                                          |
-| Windows  | A display; the fixture supplies STA and common-controls activation                           |
-| macOS    | Use the headless fixture; the standard NUnit runner does not reserve the process main thread |
-
-::: warning Use a separate rendering test project
-Keep rendering fixtures in a separate test project, so that each mode runs in
-its own process. The setup uses headless fixtures. Native Godot can crash if
-one process switches display modes between engine restarts, so 2dog's fixtures
-reject the switch. For windowed macOS tests, use xUnit's rendering collection
-for now.
-:::
+Keep headless and rendering fixtures in separate test projects; native Godot can crash if one process switches display modes between restarts, so 2dog rejects the switch.
 
 ::: details Custom engine arguments
-Override `CreateFixture()` in either base class. Define a fixture with the
-arguments you need, such as a compatibility renderer:
+Override `CreateFixture()` in either base class to pass custom Godot arguments:
 
 ```csharp
-public class OpenGlFixture()
+public class OpenGl3Fixture()
     : twodog.Testing.FixtureBase("--rendering-driver", "opengl3");
 
 public class UiTests : GodotRenderingTestFixture
 {
     protected override twodog.Testing.FixtureBase CreateFixture()
-        => new OpenGlFixture();
+        => new OpenGl3Fixture();
 }
 ```
-
-Use `GodotRenderingTestFixture` only on Windows or Linux. On macOS, windowed
-Godot needs the process main thread, and an override does not change that.
 :::
 
-## Parameterized fixtures and test cases
+## Setup and test data
 
-Use NUnit's [parameterized fixtures](https://docs.nunit.org/articles/nunit/writing-tests/attributes/testfixture.html#parameterized-test-fixtures)
-to run a test class with several configurations. Each fixture instance gets
-its own engine. Pass only plain .NET values, not Godot
-types, as constructor arguments. Create Godot objects after the engine starts.
+- **Lifecycle hooks:** Add `[SetUp]` / `[TearDown]` (per test) or `[OneTimeSetUp]` / `[OneTimeTearDown]` (per fixture). All support `async Task`.
+- **Parameterized fixtures:** Use NUnit's [`[TestFixture(...)]`](https://docs.nunit.org/articles/nunit/writing-tests/attributes/testfixture.html#parameterized-test-fixtures) to run a class across configurations (each gets its own engine). Pass only plain .NET values and create Godot objects after the engine starts.
+- **Method data:** Use `[TestCase]`, `[Combinatorial]`, and `[Pairwise]` ([NUnit data attributes](https://docs.nunit.org/articles/nunit/writing-tests/attributes/pairwise.html)).
 
-For method-level inputs, `[TestCase]` supplies rows, `[Combinatorial]` combines
-parameter values, and `[Pairwise]` covers every pair with fewer cases. See
-[NUnit's data attributes](https://docs.nunit.org/articles/nunit/writing-tests/attributes/pairwise.html).
+## Threading and runner rules
 
-## Waits, signals, and input
+Keep Godot access on the engine's owner thread. Do not override the inherited `[SingleThreaded]`, `[NonParallelizable]`, or `[FixtureLifeCycle(LifeCycle.SingleInstance)]` attributes, and avoid `Task.Run`, `ConfigureAwait(false)`, `[Timeout]`, or `[RequiresThread]` around Godot calls. For cancellation, use `[CancelAfter]` (see [NUnit configuration](/configuration/nunit#microsoft-testing-platform)).
 
-Use [Writing engine tests](./writing-tests) for frame waits, signal
-expectations, cleanup, and expected errors. Use [Simulating input](./input) for
-UI tests. Both guides work with NUnit and xUnit.
+## Next steps
 
-See [NUnit configuration](/configuration/nunit) for packages and Editor tests.
+- [Writing engine tests](/testing/writing-tests): frame waits, signals, cleanup, and error assertions
+- [Simulating input](/testing/input): clicking controls and sending input events
+- [NUnit configuration](/configuration/nunit): packages, MTP settings, and Editor API tests

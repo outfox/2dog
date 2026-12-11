@@ -6,104 +6,51 @@ tagline: "Learn how to add .NET hosts to the Godot project you already have."
 
 # `2dog add`
 
-Adds hosts to an existing Godot project, in place. Run it again to add more
-hosts, including a second host of the same kind. 
-
-Without host flags it asks which hosts to add. Host flags skip that wizard.
-On a terminal, the tool can still offer to install a missing workload
-(`wasm-tools`, `android`).
-`-y` runs unattended.
+Adds .NET hosts to an existing Godot project in place. Re-run it to add more hosts, including another host of the same kind; existing hosts are skipped.
 
 ```bash
 2dog add [path] [hosts] [options]
 ```
 
-| Argument | Meaning                                                                 |
-|----------|-------------------------------------------------------------------------|
-| `path`   | Directory containing `project.godot`; defaults to the current directory |
+| Argument | Description |
+|----------|-------------|
+| `[path]` | Directory containing `project.godot`; defaults to the current directory |
 
 ## Hosts
 
-`--maui [folder]` adds a [MAUI host](/hosts/maui) for Windows, Android and iOS.
-Install `maui-windows` on Windows, `maui-android` for Android builds and
-`maui-ios` on a Mac. The host is excluded from plain solution builds.
+Pass any [host flag](/dnx-2dog#host-flags); without host flags, an interactive run launches the host picker and an unattended run (`-y`) adds `--generic` and `--web` minus any `--no-<host>` flags. Test hosts (`--xunit`, `--gdunit`, `--nunit`) are always opt-in.
 
-`--ios [folder]` adds an experimental [iOS host](/hosts/ios). It builds only on a
-Mac with Xcode and the `ios` workload. Plain solution builds do not include it.
-
-Use any [host flag](/dnx-2dog#host-flags). Repeat a flag to add another host of
-the same kind. Without host flags, an unattended run adds the generic and Web
-hosts, except the ones that you exclude with `--no-<host>`. Add tests
-explicitly with `--xunit`, `--gdunit` or `--nunit`. 2dog finds existing hosts
-and skips them.
-
-If you add a test host and no root `global.json` exists, 2dog creates one that
-selects [Microsoft.Testing.Platform](/testing/#test-runners). 2dog never edits
-an existing `global.json`, but it warns you if that file does not select
-Microsoft.Testing.Platform.
-
-The new hosts use the versions of the running tool. In the same run, 2dog
-raises the game project's `Godot.NET.Sdk` and an existing 2dog version block in
-`Directory.Build.props` to these versions, as `2dog update` does. It never
-lowers them. If this changes the Godot line of the project, 2dog tells you. In
-that case, install the matching editor and open the project once.
-
-When 2dog migrates an existing `.sln` to `.slnx`, it keeps the old file as a
-numbered `.sln.old` backup.
+- `--maui [folder]` requires `maui-windows` (Windows), `maui-android` (Android), or `maui-ios` (macOS); `--ios [folder]` requires macOS with Xcode and the `ios` workload. Both are excluded from plain solution builds.
+- Adding a test host creates a root `global.json` selecting [`Microsoft.Testing.Platform`](/testing/#test-runners) if none exists. Existing `global.json` files are never modified, though 2dog warns if they do not select `Microsoft.Testing.Platform`.
+- New hosts use the running tool's versions. `2dog add` also raises the game project's `Godot.NET.Sdk` and an existing `Directory.Build.props` version block to match (it never lowers them). If the Godot line changes, open the project once in the matching Godot editor.
+- Migrating an existing `.sln` to `.slnx` keeps a numbered `.sln.old` backup.
 
 ## Options
 
-| Option                             | Effect                                                                                                                                               |
-|------------------------------------|------------------------------------------------------------------------------------------------------------------------------------------------------|
-| `-n, --name <name>`                | Override the base name of the setup's files; letters, digits, `.` and `_` stay, `-` becomes `_`, and C# keywords and leading digits get a `_` prefix |
-| `--rename <NewName>`               | Rename a .NET project name that [contains spaces](/known-issues/spaced-project-names), then set up; only before any hosts exist                      |
-| `--dry-run`                        | Print the plan; change nothing                                                                                                                       |
-| `--force`                          | Overwrite existing files from the setup; never deletes                                                                                               |
-| `--double-precision [true\|false]` | Select matching double precision bindings and natives for the game and all hosts; `false` selects single precision                                   |
-| `--web-threads [true\|false]`      | Enable experimental multithreading for the Web and Blazor hosts this run adds; the web server must send COOP/COEP headers                            |
-| `--no-restore`                     | Skip the final `dotnet restore`                                                                                                                      |
-| `--install-wasm-tools`             | Install missing `wasm-tools` for browser hosts without an installation prompt                                                                        |
-| `--install-android-workload`       | Install the missing `android` workload for Android hosts without an installation prompt                                                              |
+| Option | Description |
+|--------|-------------|
+| `-n, --name <name>` | Override the setup base name (spaces and punctuation dropped, `-` becomes `_`, C# keywords and leading digits prefixed with `_`) |
+| `--rename <NewName>` | Rename a [spaced .NET project name](/known-issues/spaced-project-names) before adding hosts; only valid before any hosts exist |
+| `--dry-run` | Print the plan; change nothing |
+| `--force` | Overwrite existing generated files; never deletes |
+| `--no-restore` | Skip the final `dotnet restore` and workload offers |
+| `--install-wasm-tools` | Install missing `wasm-tools` for browser hosts without prompting |
+| `--install-android-workload` | Install missing `android` workload for Android hosts without prompting |
 
-If you omit the build settings, 2dog keeps the project's settings. See
-[build options](/dnx-2dog#build-options) for their requirements.
-
-Plus the [global and output options](/dnx-2dog#global-options).
-
-Workload offers apply only to newly selected hosts. `--no-restore` skips them;
-the install flags work in CI too. `--dry-run` never checks or installs workloads.
-
-If the restore fails, the tool returns exit code `2` and keeps the created
-files. It explains the errors that it recognizes. Fix the cause. Then run
-`dotnet restore` again.
+Also accepts the shared [host flags](/dnx-2dog#host-flags), [build options](/dnx-2dog#build-options) (`--double-precision`, `--web-threads`), and [global/output options](/dnx-2dog#global-options). See [`dnx 2dog`](/dnx-2dog#commands) for interactive workload prompts and restore-failure behavior.
 
 ## Examples
 
-Install the [.NET 10 SDK](https://dotnet.microsoft.com/download), then add
-and run a generic .NET host in your existing Godot project:
-
 ```bash
-cd path/to/MyGame
-dnx 2dog add --generic
-dotnet run --project MyGame.2dog
+dnx 2dog add                           # interactive in current directory
+dnx 2dog add --generic                 # add a generic .NET host
+dnx 2dog add --generic MyGame.editor   # add a second generic host in a named folder
+dnx 2dog add --android                 # add an Android host
+dnx 2dog add --ios                     # add an iOS host (builds on macOS)
+dnx 2dog add --xunit                   # add an xUnit test host
+dnx 2dog add --gdunit                  # add a GdUnit GDScript test host
+dnx 2dog add path/to/project --no-web  # default hosts except Web
+dnx 2dog add --rename MyGame           # fix a spaced .NET project name first
 ```
 
-2dog creates a nested host project that runs your game. Keep editing scenes
-and scripts in Godot as usual. GDScript projects work too.
-
-Choose hosts interactively, or supply host flags:
-
-```bash
-2dog add                           # interactive, here
-2dog add --generic MyGame.editor   # a second generic host, named
-2dog add --android                 # an Android host
-2dog add --ios                     # an iOS host (builds on a Mac)
-2dog add --xunit                   # an xUnit test host
-2dog add --gdunit                  # a GDScript test host (MTP)
-2dog add --nunit                   # an NUnit test host
-2dog add path/to/project --no-web
-2dog add --rename MyGame           # fix a spaced .NET name first
-```
-
-See [Hosts](/hosts/) for host types and [Project Layout](/project-layout) for
-generated files. For a new project, use [`2dog new`](/cli/new).
+Then run the host with `dotnet run --project MyGame.2dog` (GDScript-only projects work too). See [Hosts](/hosts/) and [Project Layout](/project-layout), or use [`2dog new`](/cli/new) for a new project.

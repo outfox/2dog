@@ -6,74 +6,43 @@ tagline: "Learn how 2dog imports your Godot resources while you build."
 
 # Resource Import
 
-Godot must import resources before a project can run. The import generates
-`.uid` files for C# scripts, processes assets, and builds the `.godot/` cache. Without it, the
-engine reports missing UIDs. 2dog runs the import **automatically during
-the build**.
+Godot must import resources before a project can run – generating `.uid` files for C# scripts, processing assets, and populating `.godot/`. Without it, the engine reports missing UIDs. 2dog runs this import **automatically during MSBuild**.
 
-## Automatic import (MSBuild)
+## Automatic Import (MSBuild)
 
-Any project that sets `<GodotProjectDir>` and references `2dog.engine` gets an
-incremental import after `Build`:
+Any host project that sets `<GodotProjectDir>` and references `2dog.engine` runs an incremental import after `Build`:
 
-- Changed project files trigger an import. Otherwise, a shared stamp in
-  `<project>/.godot/` marks the project up to date.
-- The import does not track directories with a `.gdignore` file, so a change
-  to a nested 2dog host does not trigger an import. Use `TwoDogImportExcludes` for more exclusions.
-- No installed Godot editor is required. A helper process uses the
-  editor-variant libgodot from `2dog.<rid>.editor`.
+- A shared stamp file in `<project>/.godot/` tracks input changes and skips up-to-date imports. Deleting `.godot/` forces a full reimport.
+- Directories containing `.gdignore` (such as nested 2dog hosts) are excluded from change tracking.
+- No installed Godot editor is required: `2dog.engine` launches a separate helper process (`twodog.import`) backed by the `editor`-variant `libgodot` (`2dog.<rid>.editor`), since `debug` and `release` natives cannot import. Only one import runs per project at a time.
 
 ### Properties
 
-| Property                | Default                              | Description                                                                                                                                                                                                                                                                |
-|-------------------------|--------------------------------------|----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| `TwoDogAutoImport`      | `true`                               | Set `false` to disable the automatic import.                                                                                                                                                                                                                               |
-| `TwoDogRequireImport`   | `false`                              | Set `true` to fail the build when no import capability is available (instead of a warning).                                                                                                                                                                                |
-| `TwoDogForceImport`     | `false`                              | Set `true` to run the import even when the project is up to date. This also catches changes that the file tracking cannot see, such as deleted assets.                                                                                                                     |
-| `TwoDogImportStampFile` | `<project>/.godot/2dog.import.stamp` | Override the stamp file location.                                                                                                                                                                                                                                          |
-| `TwoDogImportExcludes`  | -                                    | Extra semicolon-separated glob excludes for the import inputs (directories with a `.gdignore` are always excluded).                                                                                                                                                        |
-| `GodotEditor`           | -                                    | Path to an external Godot editor binary for imports and [pack exports](#pack-export). The build uses this editor instead of the in-process helper only when you set this property. The `GODOT_EDITOR` and `GODOT4` environment variables do not affect imports or exports. |
+| Property | Default | Description |
+|----------|---------|-------------|
+| `TwoDogAutoImport` | `true` | Set `false` to disable automatic import. |
+| `TwoDogRequireImport` | `false` | Set `true` to fail the build when no import helper or external editor is available (default: warn and skip). |
+| `TwoDogForceImport` | `false` | Set `true` to force an import even when up to date (catches untracked changes such as deleted assets). |
+| `TwoDogImportStampFile` | `<project>/.godot/2dog.import.stamp` | Override the stamp file path. |
+| `TwoDogImportExcludes` | – | Semicolon-separated glob excludes in addition to `.gdignore` directories. |
+| `GodotEditor` | – | Path to an external Godot editor binary used instead of `twodog.import` for imports and [pack exports](#pack-export). `GODOT_EDITOR` and `GODOT4` environment variables are ignored. |
 
-If the build cannot find the helper payload or an external editor, it shows a
-warning and skips the import. Set `TwoDogRequireImport` to fail instead.
-Deleting `.godot/` forces a full import on the next build.
+## Pack Export
 
-## The import helper (`twodog.import`)
+When you publish a host, the same helper exports the game's content using the host's export preset. The resulting pack contains **resources only** – the host publish already ships the game assembly, bindings, `libgodot`, and the .NET runtime, so 2dog skips Godot's built-in `dotnet publish` step.
 
-`2dog.engine` runs the import in a separate helper process. It runs only one
-import per project at a time. The helper needs the `editor` variant, because
-the `debug` and `release` natives cannot import.
+- **Desktop:** packs sit beside the host executable, and the export copies the preset's GDExtension libraries next to them.
+- **Web:** packs embed their GDExtension side modules.
+- **External `GodotEditor`:** setting `<GodotEditor>` to a stock Godot binary delegates pack export to stock Godot, which runs Godot's own `.NET` publish against stock bindings (so 2dog-only engine APIs will not compile there) and does not copy GDExtension libraries into the host output.
 
-## Pack export
-
-When you publish a host, the same helper also exports the game content
-through the host's export preset. The pack holds resources only. The host's own
-publish ships the code: the game assembly, the bindings, libgodot and the .NET
-runtime. 2dog skips Godot's own .NET export step, which runs `dotnet publish` on the
-game project.
-
-- Desktop packs sit beside the host executable, and the export copies the
-  preset's GDExtension libraries next to them, where the engine loads them.
-- Web packs embed their GDExtension side modules.
-- A stock Godot editor, also when you set it as `GodotEditor`, exports the
-  standard way. It runs Godot's .NET publish against the stock bindings, so
-  2dog-only engine APIs do not compile there. It also does not include the
-  GDExtension libraries.
-
-Packs exported later, such as patches, DLC or mods loaded with
-`ProjectSettings.LoadResourcePack`, are resource-only as well. C# changes ship
-with a host update, and a pack can only use script classes that the installed
-host already contains.
+Packs exported later – such as patches, DLC, or mods loaded via `ProjectSettings.LoadResourcePack` – are also resource-only. C# changes ship with host updates, and packs can only reference script classes already compiled into the host.
 
 ## Troubleshooting
 
-### No import capability, or GodotTools.dll not found
+### No import capability, or `GodotTools.dll` not found
 
-The build could not find the editor libgodot (`2dog.<rid>.editor`), the
-helper, or the GodotTools assemblies (`2dog.tools`). Restore `2dog.engine`, which depends on
-all three, or set `<GodotEditor>` to an external editor binary.
+MSBuild could not locate `2dog.<rid>.editor`, `twodog.import`, or `2dog.tools`. Restore `2dog.engine` (which brings in all three), or point `<GodotEditor>` at an external Godot editor binary.
 
-### No .uid files generated
+### No `.uid` files generated
 
-Look for the `TwoDog: Imported Godot project` build message. Make sure that
-the build used an *editor* libgodot or an editor binary.
+Check the build output for `TwoDog: Imported Godot project` and confirm the import ran with an `editor`-variant `libgodot` or external editor binary.

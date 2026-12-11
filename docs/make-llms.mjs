@@ -34,8 +34,9 @@ const resolveMarkers = (text) => text
   .replaceAll(':godot-version:', godotVersion)
   .replaceAll(':natives-version:', nativesVersion)
   // :gd-name: / :gd-name@tint: sidebar pictograms render as icons on the
-  // site; in plain text they are noise.
-  .replace(/ ?:gd-[a-z0-9_-]+(?:@[a-z0-9-]+)?:/g, '');
+  // site; in plain text they are noise. Strip inline Vue diagram tags too.
+  .replace(/ ?:gd-[a-z0-9_-]+(?:@[a-z0-9-]+)?:/g, '')
+  .replace(/\r?\n?<ConceptDiagram\b[^>]*\/>\r?\n?/g, '\n');
 
 // Sections mirror the sidebar (.vitepress/config.mts). Every page must be
 // listed here or in EXCLUDE. Missing metadata, unlisted pages and stale entries
@@ -77,10 +78,10 @@ const SECTIONS = [
   ]],
   ['New Tricks', [
     'configuration/new-tricks/index.md', 'configuration/new-tricks/web-renderers.md',
-    'configuration/new-tricks/webgpu.md',
+    'configuration/new-tricks/uri-schemas.md', 'configuration/new-tricks/webgpu.md',
   ]],
   ['MSBuild Configuration', [
-    'configuration.md', 'configuration/new-tricks/uri-schemas.md',
+    'configuration.md',
   ]],
   ['Console Configuration', [
     'configuration/generic.md', 'configuration/repl.md',

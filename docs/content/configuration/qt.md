@@ -6,47 +6,32 @@ tagline: "Learn how to configure Godot in your Qt Quick app, from Qt to GPU shar
 
 # Qt Quick Configuration
 
-Set properties in `MyGame.qt.csproj`. Reference `2dog.qt` and explicitly
-select `2dog.engine` or `2dog.engine.double`. Also reference the
-[Qt Bridge for C#](https://github.com/qt/qtbridge-csharp) package for the build
-platform, `QtGroup.Qt.Bridge.CSharp.<rid>`.
-[Global settings](/configuration#properties) control the game directory,
-resource import, analyzers, and native variant.
+Set properties in `MyGame.qt.csproj`, which references `2dog.qt`, `2dog.engine` (or `2dog.engine.double`), and the platform's [Qt Bridge for C#](https://github.com/qt/qtbridge-csharp) package (`QtGroup.Qt.Bridge.CSharp.<rid>`).
+[Global settings](/configuration#properties) control the game directory, resource import, analyzers, and native variant.
 
-## Qt Location
+## Qt location
 
-`QtDir` is the Qt 6 prefix, the directory containing
-`lib/cmake/Qt6/Qt6Config.cmake`. The `win-x64` Qt Bridge package sets it to
-its bundled Qt. On Linux and macOS, pass it to every build:
+`QtDir` points to the Qt 6 prefix containing `lib/cmake/Qt6/Qt6Config.cmake`. The `win-x64` Qt Bridge package sets it to its bundled Qt; on Linux and macOS, pass it on every build:
 
 ```bash
 dotnet build MyGame.qt -p:QtDir=/path/to/qt6
 ```
 
-The [Qt Bridge documentation](https://github.com/qt/qtbridge-csharp) describes
-the settings of Qt Bridge, such as its export mode and resource packaging.
+See the [Qt Bridge documentation](https://github.com/qt/qtbridge-csharp) for Qt Bridge MSBuild settings such as export mode and resource packaging.
 
-## The TwoDog QML Module
+## The TwoDog QML module
 
-`GodotView` lives in the `TwoDog` QML module, which `2dog.qt` ships as C++
-source. The build compiles it with CMake and Ninja against the Qt in
-`QtDir`, in the host's `obj` directory. Then the build copies it to `TwoDog/`
-next to the app, where QML finds it. It rebuilds when its sources or `QtDir`
-change. On Windows,
-the build uses the newest Visual Studio installation with C++ tools. Do not use
-a very long path for the NuGet package folder, because the paths of Qt's CMake
-files can then exceed the 260-character path limit of Windows. The default
-`%USERPROFILE%\.nuget\packages` is short enough.
+`2dog.qt` ships the `TwoDog` QML module (`GodotView`) as C++ source and builds it with CMake and Ninja against `QtDir` in `obj/`, then copies it to `TwoDog/` beside the output. It rebuilds when its sources or `QtDir` change. On Windows, MSBuild uses the newest Visual Studio C++ toolchain; keep the NuGet packages folder short (the default `%USERPROFILE%\.nuget\packages` is fine) so Qt's CMake paths stay under Windows' 260-character limit.
 
-## Session Properties
+## Session properties
 
-Set startup properties when you create the `QtGodotSession`:
+Configure `QtGodotSession` at startup:
 
-| Property           | Default | Purpose                                                                                     |
-|--------------------|---------|---------------------------------------------------------------------------------------------|
-| `PresentationMode` | `Auto`  | Prefer GPU texture sharing with CPU fallback; `Gpu` requires sharing, `Cpu` forces readback |
-| `ActiveMode`       | `null`  | Read-only: `Gpu` or `Cpu` while frames are presented                                        |
-| `IsPaused`         | `false` | Gameplay pause; set on the GUI thread, or before startup to start paused                    |
+| Property | Default | Purpose |
+| --- | --- | --- |
+| `PresentationMode` | `Auto` | Prefer GPU texture sharing (Direct3D 11 on Windows) with CPU fallback; `Gpu` requires sharing, `Cpu` forces readback |
+| `ActiveMode` | `null` | Read-only: `Gpu` or `Cpu` while frames are presented |
+| `IsPaused` | `false` | Gameplay pause; set before startup or on the GUI thread |
 
 ```csharp
 using var session = new QtGodotSession("MyGame", args: args)
@@ -55,13 +40,8 @@ using var session = new QtGodotSession("MyGame", args: args)
 };
 ```
 
-On Windows, GPU sharing needs the Direct3D 11 backend of Qt Quick, which is
-the default backend there. The session makes the engine render on the same GPU
-as Qt. CPU readback can
-reduce the frame rate at larger window sizes.
-
 ## Publishing
 
-Publishing the Qt Quick host is untested, and Native AOT is unsupported.
+`dotnet publish` is untested for Qt Quick, and Native AOT is unsupported.
 
-See the [Qt Quick host guide](/hosts/qt) for setup, threading and licensing.
+See the [Qt Quick host guide](/hosts/qt) for setup, rendering behavior, threading, and licensing.

@@ -7,11 +7,11 @@ keywords: "embed Godot in Avalonia, Avalonia UI"
 
 # Avalonia
 
-The Avalonia host uses `2dog.avalonia` to show Godot inside a cross-platform
+The Avalonia host uses `2dog.avalonia` to embed Godot in a cross-platform
 desktop window. Avalonia controls can overlap the game, including translucent
-controls.
+overlays.
 
-![Illus. Diego Rago: a white anthro dog in a hacker hoodie and glasses walking their blue godot robot dog](../img/2dog-harmony.png)
+![Illus. Diego Rago: a white anthro dog in a hacker hoodie and glasses walking their blue Godot robot dog](../img/2dog-harmony.png)
 *(get cozy and embed Godot in a real UI framework)*
 
 ## Use It
@@ -25,12 +25,9 @@ dotnet run --project MyGame.avalonia
 
 ## Customize It
 
-A `GodotSession` owns the engine and runs frames on the UI thread.
-`GodotControl` displays the viewport and forwards input. UI event handlers can
-access game state through `session.Engine.Tree`.
-
-See the [showcase host](https://github.com/outfox/2dog/tree/HEAD/demos/showcase/showcase.avalonia)
-for a pause button, time-scale slider, and FPS display.
+`GodotSession` owns the engine and runs frames on the UI thread. `GodotControl`
+displays the viewport and forwards input. UI event handlers can access game
+state directly through `session.Engine.Tree`.
 
 ## Publish It
 
@@ -38,10 +35,12 @@ for a pause button, time-scale slider, and FPS display.
 dotnet publish MyGame.avalonia -c Release
 ```
 
-See [Avalonia Configuration](/configuration/avalonia) for Native AOT and other
-publish settings.
-
 ## Requirements
 
 - Avalonia 12.1 or later on Windows, Linux, or macOS.
+
+## Limitations
+
 - IME composition and captured mouse input are not supported yet.
+
+See [Avalonia Configuration](/configuration/avalonia).

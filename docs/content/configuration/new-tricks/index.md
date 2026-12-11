@@ -1,29 +1,30 @@
 ---
-title: Want a little extra?
-description: "New Tricks are 2dog features that go beyond what official Godot provides, such as Forward+ on the web and a WebGPU driver."
+title: New Tricks
+description: "New Tricks are 2dog features that go beyond official Godot, including Forward+ and Mobile on the web, a WebGPU driver, and custom URI schemes."
 tagline: "Meet the tricks 2dog adds on top of official Godot, and learn what they cost."
-keywords: "Godot WebGPU, Godot Forward+ web, Godot fork features"
+keywords: "Godot WebGPU, Godot Forward+ web, Godot fork features, Godot URI schemes"
 ---
-# How about a little extra?
 
-New Tricks are features that 2dog adds on top of what official Godot provides.
-They live in [2dog's Godot fork](https://github.com/outfox/godot), along with most of 2dog's own tweaks fixes, but they are unlikely to make it back into upstream Godot official.
+# New Tricks
 
-![A white anthro dog in a hacker hoodie pouring syrup on a stack of pancakes, next to their blue robot dog balancing its own stack](../../img/2dog-pancakes.png)     
+Want a little extra? New Tricks are features that 2dog adds on top of official Godot.
+They span [2dog's Godot fork](https://github.com/outfox/godot) (along with most of 2dog's own tweaks and fixes) and 2dog's host APIs, and are unlikely to land in upstream Godot.
+
+![A white anthro dog in a hacker hoodie pouring syrup on a stack of pancakes, next to their blue robot dog balancing its own stack](../../img/2dog-pancakes.png)
 *(the regular serving is already pretty good, though)*
+
+## Available tricks
+
+- [Forward+ & Mobile (Web)](/configuration/new-tricks/web-renderers) – run Godot's Forward+ and Mobile renderers in the browser and bake shaders ahead of time.
+- [WebGPU](/configuration/new-tricks/webgpu) – opt-in WebGPU driver for Forward+ and Mobile on desktop and web, with fallback and adapter limit details.
+- [URI Schemes](/configuration/new-tricks/uri-schemas) – register custom desktop URI schemes and handle deep links in your host.
 
 ## A word of caution...
 
-::: warning  
-New Tricks may deviate from official Godot. Additionally, some are experimental, and they may  
-break compatibility on some platforms.  
+::: warning
+New Tricks may deviate from official Godot. Some are experimental and may break compatibility on certain platforms.
 :::
 
-- A trick may work on some platforms only, or only in some
-[build variants](/build-variants).
+- A trick may support only specific platforms or [build variants](/build-variants).
 - A project that depends on a trick may not run on official Godot builds.
 - Behavior may change between 2dog releases while a trick matures.
-
-## Custom URI schemes
-
-[Register and handle desktop links](/configuration/new-tricks/uri-schemas) in your host.

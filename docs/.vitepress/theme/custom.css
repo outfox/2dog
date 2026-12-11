@@ -4,22 +4,38 @@
  * node and syntax colors come from godot/ (editor_color_map.cpp); the lime accent is 2dog's own.
  */
 
-/* The editor's own faces, vendored from godot/thirdparty/fonts (OFL licenses sit
-   beside the files in public/fonts). Inter carries the UI; JetBrains Mono carries
-   code and console text. Weight ranges map 500→Regular and 600→Bold, Godot-style. */
+/* UI text uses Atkinson Hyperlegible (Braille Institute, OFL); code and console text use
+   JetBrains Mono (vendored from godot/thirdparty/fonts, OFL). Weight ranges map 500→Regular
+   and 600→Bold, Godot-style. Licenses sit beside the files in public/fonts. */
 @font-face {
-  font-family: 'Inter';
-  src: url('/fonts/Inter_Regular.woff2') format('woff2');
+  font-family: 'Atkinson Hyperlegible';
+  src: url('/fonts/AtkinsonHyperlegible-Regular.woff2') format('woff2');
   font-weight: 100 500;
   font-style: normal;
   font-display: swap;
 }
 
 @font-face {
-  font-family: 'Inter';
-  src: url('/fonts/Inter_Bold.woff2') format('woff2');
+  font-family: 'Atkinson Hyperlegible';
+  src: url('/fonts/AtkinsonHyperlegible-Bold.woff2') format('woff2');
   font-weight: 501 900;
   font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Atkinson Hyperlegible';
+  src: url('/fonts/AtkinsonHyperlegible-Italic.woff2') format('woff2');
+  font-weight: 100 500;
+  font-style: italic;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Atkinson Hyperlegible';
+  src: url('/fonts/AtkinsonHyperlegible-BoldItalic.woff2') format('woff2');
+  font-weight: 501 900;
+  font-style: italic;
   font-display: swap;
 }
 
@@ -118,7 +134,7 @@
 /* ---------- VitePress token override ---------- */
 
 :root {
-  --vp-font-family-base: 'Inter', ui-sans-serif, system-ui, sans-serif;
+  --vp-font-family-base: 'Atkinson Hyperlegible', ui-sans-serif, system-ui, sans-serif;
   --vp-font-family-mono: 'JetBrains Mono', ui-monospace, 'SFMono-Regular', monospace;
 
   --vp-c-bg: var(--ed-base);

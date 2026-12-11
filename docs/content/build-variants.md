@@ -2,31 +2,24 @@
 title: Build Variants
 description: "Choosing debug, release and editor variants with single or double precision."
 tagline: "Learn how to pick debug, release or editor builds, in single or double precision."
-keywords: "Godot double precision C#, Native AOT, single-file publish, ReadyToRun"
+keywords: "Godot double precision C#, 2dog build variants, TwoDogVariant, Godot editor variant"
 ---
 
 # Build Variants
 
 2dog selects the native Godot variant from your .NET build configuration:
 
-| .NET configuration | `TwoDogVariant` | Use                               |
-|--------------------|-----------------|-----------------------------------|
-| **Debug**          | `debug`         | Development, debugging, tests     |
-| **Release**        | `release`       | Production                        |
-| **Editor**         | `editor`        | Editor types and `[Tool]` scripts |
+| .NET configuration | `TwoDogVariant` | Use |
+|--------------------|-----------------|-----|
+| **Debug** | `debug` | Development, debugging, assertions, and tests |
+| **Release** | `release` | Optimized production runtime |
+| **Editor** | `editor` | `TOOLS_ENABLED`: editor APIs, import plugins, and `[Tool]` scripts |
 
-Every variant also comes in [double precision](#double-precision);
-`TwoDogVariant` stays the same.
-
-- `debug` includes assertions and debugging support.
-- `release` is the optimized production runtime.
-- `editor` enables `TOOLS_ENABLED`, including editor types, import plugins,
-  and `[Tool]` scripts.
+Every variant also comes in [double precision](#double-precision); `TwoDogVariant` stays the same.
 
 ## Selecting a Variant
 
-`TwoDogVariant` defaults to `debug` in Debug, `editor` in Editor, and `release`
-for Release and other configurations. Set it explicitly to override that mapping:
+`TwoDogVariant` defaults to `debug` in Debug, `editor` in Editor, and `release` in Release and other configurations. Override it explicitly in your host `.csproj` when needed:
 
 ```xml
 <Project Sdk="Microsoft.NET.Sdk">
@@ -42,15 +35,7 @@ for Release and other configurations. Set it explicitly to override that mapping
 </Project>
 ```
 
-The platform meta package includes all three desktop variants, so you do not
-need extra package references to select a variant.
-
-Web hosts use `TwoDogWebVariant` with the same configuration mapping. The
-`2dog.browser-wasm` package restores both debug and release natives. If the
-selected payload is missing, the build fails. Web and Android do not support the editor
-variant: use Debug or Release, or explicitly select a supported variant.
-
-Without an explicit variant override, use the configuration in the usual way:
+Desktop platform meta-packages include all three variants, so no extra package references are required. Without an explicit override, select the variant through the build configuration:
 
 ```bash
 dotnet run -c Debug
@@ -58,123 +43,36 @@ dotnet publish -c Release
 dotnet test -c Editor
 ```
 
-See [Configuration](./configuration) for the property and package reference.
+Web hosts use `TwoDogWebVariant` with the same configuration mapping (`2dog.browser-wasm` restores both `debug` and `release` natives; missing payloads fail the build). Web, Android, iOS, and mobile MAUI targets do not support the `editor` variant – use `Debug` or `Release`, or explicitly set a supported variant.
+
+See [Configuration](/configuration) for full property and package details.
 
 ## Double Precision
 
-Reference `2dog.engine.double` in the host and `2dog.godotsharp.double` in
-every game or library that uses Godot APIs. Editor builds also use
-`2dog.godotsharp.editor.double`. Rebuild those projects against the matching
-bindings; single- and double-precision Godot types cannot be mixed.
+Reference `2dog.engine.double` in the host and `2dog.godotsharp.double` in every game or library using Godot APIs (plus `2dog.godotsharp.editor.double` for Editor builds). Rebuild all Godot-dependent projects against the matching bindings – single- and double-precision types cannot be mixed.
 
 ```xml
 <PackageReference Include="2dog.engine.double" Version=":2dog-version:" />
 ```
 
-Keep `2dog.avalonia`, `2dog.blazor`, `2dog.qt`, `2dog.xunit`, `2dog.nunit` and
-`2dog.repl` under their ordinary names. `2dog.gdunit` becomes `2dog.gdunit.double`. 2dog selects the native dependencies automatically.
-If you reference them explicitly, append `.double` to the entire ID, such as
-`2dog.win-x64.release.double`. 
+Integration packages that do not expose precision-dependent ABIs keep their ordinary names: `2dog.avalonia`, `2dog.blazor`, `2dog.qt`, `2dog.xunit`, `2dog.nunit`, `2dog.repl`, `2dog.android`, `2dog.ios`, and `2dog.maui`. `2dog.gdunit` becomes `2dog.gdunit.double`. Native dependencies are selected automatically; if referenced explicitly, append `.double` to the full package ID (for example, `2dog.win-x64.release.double`).
 
 ::: danger GDExtensions + Double Precision
-Use only GDExtensions that are built for the same precision as the engine.
-In double precision, vectors and other math types use 64-bit floats, so an
-extension built for the other precision reads them wrongly.
+Use only GDExtensions compiled for the same precision as the engine. In double precision, vectors and other math types use 64-bit floats, so mismatched extensions corrupt data.
 :::
-
-## Experimental WebGPU
-
-See [New Tricks: WebGPU](/configuration/new-tricks/webgpu) for supported targets,
-desktop and browser setup, fallback behavior, and source builds. For web renderer
-selection and shader baking, see
-[Forward+ and Mobile on the web](/configuration/new-tricks/web-renderers).
-
-### Adapter and shader limits
-
-See [WebGPU adapter and shader limits](/configuration/new-tricks/webgpu#adapter-and-shader-limits).
-
-### Source builds
-
-See [WebGPU source builds](/configuration/new-tricks/webgpu#source-builds).
-
-## Downloading CI Packages
-
-In a 2dog checkout, you can use the tested packages of the current branch, so
-you do not have to compile Godot. Install `uv`, the .NET SDK that
-`global.json` selects, and an authenticated GitHub CLI (`gh`). Then run:
-
-```bash
-uv run poe pull-packages
-dotnet run --project demos/showcase/showcase.2dog
-```
-
-The command imports the latest successful CI run with available packages for
-the current branch into `packages/`. Each bundle includes Windows x64, Linux
-x64, macOS arm64, browser and Android packages. It also does these steps:
-
-- It downloads the matching Godot SDK, managed APIs and source generator.
-- It refreshes only stale package versions in the `.packages/` cache of the
-  checkout.
-- It restores `2dog.tests.slnf`.
-
-Branch and pull-request builds carry a `ci.<run-id>` prerelease suffix.
-They sort above the release they follow and below the next release. Repacking
-on another attempt keeps the same version so consumer-only retries work.
-Importing refreshed artifacts replaces changed bytes in the local cache.
-Release-tag builds keep their release versions.
-The downloader records the suffix in `packages/ci-packages.props`; local
-builds use it only while the checkout's Godot and revision values still match.
-Native SDK/binding downloads use the recorded native build identity, which
-includes the build scripts and toolchain pins as well as the Godot commit.
-
-Use the same command in the checkout on each operating system.
-
-These options change what the command does:
-
-- `--run <run-id>` selects the same snapshot on several machines.
-- `--precision double` or `--precision both` adds the double-precision packages.
-- `--plan` shows the run, sizes and expiry, and does not download anything.
-- `--no-restore` imports the feed and does not restore projects.
-
-The downloader checks package versions against `Directory.Build.props` and
-the native source against the checkout's Godot submodule commit. It rejects
-incomplete feeds and empty native stubs. The selected run and package versions
-are recorded in `packages/ci-packages.json`.
-
-CI package artifacts expire after seven days. If no matching artifact remains,
-run CI again. Do not run `poe build` after you download packages, unless you want to repack.
-Without local native builds, it can replace the packages of other platforms with
-empty stubs. `dotnet build`, `dotnet run` and `dotnet test` use the downloaded
-feed directly.
-
-For a project outside the checkout, add the absolute path to `packages/` as a
-NuGet source in that project's `NuGet.Config`, and pin the versions from the
-downloaded feed. If the project previously restored different contents at
-those same versions, remove only the affected package/version directories
-from its NuGet cache before restoring.
 
 ## Editor Variants
 
-::: tip Opening the editor
-The editor variant enables editor APIs. To start the interactive editor and
-initialize the runtime singletons of the editor, such as `EditorInterface`, pass
-`--editor`:
+The `editor` variant enables editor APIs in desktop hosts. To launch the interactive editor and initialize editor singletons such as `EditorInterface`, pass `--editor`:
 
 ```bash
 dotnet run --project MyGame.2dog -c Editor -- --editor
 ```
 
-The generic host forwards these arguments and pumps the editor's main loop.
-A custom host must continue to run the engine loop. It must not assume that a
-game scene is active in editor mode.
+The generic host forwards `--editor` and pumps the editor's main loop. Custom hosts must continue pumping the engine loop and must not assume a game scene is active in editor mode.
 
-Resource import also runs separately and automatically at build time; see
-[Resource Import](./import-tool).
+Resource import runs separately at build time; see [Resource Import](/import-tool). The embedded editor's export dialog edits the presets used by `dotnet publish`, but cannot build playable executables directly – **Export Project**, **Export All**, one-click deploy, and `--export-release`/`--export-debug` are disabled inside a host. PCK/ZIP and patch exports remain available for resource-only packs; see [Pack export](/import-tool#pack-export).
 
-The editor's export dialog edits the presets that `dotnet publish` uses. It
-cannot build a playable game, because the host does that. For this reason,
-Export Project, Export All, one-click deploy and
-`--export-release`/`--export-debug` are not available inside a host. PCK/ZIP and patch exports remain and contain
-resources only; see [Pack export](./import-tool#pack-export).
-:::
+## Experimental WebGPU
 
+See [New Tricks: WebGPU](/configuration/new-tricks/webgpu) for supported targets, desktop and browser setup, fallback behavior, adapter/shader limits, and source builds. For web renderer selection and shader baking, see [Forward+ and Mobile on the web](/configuration/new-tricks/web-renderers).

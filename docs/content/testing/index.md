@@ -7,83 +7,75 @@ keywords: "Godot unit testing, Godot C# unit testing"
 
 # Testing
 
-Load scenes, click buttons, and check signals from a normal .NET test runner.
-2dog starts a real Godot engine for your tests, so they use your game's scripts
-and resources.
+Load scenes, click buttons, and assert signals from `dotnet test`. 2dog runs a real embedded Godot engine, so tests exercise your game's scripts and resources.
 
 ![Illus. Moritz Voss: a white anthro dog in a hacker hoodie and their robot dog sniffing the ground](../img/2dog-investigation.png)
 *"Find those bugs, wherever they hide."*
 
-2dog supports several popular test frameworks. It also provides generic
-fixtures if you need a different setup.
-
 ## Choose your framework
 
-Test hosts are opt-in. To add one, choose `--xunit`, `--gdunit` or `--nunit`.
+Test hosts are opt-in: add one with `dnx 2dog add --xunit`, `--nunit`, or `--gdunit`. For custom runners, build on [`FixtureBase`](/api/fixture-base).
 
 :::: columns
-::: column xUnit
+::: column xUnit (C#)
 - Headless and rendering collections
-- One engine shared across several test classes
-- Custom engine arguments
-- Combinatorial and pairwise rows through `TestMatrix`
-- Windowed tests on macOS through the main-thread runner
+- Shares one engine across test classes
+- Windowed macOS tests via main-thread runner
+- `TestMatrix` combinatorial and pairwise rows
 :::
-::: column NUnit
-- Headless fixtures on all desktop platforms
-- Rendering fixtures on Windows and Linux
-- One engine per test class or parameterized fixture
+::: column NUnit (C#)
+- Headless on all desktop platforms; rendering on Windows and Linux
+- One engine per fixture class or `[TestFixture(...)]`
 - Async setup and teardown hooks
-- Built-in combinatorial and pairwise test cases
+- Built-in `[Combinatorial]` and `[Pairwise]`
+:::
+::: column GdUnit (GDScript)
+- Runs GDScript suites headlessly via `dotnet test`
+- Supports pure GDScript games and scenes with C# components
+- Imports an isolated private copy of your project per run
+- Ships a pinned official GdUnit release
 :::
 ::::
 
-Both integrations provide frame waits, signal expectations, input simulation,
-async lifecycle support, and automatic checks for Godot errors and warnings.
+Both C# integrations (xUnit and NUnit) provide frame waits, signal expectations, input simulation, async lifecycle support, and automatic Godot error checks.
 
-::: details Minor differences
+::: details xUnit vs. NUnit differences
 | Capability | xUnit | NUnit |
-| --- | --- | --- |
-| Engine shared across test classes | Collection fixture | One engine per fixture; no cross-class sharing |
-| Rendering on macOS | Main-thread runner included | Needs a dedicated runner; use headless tests for now |
+|------------|-------|-------|
+| Engine shared across classes | Collection fixture | One engine per fixture class |
+| Rendering on macOS | Main-thread runner included | Headless only; use xUnit for windowed macOS tests |
 | Class-wide configuration matrix | Separate fixture types and collections | `[TestFixture(...)]` |
 | Method input combinations | `TestMatrix` with `[MemberData]` | `[Combinatorial]` and `[Pairwise]` |
 :::
 
 ## Test runners
 
-All three hosts that 2dog sets up run on Microsoft.Testing.Platform (MTP):
+All three hosts run on Microsoft.Testing.Platform (MTP):
 
-| Host   | MTP integration                                            | Setup                                                          |
-|--------|------------------------------------------------------------|----------------------------------------------------------------|
-| GdUnit | 2dog's framework drives the embedded GDScript runner       | [Configuration](/configuration/gdunit)                         |
-| NUnit  | Official NUnit adapter bridge                              | [Configuration](/configuration/nunit#microsofttestingplatform) |
-| xUnit  | Upstream xUnit runner with 2dog's owner-thread entry point | [Configuration](/configuration/xunit#microsofttestingplatform) |
+| Host | MTP integration | Setup |
+|------|-----------------|-------|
+| xUnit | Upstream xUnit runner with 2dog's owner-thread entry point | [xUnit configuration](/configuration/xunit#microsoft-testing-platform) |
+| NUnit | Official NUnit adapter bridge | [NUnit configuration](/configuration/nunit#microsoft-testing-platform) |
+| GdUnit | 2dog's MTP adapter driving the embedded GDScript runner | [GdUnit configuration](/configuration/gdunit#select-the-runner) |
 
-When you set up a test host, 2dog creates a root `global.json` that selects
-MTP. If the project already has a `global.json`, 2dog does not change it. Run
-`dotnet test` from the project root to run every test host. To select MTP in
-your own `global.json`, add:
+Adding a test host creates a root `global.json` (leaving any existing file untouched) so plain `dotnet test` runs every host on MTP:
 
 ```json
 { "test": { "runner": "Microsoft.Testing.Platform" } }
 ```
 
-If a host or a `global.json` still uses VSTest, [`2dog doctor`](/cli/doctor)
-reports it with the check `layout.test-runner`. See Microsoft's [`dotnet test` guide](https://learn.microsoft.com/dotnet/core/testing/unit-testing-with-dotnet-test)
-for runner selection and options such as `--coverage`.
+[`2dog doctor`](/cli/doctor) flags stale VSTest setups (`layout.test-runner`). See Microsoft's [`dotnet test` guide](https://learn.microsoft.com/dotnet/core/testing/unit-testing-with-dotnet-test) for runner options such as `--coverage`.
 
 ## Find a guide
 
-| Task                                                | Guide                                                                                      |
-|-----------------------------------------------------|--------------------------------------------------------------------------------------------|
-| Set up a test project                               | [xUnit](./xunit) or [NUnit](./nunit)                                                       |
-| Run GDScript suites through `dotnet test`           | [GdUnit](./gdunit)                                                                         |
-| Wait for frames, check signals, or verify deletion  | [Writing engine tests](./writing-tests)                                                    |
-| Click controls or send keyboard events              | [Simulating input](./input)                                                                |
-| Change packages, build variants, or import settings | [xUnit configuration](/configuration/xunit) or [NUnit configuration](/configuration/nunit) |
+| Task | Guide |
+|------|-------|
+| Write C# tests | [xUnit](/testing/xunit) or [NUnit](/testing/nunit) |
+| Run GDScript suites through `dotnet test` | [GdUnit](/testing/gdunit) |
+| Wait for frames, check signals, or verify deletion | [Writing engine tests](/testing/writing-tests) |
+| Click controls or send keyboard events | [Simulating input](/testing/input) |
+| Configure packages, variants, or runner options | [xUnit](/configuration/xunit), [NUnit](/configuration/nunit), or [GdUnit](/configuration/gdunit) |
 
-::: tip Keep simple tests simple
-Code that does not use Godot can stay in ordinary unit tests. Use an engine
-fixture when the behavior depends on scenes, resources, or Godot's main loop.
+::: tip Keep pure logic tests lightweight
+Code that does not touch Godot can stay in ordinary unit tests. Use a 2dog fixture only when behavior depends on scenes, resources, or Godot's main loop.
 :::

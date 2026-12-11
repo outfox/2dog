@@ -8,12 +8,13 @@ tagline: "Learn how test fixtures own a Godot instance for your tests."
 
 Each fixture starts and owns one Godot engine for the tests that use it.
 
-| Type                                                        | Use                                                                                        |
-|-------------------------------------------------------------|--------------------------------------------------------------------------------------------|
-| [`HeadlessFixture`](#headlessfixture)                       | Starts Godot with `--headless`; the usual fixture for game logic, scenes, resources and CI |
-| [`Fixture`](#fixture)                                       | Starts Godot with rendering, for tests that need a display, rendered frames or windows     |
-| [`FixtureBase`](#fixturebase)                               | Base class; derive from it to pass other Godot arguments                                   |
-| [`HeadlessCollection`, `RenderingCollection`](#collections) | Non-parallel xUnit collections that share one fixture                                      |
+| Type | Package | Use |
+|------|---------|-----|
+| [`HeadlessFixture`](#headlessfixture) | `2dog.engine` | Starts Godot with `--headless`; default for logic, scenes, resources, and CI |
+| [`Fixture`](#fixture) | `2dog.engine` | Starts Godot with rendering, for displays, rendered frames, or windows |
+| [`FixtureBase`](#fixturebase) | `2dog.engine` | Base class; derive from it to pass custom Godot arguments |
+| [`HeadlessCollection`, `RenderingCollection`](#collections) | `2dog.xunit` | Non-parallel xUnit collections sharing one fixture across test classes |
+| [`GodotTestFixture`, `GodotRenderingTestFixture`](#nunit-fixtures) | `2dog.nunit` | Sequential NUnit base classes owning one engine per fixture class |
 
 ## `FixtureBase` {#fixturebase}
 
@@ -24,59 +25,32 @@ public abstract class FixtureBase : IDisposable
 **Package:** `2dog.engine`  
 **Namespace:** `twodog.Testing`
 
-The constructor resolves the Godot project directory, preloads game assemblies,
-and starts the engine without its configured main scene.
-
-### Constructor
+Resolves the Godot project directory, preloads game assemblies, enables error capture, and starts Godot without its configured main scene.
 
 ```csharp
 protected FixtureBase(params string[] cmdLineArgs)
 ```
 
-Passes each argument to Godot unchanged. One process supports either headless
-or rendering fixtures, not both. The constructor rejects a change from one mode
-to the other.
+Passes arguments to Godot unchanged. One process supports either headless or rendering fixtures, not both; switching modes throws `InvalidOperationException`.
 
 ### Properties
 
-| Property        | Type                       | Description                                                       |
-|-----------------|----------------------------|-------------------------------------------------------------------|
-| `Engine`        | `twodog.Engine`            | Engine owned by the fixture                                       |
-| `GodotInstance` | `Godot.GodotInstance`      | Borrowed compatibility handle                                     |
-| `Tree`          | `Godot.SceneTree`          | Active scene tree                                                 |
-| `Errors`        | `twodog.GodotErrorLog`     | Errors and warnings Godot reported and no test consumed yet       |
-| `Input`         | `twodog.Testing.TestInput` | Input server events, viewport routing and control-position clicks |
+| Property | Type | Description |
+|----------|------|-------------|
+| `Engine` | `twodog.Engine` | Engine owned by the fixture |
+| `GodotInstance` | `Godot.GodotInstance` | Borrowed compatibility handle |
+| `Tree` | `Godot.SceneTree` | Active scene tree |
+| `Input` | `twodog.Testing.TestInput` | Control clicks, viewport routing, and input-server events ([Simulating input](/testing/input)) |
+| `Errors` | `twodog.GodotErrorLog` | Unconsumed Godot errors and warnings reported since startup |
+| `CheckErrorsOnDispose` | `bool` | When `true`, fails disposal if errors remain in `Errors` (enabled by `2dog.xunit`) |
 
-### `Input`
+### `Errors` {#errors}
 
-Use `Input.Click(control)` to aim at a control through its viewport's input
-router. Foreground controls and viewport input
-suppression keep their normal behavior. `PushToViewport` routes custom events
-locally. `Send` uses the input server and also updates the global polling
-state. Call these on the engine's owner thread. See
-[Simulating Input](/testing/input) for examples and the distinction between modes.
-
-### `Errors`
-
-The fixture starts its engine with `CaptureErrors` enabled. Every error and warning that Godot reports goes to
-`Errors`: `push_error`, failed engine checks, and exceptions that Godot catches in C# callbacks. With
-`2dog.xunit` or `2dog.nunit`, a test fails if any errors or warnings remain in `Errors` after it. A test that
-expects an error consumes it and asserts its text:
-
-```csharp
-godot.Errors.Expect("Health must not be negative");
-```
-
-`Drain()` returns and clears the log without asserting anything.
+Starts the engine with `CaptureErrors = true`. `2dog.xunit` and `2dog.nunit` fail tests that leave unconsumed errors or warnings in `Errors`. Use `Errors.Expect("substring")` to consume and assert expected reports, or `Errors.Drain()` to clear them; see [Expect Godot errors](/testing/writing-tests#expect-godot-errors).
 
 ### `Dispose`
 
-```csharp
-public void Dispose()
-```
-
-Disposes the `Engine` that the fixture owns. Let the test framework call this
-at the end of the fixture lifetime.
+Disposes the owned `Engine` and, when `CheckErrorsOnDispose` is `true`, throws `GodotErrorException` if unconsumed errors remain. Let the test framework invoke it.
 
 ## `HeadlessFixture` {#headlessfixture}
 
@@ -84,7 +58,7 @@ at the end of the fixture lifetime.
 public class HeadlessFixture : FixtureBase
 ```
 
-Starts Godot with `--headless`. Use it for game logic, scenes, resources and CI.
+Starts Godot with `--headless`.
 
 ## `Fixture` {#fixture}
 
@@ -92,8 +66,7 @@ Starts Godot with `--headless`. Use it for game logic, scenes, resources and CI.
 public class Fixture : FixtureBase
 ```
 
-Starts Godot with rendering enabled, for tests that need a display, rendered
-frames or window behavior.
+Starts Godot with rendering enabled.
 
 ## xUnit Collections {#collections}
 
@@ -105,28 +78,9 @@ public class RenderingCollection : ICollectionFixture<Fixture>
 **Package:** `2dog.xunit`  
 **Namespace:** `twodog.Testing.Xunit`
 
-Each collection is non-parallel and shares one fixture across its test classes.
-The package compiles the definitions into your test assembly so xUnit can
-discover them. Remove the nodes and other state that each test adds, so that
-they do not affect the next test.
+Compiled into your test assembly for xUnit discovery. Each collection is non-parallel and shares one fixture across its test classes; see [Testing with xUnit](/testing/xunit).
 
-```csharp
-using twodog.Testing;
-using twodog.Testing.Xunit;
-using Xunit;
-
-[Collection<HeadlessCollection>]
-public class SceneTests(HeadlessFixture godot)
-{
-    [Fact]
-    public void SceneTree_IsRunning() => Assert.NotNull(godot.Tree.Root);
-}
-```
-
-### Custom collection
-
-To pass other Godot arguments, derive from `FixtureBase`. Define a non-parallel
-collection for the new fixture, because Godot is not thread-safe.
+To pass custom Godot arguments, derive from `FixtureBase` and define a non-parallel collection:
 
 ```csharp
 using twodog.Testing;
@@ -135,6 +89,18 @@ using Xunit;
 public class OpenGl3Fixture()
     : FixtureBase("--rendering-driver", "opengl3");
 
-[CollectionDefinition(nameof(OpenGl3Collection), DisableParallelization = true)]
+[CollectionDefinition(DisableParallelization = true)]
 public class OpenGl3Collection : ICollectionFixture<OpenGl3Fixture>;
 ```
+
+## NUnit Fixtures {#nunit-fixtures}
+
+```csharp
+public abstract class GodotTestFixture
+public abstract class GodotRenderingTestFixture : GodotTestFixture
+```
+
+**Package:** `2dog.nunit`  
+**Namespace:** `twodog.Testing.NUnit`
+
+Sequential NUnit base classes exposing `EngineFixture` (`FixtureBase`); override `CreateFixture()` for custom arguments. See [Testing with NUnit](/testing/nunit).

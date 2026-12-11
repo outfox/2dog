@@ -4,61 +4,38 @@ description: "Choose which version of the 2dog tool to run and keep your project
 tagline: "Learn how to pin the 2dog tool and keep your package versions steady."
 ---
 
-# Pinning a specific Version
+# Pinning a tool version
 
-2dog already pins your project to a specific version in
-`Directory.Build.props`. You can edit this file manually.
-
-You can also choose the version of the **2dog tool** that you run. Separately,
-you can choose the version of the **2dog packages** that the tool uses.
+`2dog` pins your project's package versions in `Directory.Build.props`. Independently, you can choose which version of the `2dog` CLI to run with `dnx`.
 
 ## Run a specific tool version
 
-Add `@` and the version number after `2dog`:
+Append `@<version>` after `2dog` (if not cached locally, `dnx` downloads it):
 
 ```bash
 dnx 2dog@:2dog-version: doctor
-```
-Replace the number with the version that you want to use. This example runs
-`doctor` from that release of the tool. If that release is not on your computer,
-`dnx` downloads it.
-
-Use the same syntax with other commands. For example, this command previews a
-project update with the selected tool version:
-
-```bash
 dnx 2dog@:2dog-version: update --dry-run
 ```
 
-Remove `--dry-run` to apply the update. To move back to an older release,
-pin a tool from that release. Older tools that predate downgrade support
-may refuse when they find a newer version in the project.
-See [update](/cli/update) for details.
+Remove `--dry-run` to apply the update. To downgrade a project, pin an older tool release (older releases that predate downgrade support may refuse when they detect newer packages). See [`2dog update`](/cli/update) for details.
 
 ## Godot prereleases
 
-`dnx 2dog` runs the newest release. 2dog also ships prereleases for Godot betas
-and release candidates: their versions end in Godot's status, such as
-`4.8.0.156-beta2` for Godot 4.8 beta 2. Pin one with `@` like any other version. Its `doctor` and
-`update` then stay on that Godot version: they offer its later prereleases and
-its release, never the next Godot version's previews.
+`dnx 2dog` runs the latest stable release. Prereleases for Godot betas and release candidates carry Godot's suffix (for example, `4.8.0.156-beta2`) and can be pinned with `@`. Their `doctor` and `update` stay on that Godot line – offering later prereleases and its final release, never previews for the next Godot version.
 
 ## Print the version
 
-Use the `version` command to show the tool's version and its package versions:
+Use the `version` subcommand under `dnx`:
 
 ```bash
 dnx 2dog@:2dog-version: version
 ```
 
-`--version` belongs to `dnx` and **chooses** the tool version.
-`version` is a 2dog command and **prints** version information.
-See the [version command reference](/cli/version) for the output format.
+`dnx` consumes `--version <version>` itself to choose which tool package version to run; use `2dog version` to print version details (when installed globally, `2dog --version` is equivalent). See [`2dog version`](/cli/version) for the output format.
 
 ## Keep the project's package versions
 
-Projects created by 2dog store their package versions in `Directory.Build.props`.
-For example:
+Projects store shared package versions in `Directory.Build.props` and reference `$(TwoDogVersion)` (and sibling properties) in host `.csproj` files:
 
 ```xml
 <Project>
@@ -68,8 +45,4 @@ For example:
 </Project>
 ```
 
-This is a shortened example; keep the other version properties in your file.
-Projects use `$(TwoDogVersion)` in their package references.
-
-Only `2dog update` changes this value. This value does not select the tool that
-`dnx` runs. To select the tool, use `@version`.
+Keep the other version properties in your file; you can edit them manually. `2dog update` rewrites these values to the running tool's versions, and `2dog add` also raises an existing version block to match (never lowers it). `Directory.Build.props` does not control which tool version `dnx` runs – use `@<version>` for that.

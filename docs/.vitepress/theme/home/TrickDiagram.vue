@@ -19,31 +19,32 @@ defineProps<{ name: Diagram }>()
 
 <template>
   <svg class="trick-svg" viewBox="0 0 240 120" width="240" height="120" aria-hidden="true">
-    <!-- A link on a page opens the game's window, where the host's UriOpened handler loads the level. -->
+    <!-- A link on a page opens the game's window, where the host's UriOpened handler joins the lobby. -->
     <template v-if="name === 'uri'">
       <g class="c-mute">
-        <rect class="f" x="8" y="18" width="116" height="84" rx="4" />
-        <path class="s" d="M16 34 H86 M16 46 H104 M16 86 H72" />
-        <rect class="f" x="146" y="18" width="86" height="84" rx="4" />
-        <path class="s" d="M146 28 H232" />
+        <rect class="f" x="6" y="18" width="124" height="84" rx="4" />
+        <path class="s" d="M14 34 H86 M14 46 H106 M14 86 H72" />
+        <rect class="f" x="148" y="18" width="86" height="84" rx="4" />
+        <path class="s" d="M148 28 H234" />
       </g>
       <g class="c-hot">
-        <text x="13" y="68">mygame://level/2</text>
-        <path class="s" d="M13 72 H119" />
-        <path class="s flow" d="M126 66 H142" />
-        <path class="s" d="M138 62 l4 4 -4 4" />
+        <text class="sm" x="11" y="68">mygame://join/lucky</text>
+        <path class="s" d="M11 72 H125" />
+        <path class="s flow" d="M132 66 H146" />
+        <path class="s" d="M142 62 l4 4 -4 4" />
       </g>
       <g class="c-net">
-        <rect class="f" x="152" y="36" width="74" height="20" rx="4" />
-        <text x="189" y="50" text-anchor="middle">UriOpened</text>
+        <rect class="f" x="154" y="33" width="74" height="19" rx="4" />
+        <text x="191" y="46" text-anchor="middle">UriOpened</text>
       </g>
       <g class="c-hot">
-        <path class="s flow" d="M189 58 V70" />
-        <path class="s" d="M185 66 l4 4 4 -4" />
+        <path class="s flow" d="M191 54 V64" />
+        <path class="s" d="M187 60 l4 4 4 -4" />
       </g>
       <g class="c-scene">
-        <rect class="f" x="160" y="74" width="58" height="22" rx="3" />
-        <text x="189" y="89" text-anchor="middle">level 2</text>
+        <rect class="f" x="154" y="66" width="74" height="30" rx="3" />
+        <text class="sm" x="191" y="78" text-anchor="middle">join lobby</text>
+        <text class="sm" x="191" y="91" text-anchor="middle">'lucky'</text>
       </g>
     </template>
 
@@ -324,5 +325,9 @@ defineProps<{ name: Diagram }>()
   font-family: var(--vp-font-family-mono), monospace;
   font-size: 11px;
   fill: currentColor;
+}
+
+.trick-svg text.sm {
+  font-size: 10px;
 }
 </style>

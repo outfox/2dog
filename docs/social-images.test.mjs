@@ -105,7 +105,7 @@ test('rejects taglines that do not fit instead of cutting the invitation short',
   );
 });
 
-test('uses the proportional Inter font instead of silently falling back to a system font', async () => {
+test('uses the proportional Atkinson Hyperlegible font instead of silently falling back to a system font', async () => {
   const headingWidth = async (title) => {
     const image = await renderSocialImage(undefined, { title });
     const { data, info } = await sharp(image).extract({ left: 64, top: 168, width: 576, height: 160 })

@@ -8,27 +8,23 @@ keywords: "Godot xUnit, Godot C# unit testing"
 # xUnit
 
 The xUnit host is a .NET test project that runs your game in a real Godot
-engine. The setup uses a headless fixture; rendering is available too.
+engine. It defaults to a headless fixture; rendering fixtures are also
+available.
+
+::: info It's what we use!
+**⤜outfox⤏** tests primarily on xUnit in production. *It slaps*!
+:::
 
 ![Illus. Moritz Voss: a white anthro dog in a hacker hoodie and their robot dog sniffing the ground](../img/2dog-investigation.png)
-
-::: tip It's what we use!
-**⤜outfox⤏** tests primarily on xUnit in production, it's great! :thumbsup:
-:::
 
 Run these commands from your Godot project directory:
 
 ```bash
 dnx 2dog add --xunit
-dotnet test MyGame.xunit
+dotnet test --project MyGame.xunit
 ```
 
 Start with `MyGame.xunit/BasicTests.cs`, then follow
-[Testing with xUnit](/testing/xunit) to write your own tests.
-See [xUnit configuration](/configuration/xunit) for build settings.
-
-::: info Existing test projects
-Older `.tests` hosts and hosts with custom names still work. Use their
-existing paths with `dotnet test`. `2dog add` and `2dog update` do not rename
-them.
-:::
+[Testing with xUnit](/testing/xunit) to write tests. Older `.tests` or
+custom-named test hosts keep working with their existing paths. See
+[xUnit Configuration](/configuration/xunit).

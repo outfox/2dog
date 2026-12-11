@@ -6,58 +6,25 @@ tagline: "Learn why one Godot runs per load context, and how to restart it."
 
 # Single Godot Instance Per Load Context
 
-Only one Godot instance may run in an assembly load context at a time. Starting
-a second instance throws `InvalidOperationException`:
+Only one Godot instance can run in an assembly load context at a time. Starting a second instance throws `InvalidOperationException`:
 
 ```csharp
 using var engine1 = new Engine("MyGame");
 engine1.Start();
 
 using var engine2 = new Engine("MyGame");
-engine2.Start(); // Throws InvalidOperationException.
+engine2.Start(); // Throws InvalidOperationException
 ```
 
-Sequential restart is supported, also in the browser. The
-[Blazor host](/hosts/blazor) restarts on a fresh canvas, and web hosts keep the
-runtime alive by default (`Engine.WebExitRuntimeOnQuit = false`). Any host can start a new engine after
-`Completion` completes and `Exited` fires. `Engine` owns its instance; the
-`GodotInstance` returned by `Start()` is a borrowed compatibility handle.
+## Sequential Restarts
 
-On desktop, dispose the current engine before creating another:
+Sequential restart is supported on desktop and in the browser (for example, the [Blazor host](/hosts/blazor) restarts on a fresh canvas). Dispose the running `Engine` before starting the next one – synchronously on desktop (`using` / `Dispose()`), or asynchronously in the browser (`RequestQuit()` + `await Completion`, or `await DisposeAsync()`). See [`twodog.Engine`](/api/engine) for the full shutdown and restart lifecycle.
 
-```csharp
-using (var engine = new Engine("MyGame"))
-{
-    engine.Start();
-    engine.Run();
-} // Synchronous teardown.
+Sequential restarts let test collections spin up fresh engines in one process, provided every fixture shares the same display mode. Keep headless and rendering fixtures in separate test projects (changing display modes across native restarts can crash Godot) and disable collection parallelization; see [Testing](/testing/).
 
-using var nextEngine = new Engine("MyGame");
-nextEngine.Start();
-```
+## Static Fields Across Restarts
 
-In a browser, teardown is asynchronous. Before you create the new `Engine`, call
-`RequestQuit()` while `Run()` pumps frames, then await `Completion`. You can
-also call `DisposeAsync()` instead.
-
-This allows xUnit collections to use fresh engines sequentially in one test
-process with the same display mode. Keep headless and rendering fixtures in
-separate test projects. A mode change across native restarts can crash Godot,
-so the fixtures reject it. Collections must disable parallelization. See
-[Testing](/testing/).
-
-Before shutdown returns, it releases every Godot object that the engine
-created. This includes wrappers that the garbage collector dropped but did not
-finalize yet. As a result, nothing from one engine is released into the next. You do not need to force a
-garbage collection between engines.
-
-A restart does not reload the game assembly. Static fields keep their values
-across engines, but the previous engine disposed every Godot object that it
-created when it shut down. As a result, a static that holds a Godot object
-throws `ObjectDisposedException` in the next engine. Examples are a `Resource`
-such as `FastNoiseLite`, a `Node` or a `PackedScene`. Create such objects per instance
-(in `_Ready`, or lazily behind `GodotObject.IsInstanceValid`), or reset them
-from `Exited`:
+Shutdown automatically releases every Godot object created by that engine (no manual GC is needed), **without** reloading the game assembly. Static fields retain references to now-disposed Godot objects (`Resource`, `Node`, `PackedScene`, etc.) and throw `ObjectDisposedException` in the next engine. Create them per instance (for example, in `_Ready`), reset them from `Engine.Exited`, or guard them with `GodotObject.IsInstanceValid`:
 
 ```csharp
 private static FastNoiseLite? _noise;
@@ -65,10 +32,6 @@ private static FastNoiseLite Noise =>
     GodotObject.IsInstanceValid(_noise) ? _noise : _noise = new FastNoiseLite();
 ```
 
-## Concurrent engines
+## Concurrent Engines
 
-The repository contains experimental `twodog.hosting*` projects and
-[hosting demos](https://github.com/outfox/2dog/tree/HEAD/demos) for concurrent
-desktop engines. They are not published NuGet packages: each engine needs its
-own assembly load context and physical native library copy. CWD, environment
-variables and signal handlers remain process-global; macOS hosting is unsupported.
+The repository includes experimental, unpublished `twodog.hosting*` projects for concurrent desktop engines. Each instance requires its own `AssemblyLoadContext` and physical copy of `libgodot`; CWD, environment variables, and signal handlers remain process-global, and macOS hosting is unsupported.

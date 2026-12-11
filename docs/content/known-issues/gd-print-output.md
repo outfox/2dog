@@ -1,56 +1,45 @@
 ---
 title: GD.Print in Tests
-description: "Why GD.Print output is hidden during dotnet test, how to make it visible, and why ITestOutputHelper is the recommended pattern."
+description: "Why GD.Print output is hidden during dotnet test, how to make it visible, and why framework test output APIs are recommended."
 tagline: "Missing GD.Print output in your tests? Learn how to see it again."
 ---
 
-# GD.Print Output Not Visible in Tests
+# `GD.Print` Output Not Visible in Tests
 
-`GD.Print` prints nothing under `dotnet test`. The output exists; the runner hides it.
+`GD.Print` writes to stdout via Godot's native `OS::print()`. Under `dotnet test`, Microsoft.Testing.Platform (MTP) hides raw test-host stdout by default – across xUnit, NUnit, and GdUnit hosts – and because the stream is process-global, it mixes with engine and fixture logs rather than attaching to a specific test.
 
-## Why This Happens
+## Seeing Raw `GD.Print` Output
 
-`GD.Print` writes to stdout through Godot's native `OS::print()`. `dotnet test`
-hides test-host stdout by default. The stream is global, so the output also mixes
-with engine and fixture logs and does not belong to a specific test.
-
-## Making GD.Print Visible
-
-Test hosts that 2dog sets up run on Microsoft.Testing.Platform (MTP), so each
-one is an executable. Run it directly to see its stdout in the terminal:
+Every 2dog test host is an MTP executable. Run it directly to see full stdout (including `GD.Print`, engine, and fixture logs):
 
 ```bash
-dotnet run --project MyGame.xunit
+dotnet run --project MyGame.xunit    # or MyGame.nunit / MyGame.gdunit
 ```
 
-Your messages appear in the test-host stream, mixed with engine and fixture
-logs.
+## Prefer Per-Test Output APIs
 
-## Use ITestOutputHelper instead
+For output tied to individual tests (visible in failure reports and IDE test explorers without engine noise):
 
-To write output from a test, use xUnit's `ITestOutputHelper`:
+- **xUnit:** inject `ITestOutputHelper`:
 
-```csharp
-[Collection<HeadlessCollection>]
-public class MyTests(HeadlessFixture godot, ITestOutputHelper output)
-{
-    [Fact]
-    public void MyTest()
-    {
-        var node = godot.Tree.Root;
+  ```csharp
+  [Collection<HeadlessCollection>]
+  public class MyTests(HeadlessFixture godot, ITestOutputHelper output)
+  {
+      [Fact]
+      public void MyTest()
+      {
+          var node = godot.Tree.Root;
+          output.WriteLine(node.GetPath()); // Instead of GD.Print(...)
+      }
+  }
+  ```
 
-        // Instead of: GD.Print(node.GetPath());
-        output.WriteLine(node.GetPath());
-    }
-}
-```
+  To stream it live during `dotnet test`, pass `--show-live-output on`:
 
-The output then belongs to that test. It appears in the failure report and in
-the IDE test explorer, without engine logs around it. To watch it while
-tests run, pass xUnit's `--show-live-output on`:
+  ```bash
+  dotnet test --project MyGame.xunit --show-live-output on
+  ```
 
-```bash
-dotnet test --project MyGame.xunit --show-live-output on
-```
-
-`GD.Print` stays what it is, a runtime debugging aid.
+- **NUnit:** use `TestContext.Out.WriteLine(...)` (attached to the test result) or `TestContext.Progress.WriteLine(...)` (live progress).
+- **GdUnit:** run the host directly with `dotnet run --project MyGame.gdunit` when inspecting `print()` / `GD.Print` output.

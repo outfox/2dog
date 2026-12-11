@@ -61,7 +61,7 @@ function escapeMarkup(text) {
 // Pango cannot use our WOFF2 files directly. Decode the same vendored fonts into
 // the ignored build cache so card typography does not depend on system fonts.
 function textFont(bold) {
-  const name = bold ? 'Inter_Bold' : 'Inter_Regular';
+  const name = bold ? 'AtkinsonHyperlegible-Bold' : 'AtkinsonHyperlegible-Regular';
   if (!fontFiles.has(name)) {
     fontFiles.set(name, (async () => {
       const source = await readFile(join(fonts, `${name}.woff2`));
@@ -89,7 +89,7 @@ async function renderText(text, size, { bold = false, color = '#f5f8fc', width =
   return sharp({ text: {
     // language=XML
     text: `<span foreground="${color}" letter_spacing="${tracking * 1024}">${escapeMarkup(text)}</span>`,
-    font: `Inter ${bold ? 'Bold ' : ''}${size}`,
+    font: `Atkinson Hyperlegible ${bold ? 'Bold ' : ''}${size}`,
     fontfile: await textFont(bold),
     width,
     wrap: 'word-char',

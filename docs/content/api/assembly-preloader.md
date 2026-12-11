@@ -17,8 +17,8 @@ public static class AssemblyPreloader
 **Namespace:** `twodog.fixture`
 
 ::: info Advanced API
-The supplied fixtures call this automatically. Use it only in a custom host
-that references game types directly and does not use `FixtureBase`.
+`FixtureBase` calls this automatically. Use it only in a custom host that
+references game types directly without `FixtureBase`.
 :::
 
 ## `PreloadGameAssemblies`
@@ -27,29 +27,27 @@ that references game types directly and does not use `FixtureBase`.
 public static void PreloadGameAssemblies(string projectPath)
 ```
 
-Finds compiled game assemblies under the project's
-`.godot/mono/temp/bin/{Configuration}` directory and loads them into the default
-context. This stops Godot's plugin context from loading the same game type again with a
-second type identity.
+Loads compiled game assemblies from `.godot/mono/temp/bin/{Configuration}` into
+the default context so Godot's plugin context does not load a second copy with a
+different type identity.
 
 When the host references the game project, the preloader loads the host's own
-copy, so it always matches the host's build configuration. It ignores the
-outputs of other configurations and the leftovers of renamed projects. If the
-host does not reference the game project, the preloader loads the first of the
-`Debug`, `Release` and `Editor` folders that contains assemblies.
+build output and skips other configurations or stale renamed assemblies.
+Otherwise it loads the first non-empty folder in `Debug`, `Release`, `Editor`
+order.
 
 | Parameter     | Description                          |
 |---------------|--------------------------------------|
 | `projectPath` | Directory containing `project.godot` |
 
-Call it before `Engine.Start()`. In the browser, it returns and does nothing.
-It writes discovery and load failures to the console and does not throw them.
-If one assembly fails to load, it still loads the others.
+Call before `Engine.Start()`. No-op in the browser. Discovery and load failures
+are logged to the console rather than thrown, and one failed assembly does not
+skip the rest.
 
 ```csharp
 var projectDir = twodog.Engine.ResolveProjectDir();
 AssemblyPreloader.PreloadGameAssemblies(projectDir);
 
-using var engine = new twodog.Engine("MyGame", args: ["--headless"]);
+using var engine = new twodog.Engine("MyGame", projectDir, "--headless");
 engine.Start();
 ```

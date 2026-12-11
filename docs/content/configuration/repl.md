@@ -1,63 +1,45 @@
 ---
 title: REPL Configuration
-description: "Configure REPL native variants, headless runs, local connections and publishing."
+description: "Configure REPL native variants, headless runs, local connections, and publishing."
 tagline: "Learn how to configure the C# REPL for headless runs and publishing."
 ---
 
 # REPL Configuration
 
-`MyGame.repl/` references your game, `2dog.repl` and `2dog.engine`. For
-double precision, use `2dog.engine.double`. Submissions use the bindings that
-the host has loaded. The [global settings](/configuration#properties) also apply.
-
-Debug (the default), Editor and Release select the matching
-[native variant](/build-variants).
+Set properties in `MyGame.repl/MyGame.repl.csproj`, which references your game, `2dog.repl`, and `2dog.engine` (or `2dog.engine.double`). Submissions compile against the bindings loaded by the host.
+[Global settings](/configuration#properties) control the game directory, resource import, analyzers, and [native variant](/build-variants) (`Debug`, `Editor`, or `Release`):
 
 ```bash
 dotnet run --project MyGame.repl -c Editor
 dotnet run --project MyGame.repl -- --headless
 ```
 
-The Editor configuration uses the editor natives, but it does not open the
-Godot editor. Arguments after
-`--` go to Godot, except the connection options below.
+The `Editor` configuration loads editor natives without opening the Godot editor. Arguments after `--` pass to Godot, except the connection flags below.
 
 ## Local connections
 
-Start a host, then attach from another terminal with [`2dog repl`](/cli/repl):
+Listen on a local named pipe and attach with [`2dog repl`](/cli/repl):
 
 ```bash
 dotnet run --project MyGame.repl -- --repl-listen mygame
-```
-
-```bash
 2dog repl --pipe mygame
 ```
 
-| Host option           | Behavior                                                                |
-|-----------------------|-------------------------------------------------------------------------|
-| `--repl-listen NAME`  | Accept sessions over a local named pipe; keep running after stdin ends. |
-| `--repl-connect NAME` | Connect to that host without starting another engine.                   |
+| Host option | Behavior |
+| --- | --- |
+| `--repl-listen NAME` | Accept sessions over a local named pipe; stay alive after stdin closes |
+| `--repl-connect NAME` | Connect to a listening host without starting another engine (5s timeout; no Godot args) |
 
-Use only one of these options at a time. `--repl-connect` accepts no Godot
-arguments and times out after five seconds. Custom hosts use the
-`ReplHost.Run(args, createEngine, references)` overload.
+Pass at most one option. Custom hosts can call `ReplHost.Run(args, createEngine, references)`. Each connection gets isolated variables, node selection, queue, and scratch world while sharing the engine thread and scene tree. Pipes restrict access to the current OS user, and connected clients can run arbitrary code in the host.
 
-Each connection has its own variables, node selection, queue and scratch
-world. All connections share the engine thread and the scene tree. Interactive clients have
-completion and multiline editing; redirected I/O uses plain UTF-8 text.
-`NO_COLOR` disables terminal colors.
-
-`:cancel` cancels a connection's work. EOF or `:exit` waits for submitted work
-and disconnects; an abrupt disconnect cancels work and closes its worlds.
-Local `:exit` or `tree.Quit()` stops the listening host. Pipes accept only the
-current OS user. A connected client can run any code in the host.
+Interactive clients support completion and multiline editing; redirected I/O uses plain UTF-8 text and respects `NO_COLOR`. `:cancel` aborts queued/running work; EOF or `:exit` drains and disconnects (abrupt disconnect cancels work and closes scratch worlds). Local `:exit` or `tree.Quit()` stops the listening host.
 
 ## Publishing
 
-The REPL compiles C# at runtime. `PublishAot`, `PublishTrimmed` and
-`PublishSingleFile` must be `false`:
+Because the REPL compiles C# at runtime, keep `PublishAot`, `PublishTrimmed`, and `PublishSingleFile` set to `false`:
 
 ```bash
 dotnet publish MyGame.repl -c Release
 ```
+
+See the [C# REPL host guide](/hosts/repl) for prompt commands, scratch worlds, and coding-agent workflows.
