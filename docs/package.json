@@ -14,7 +14,7 @@
     "@types/markdown-it": "$@types/markdown-it"
   },
   "scripts": {
-    "test": "node --test llms-pages.test.mjs social-metadata.test.mjs social-images.test.mjs",
+    "test": "node --test llms-pages.test.mjs social-metadata.test.mjs social-images.test.mjs shell-copy.test.mjs",
     "check": "node make-llms.mjs --check",
     "typecheck": "vue-tsc --project .vitepress/tsconfig.json",
     "predev": "node make-llms.mjs",

@@ -7,8 +7,10 @@
      arrow keys work. shortcut: browsers without :has() (before 2024) show no panel, add a v-show fallback
      if they ever matter. -->
 <script setup lang="ts">
+import { ref } from 'vue'
 import { withBase } from 'vitepress'
 import { iconUrl } from './icons'
+import { copyToClipboard, unwrapShell } from '../shell-copy.mts'
 import TrickDiagram, { type Diagram } from './TrickDiagram.vue'
 
 // `file` captions the snippet in `code`; tricks without a snippet explain the setup in `how`.
@@ -40,7 +42,7 @@ const groups: { label: string; icon: string; hue: string; tricks: Trick[] }[] = 
         summary: 'Forward+ and Mobile in the browser.',
         text: "Official Godot draws web exports with the Compatibility renderer only. 2dog's WebGPU driver brings Forward+ and Mobile to <code>browser-wasm</code>, and runs on desktop too.",
         file: 'project.godot',
-        code: 'renderer/rendering_method.web="forward_plus"',
+        code: '<span class="f">renderer/rendering_method.web</span>=<span class="s">"forward_plus"</span>',
         on: ['Browser', 'Windows', 'Linux', 'macOS'],
         note: 'Browsers without WebGPU fall back to Compatibility, so your game must still work there. Bake your shaders to keep the first load short.',
         more: 'Set up WebGPU',
@@ -51,8 +53,9 @@ const groups: { label: string; icon: string; hue: string; tricks: Trick[] }[] = 
         title: 'Multi-threaded WASM',
         summary: '.NET and Godot on worker threads.',
         text: "<code>Main</code> and Godot's main loop move to a Web Worker. <code>System.Threading</code> and Godot's <code>WorkerThreadPool</code> run in parallel, and audio mixing improves.",
+        tag: 'Experimental',
         file: 'MyGame.web.csproj',
-        code: '<WasmEnableThreads>true</WasmEnableThreads>',
+        code: '&lt;<span class="t">WasmEnableThreads</span>&gt;<span class="k">true</span>&lt;/<span class="t">WasmEnableThreads</span>&gt;',
         on: ['Browser'],
         note: 'The page must be cross-origin isolated, so your server sends COOP and COEP headers. The threaded engine has no WebXR.',
         more: 'Set up threads on the web',
@@ -83,7 +86,7 @@ const groups: { label: string; icon: string; hue: string; tricks: Trick[] }[] = 
         summary: '64-bit floats for bigger worlds.',
         text: 'Vectors and transforms use 64-bit floats, so a large world stays precise far from its origin. Every build variant ships pre-built, and you never compile Godot yourself.',
         file: 'Terminal',
-        code: 'dnx 2dog add --double-precision',
+        code: '<span class="f">dnx</span> 2dog add <span class="t">--double-precision</span>',
         on: ['Windows', 'Linux', 'macOS', 'Browser'],
         note: 'The switch covers the game and all of its hosts. GDExtensions and the Godot editor must be built for double precision as well.',
         more: 'Switch to double precision',
@@ -102,7 +105,7 @@ const groups: { label: string; icon: string; hue: string; tricks: Trick[] }[] = 
         summary: 'Open your game from a link.',
         text: 'Register a scheme such as <code>mygame://</code>, and a link on a web page or in a chat opens your game. The host receives a <code>System.Uri</code> with its path, query and fragment.',
         file: 'Program.cs',
-        code: 'twodog.Engine.UriOpened += uri => LoadLevel(uri.AbsolutePath, uri.Query);\nif (!twodog.Engine.PrepareUriStartup("mygame", ref args))\n    return;',
+        code: 'twodog.<span class="t">Engine</span>.UriOpened += uri =&gt; <span class="f">LoadLevel</span>(uri.AbsolutePath, uri.Query);\n<span class="k">if</span> (!twodog.<span class="t">Engine</span>.<span class="f">PrepareUriStartup</span>(<span class="s">"mygame"</span>, <span class="k">ref</span> args))\n    <span class="k">return</span>;',
         on: ['Windows', 'Linux'],
         note: 'Windows registers the scheme per user, without elevation. Linux declares it in a desktop entry. Validate a link before you act on it.',
         more: 'Register a URI scheme',
@@ -125,7 +128,7 @@ const groups: { label: string; icon: string; hue: string; tricks: Trick[] }[] = 
         summary: 'Pixels copied into your UI, as the fallback.',
         text: "Where a backend cannot share a texture, each frame is read back and copied into the UI as pixels. It is an improved stand-in for Godot's <code>--wid</code> option.",
         file: 'Program.cs',
-        code: 'using var session = new QtGodotSession("MyGame", args: args)\n{\n    PresentationMode = QtPresentationMode.Cpu,\n};',
+        code: '<span class="k">using var</span> session = <span class="k">new</span> <span class="t">QtGodotSession</span>(<span class="s">"MyGame"</span>, args: args)\n{\n    PresentationMode = <span class="t">QtPresentationMode</span>.Cpu,\n};',
         on: ['Avalonia', 'Qt Quick', 'MAUI on Windows'],
         note: 'It is the automatic fallback, so you only set it to force it. Readback can lower the frame rate in large windows.',
         more: 'See the session properties',
@@ -137,7 +140,7 @@ const groups: { label: string; icon: string; hue: string; tricks: Trick[] }[] = 
         summary: 'One executable for the whole game.',
         text: 'Pack the .NET runtime, your C# code, the game pack, the engine and your GDExtensions into one executable.',
         file: 'Terminal',
-        code: 'dotnet publish MyGame.2dog -c Release -r win-x64 \\\n  -p:PublishSingleFile=true -p:TwoDogEmbedPack=true \\\n  -p:IncludeNativeLibrariesForSelfExtract=true',
+        code: '<span class="f">dotnet</span> publish MyGame.2dog <span class="t">-c</span> Release <span class="t">-r</span> win-x64 \\\n  <span class="t">-p:PublishSingleFile</span>=<span class="k">true</span> <span class="t">-p:TwoDogEmbedPack</span>=<span class="k">true</span> \\\n  <span class="t">-p:IncludeNativeLibrariesForSelfExtract</span>=<span class="k">true</span>',
         on: ['2dog', 'Avalonia', 'WinForms', 'WinUI 3'],
         note: 'With the last switch, .NET unpacks the engine libraries on first start, about 110 MB on Windows. macOS publishes an app bundle.',
         more: 'Publish a single file',
@@ -152,6 +155,20 @@ const rows = groups.reduce((n, g) => n + 1 + g.tricks.length, 1)
 
 // In the accordion, the panel that closes above the picked row would push that row out of view.
 const reveal = (e: Event) => (e.target as HTMLElement).closest('.trick-pick')!.scrollIntoView({ block: 'nearest' })
+
+const copiedId = ref<Diagram | null>(null)
+let copyTimer: number | undefined
+
+async function copyTrick(trick: Trick, e: MouseEvent) {
+  const raw = (e.currentTarget as HTMLElement).closest('dd')?.querySelector('.trick-code')?.textContent ?? ''
+  const text = trick.file === 'Terminal' ? unwrapShell(raw) : raw.trim()
+  if (!(await copyToClipboard(text))) return
+  copiedId.value = trick.id
+  window.clearTimeout(copyTimer)
+  copyTimer = window.setTimeout(() => {
+    copiedId.value = null
+  }, 2000)
+}
 </script>
 
 <template>
@@ -191,7 +208,19 @@ const reveal = (e: Event) => (e.target as HTMLElement).closest('.trick-pick')!.s
                   <dd>
                     <template v-if="t.code">
                       <span class="trick-file">{{ t.file }}</span>
-                      <pre class="trick-code" tabindex="0" :aria-label="`${t.title}: ${t.file}`"><code>{{ t.code }}</code></pre>
+                      <div class="trick-code-wrap">
+                        <button
+                          type="button"
+                          class="home-copy"
+                          :class="{ copied: copiedId === t.id }"
+                          title="Copy code"
+                          data-copied="Copied"
+                          :aria-label="`Copy ${t.title} snippet`"
+                          @click="copyTrick(t, $event)"
+                        ></button>
+                        <pre class="trick-code" tabindex="0" :aria-label="`${t.title}: ${t.file}`"><code v-html="t.code"></code></pre>
+                      </div>
+                      <span class="visually-hidden" aria-live="polite">{{ copiedId === t.id ? 'Snippet copied' : '' }}</span>
                     </template>
                     <span v-else v-html="t.how"></span>
                   </dd>
@@ -397,9 +426,33 @@ const reveal = (e: Event) => (e.target as HTMLElement).closest('.trick-pick')!.s
   color: var(--ed-text-3);
 }
 
+.trick-code-wrap {
+  position: relative;
+}
+
+.trick-code-wrap > .home-copy {
+  position: absolute;
+  top: 6px;
+  inset-inline-end: 6px;
+  z-index: 2;
+  opacity: 0;
+}
+
+.trick-code-wrap:hover > .home-copy,
+.trick-code-wrap > .home-copy:focus-visible,
+.trick-code-wrap > .home-copy.copied {
+  opacity: 1;
+}
+
+@media (hover: none) {
+  .trick-code-wrap > .home-copy {
+    opacity: 1;
+  }
+}
+
 .trick-code {
   margin: 0;
-  padding: 10px 12px;
+  padding: 14px 16px;
   overflow-x: auto;
   border: 1px solid var(--ed-seam);
   border-radius: 8px;

@@ -13,6 +13,13 @@
   /* Game viewports render the dark editor grid in both appearances, like a running game. */
   --game-ground: #10141b;
   --game-grid: rgba(160, 190, 230, 0.07);
+  /* Code blocks and Godot-style syntax tokens shared across homepage bands. */
+  --code-bg: var(--ed-raise);
+  --syn-k: #b0274a;
+  --syn-t: #1d6e3a;
+  --syn-f: #1c4fae;
+  --syn-s: #84540a;
+  --syn-c: var(--ed-text-3);
 
   font-size: 17px;
   line-height: 1.6;
@@ -21,6 +28,12 @@
 
 .dark .home-page {
   --chip-ink: var(--ed-dark-2);
+  --code-bg: var(--ed-dark-2);
+  --syn-k: #ff7085;
+  --syn-t: #8eef97;
+  --syn-f: #7cb2ff;
+  --syn-s: #ffeda1;
+  --syn-c: var(--ed-text-3);
 }
 
 .home-section {
@@ -103,11 +116,73 @@
   color: var(--ed-text-1);
 }
 
+.home-page pre .k { color: var(--syn-k); }
+.home-page pre .t { color: var(--syn-t); }
+.home-page pre .f { color: var(--syn-f); }
+.home-page pre .s { color: var(--syn-s); }
+.home-page pre .c { color: var(--syn-c); font-style: italic; }
+
 .home-page a:focus-visible,
 .home-page button:focus-visible {
   outline: 2px solid var(--ed-accent);
   outline-offset: 3px;
   border-radius: 4px;
+}
+
+/* Matches VitePress's doc code-block copy button (.vp-doc [class*='language-'] > button.copy). */
+.home-copy {
+  position: relative;
+  flex: none;
+  border: 1px solid var(--vp-code-copy-code-border-color);
+  border-radius: 0.25rem;
+  width: 2.5rem;
+  height: 2.5rem;
+  background-color: var(--vp-code-copy-code-bg);
+  cursor: pointer;
+  background-image: var(--vp-icon-copy);
+  background-position: 50%;
+  background-size: 1.25rem;
+  background-repeat: no-repeat;
+  transition:
+    border-color 0.25s,
+    background-color 0.25s,
+    opacity 0.25s;
+}
+
+.home-copy:hover,
+.home-copy.copied {
+  border-color: var(--vp-code-copy-code-hover-border-color);
+  background-color: var(--vp-code-copy-code-hover-bg);
+}
+
+.home-copy.copied {
+  border-start-start-radius: 0;
+  border-end-start-radius: 0;
+  background-image: var(--vp-icon-copied);
+}
+
+.home-copy.copied::before {
+  position: absolute;
+  top: -1px;
+  inset-inline-end: calc(100% + 1px);
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  box-sizing: border-box;
+  border: 1px solid var(--vp-code-copy-code-hover-border-color);
+  border-inline-end: 0;
+  border-start-start-radius: 0.25rem;
+  border-end-start-radius: 0.25rem;
+  padding: 0 0.625rem;
+  width: fit-content;
+  height: 2.5rem;
+  font-family: var(--vp-font-family-base);
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: var(--vp-code-copy-code-active-text);
+  background-color: var(--vp-code-copy-code-hover-bg);
+  white-space: nowrap;
+  content: attr(data-copied);
 }
 
 /* ---------- Buttons ---------- */

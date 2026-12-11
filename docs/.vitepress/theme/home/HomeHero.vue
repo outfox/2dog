@@ -3,6 +3,7 @@
 import { ref, computed } from 'vue'
 import { useData, withBase } from 'vitepress'
 import { brIconUrl, iconUrl } from './icons'
+import { copyToClipboard } from '../shell-copy.mts'
 import type { ThemeConfig } from '../config'
 
 const { theme } = useData<ThemeConfig>()
@@ -11,15 +12,13 @@ const godotVersion = computed(() => theme.value.godotVersion ?? '')
 
 const commands = ['dnx 2dog add --web', 'dotnet publish MyGame.web']
 const copied = ref(false)
+let copyTimer: number | undefined
 
 async function copyCommands() {
-  try {
-    await navigator.clipboard.writeText(commands.join('\n'))
-    copied.value = true
-    window.setTimeout(() => (copied.value = false), 2000)
-  } catch {
-    /* Clipboard unavailable (permissions or insecure context): the button keeps its label. */
-  }
+  if (!(await copyToClipboard(commands.join('\n')))) return
+  copied.value = true
+  window.clearTimeout(copyTimer)
+  copyTimer = window.setTimeout(() => (copied.value = false), 2000)
 }
 </script>
 
@@ -129,9 +128,15 @@ async function copyCommands() {
         <div class="hero-term">
           <div class="hero-term-head">
             <span>A walk in the park! <a class="hero-term-link" :href="withBase('/getting-started')">(let's go)</a></span>
-            <button type="button" class="hero-copy-btn" @click="copyCommands">
-              {{ copied ? 'Copied' : 'Copy' }}
-            </button>
+            <button
+              type="button"
+              class="home-copy"
+              :class="{ copied }"
+              title="Copy code"
+              data-copied="Copied"
+              aria-label="Copy shell commands"
+              @click="copyCommands"
+            ></button>
           </div>
           <pre tabindex="0" aria-label="Shell commands"><code><template v-for="c in commands" :key="c"><span class="prompt" aria-hidden="true">~/MyGame&gt; </span>{{ c }}
 </template></code></pre>

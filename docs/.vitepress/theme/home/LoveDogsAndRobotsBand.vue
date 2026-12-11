@@ -59,26 +59,7 @@ engine.<span class="f">Start</span>();
   </section>
 </template>
 
-<!--suppress CssUnusedSymbol -->
 <style>
-.home-page {
-  --code-bg: var(--ed-raise);
-  --syn-k: #b0274a;
-  --syn-t: #1d6e3a;
-  --syn-f: #1c4fae;
-  --syn-s: #84540a;
-  --syn-c: var(--ed-text-3);
-}
-
-.dark .home-page {
-  --code-bg: var(--ed-dark-2);
-  --syn-k: #ff7085;
-  --syn-t: #8eef97;
-  --syn-f: #7cb2ff;
-  --syn-s: #ffeda1;
-  --syn-c: var(--ed-text-3);
-}
-
 .why-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -124,12 +105,6 @@ engine.<span class="f">Start</span>();
 .why-code {
   overflow-x: auto;
 }
-
-.why-code .k { color: var(--syn-k); }
-.why-code .t { color: var(--syn-t); }
-.why-code .f { color: var(--syn-f); }
-.why-code .s { color: var(--syn-s); }
-.why-code .c { color: var(--syn-c); font-style: italic; }
 
 .why-link {
   margin-top: auto;

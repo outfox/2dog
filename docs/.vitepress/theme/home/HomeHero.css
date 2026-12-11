@@ -337,23 +337,6 @@ html:not(.dark) .lead-dog .lead-icon {
   text-decoration: underline;
 }
 
-.hero-copy-btn {
-  min-width: 72px;
-  min-height: 36px;
-  padding: 0 14px;
-  border: 1px solid var(--ed-seam);
-  border-radius: 6px;
-  background: var(--ed-raise);
-  color: var(--ed-text-1);
-  font: inherit;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.hero-copy-btn:hover {
-  border-color: var(--ed-accent);
-}
-
 .hero-term pre {
   margin: 0;
   padding: 14px 16px 16px;

@@ -19,32 +19,43 @@ defineProps<{ name: Diagram }>()
 
 <template>
   <svg class="trick-svg" viewBox="0 0 240 120" width="240" height="120" aria-hidden="true">
-    <!-- A link on a page opens the game's window, where the host's UriOpened handler joins the lobby. -->
+    <!-- A link in an instant messenger opens the game's window, where UriOpened joins the lobby. -->
     <template v-if="name === 'uri'">
       <g class="c-mute">
-        <rect class="f" x="6" y="18" width="124" height="84" rx="4" />
-        <path class="s" d="M14 34 H86 M14 46 H106 M14 86 H72" />
-        <rect class="f" x="148" y="18" width="86" height="84" rx="4" />
-        <path class="s" d="M148 28 H234" />
+        <rect class="f" x="4" y="10" width="130" height="100" rx="4" />
+        <path class="s" d="M4 23 H134" />
+        <text class="xs" x="18" y="19">Lucky</text>
+        <path class="z" d="M15 28 H93 a5 5 0 0 1 5 5 V50 a5 5 0 0 1 -5 5 H7 l3 -4 V33 a5 5 0 0 1 5 -5 Z" />
+        <path class="s fine" d="M15 28 H93 a5 5 0 0 1 5 5 V50 a5 5 0 0 1 -5 5 H7 l3 -4 V33 a5 5 0 0 1 5 -5 Z" />
+        <text class="xs" x="16" y="39">Hey dogbot,</text>
+        <text class="xs" x="16" y="50">hop on mygame!</text>
+        <path class="z" d="M15 60 H121 a5 5 0 0 1 5 5 V78 a5 5 0 0 1 -5 5 H7 l3 -4 V65 a5 5 0 0 1 5 -5 Z" />
+        <path class="s fine" d="M15 60 H121 a5 5 0 0 1 5 5 V78 a5 5 0 0 1 -5 5 H7 l3 -4 V65 a5 5 0 0 1 5 -5 Z" />
+        <rect class="s fine" x="10" y="91" width="118" height="12" rx="6" />
+        <path class="s fine" d="M17 97 H52 M120 95 l3 2 -3 2" />
+        <rect class="f" x="152" y="10" width="84" height="100" rx="4" />
+        <path class="s" d="M152 23 H236" />
+        <text class="xs" x="158" y="19">MyGame</text>
       </g>
       <g class="c-hot">
-        <text class="sm" x="11" y="68">mygame://join/lucky</text>
-        <path class="s" d="M11 72 H125" />
-        <path class="s flow" d="M132 66 H146" />
-        <path class="s" d="M142 62 l4 4 -4 4" />
+        <circle class="d" cx="12" cy="16" r="2" />
+        <text class="xs" x="16" y="73">mygame://join/lucky</text>
+        <path class="s" d="M16 77 H119" />
+        <path class="s flow" d="M136 72 H150" />
+        <path class="s" d="M146 68 l4 4 -4 4" />
       </g>
       <g class="c-net">
-        <rect class="f" x="154" y="33" width="74" height="19" rx="4" />
-        <text x="191" y="46" text-anchor="middle">UriOpened</text>
+        <rect class="f" x="158" y="32" width="72" height="20" rx="4" />
+        <text x="194" y="45.5" text-anchor="middle">UriOpened</text>
       </g>
       <g class="c-hot">
-        <path class="s flow" d="M191 54 V64" />
-        <path class="s" d="M187 60 l4 4 4 -4" />
+        <path class="s flow" d="M194 54 V66" />
+        <path class="s" d="M190 62 l4 4 4 -4" />
       </g>
       <g class="c-scene">
-        <rect class="f" x="154" y="66" width="74" height="30" rx="3" />
-        <text class="sm" x="191" y="78" text-anchor="middle">join lobby</text>
-        <text class="sm" x="191" y="91" text-anchor="middle">'lucky'</text>
+        <rect class="f" x="158" y="68" width="72" height="33" rx="3" />
+        <text class="sm" x="194" y="81" text-anchor="middle">join lobby</text>
+        <text class="sm" x="194" y="94" text-anchor="middle">'lucky'</text>
       </g>
     </template>
 
@@ -329,5 +340,9 @@ defineProps<{ name: Diagram }>()
 
 .trick-svg text.sm {
   font-size: 10px;
+}
+
+.trick-svg text.xs {
+  font-size: 9px;
 }
 </style>
