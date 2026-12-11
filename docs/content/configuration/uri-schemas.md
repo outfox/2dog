@@ -7,15 +7,29 @@ tagline: "Open your game from a link and handle the request in Program.cs."
 # URI Schemas
 
 The generic, Avalonia, Qt, REPL, WinForms and WinUI 3 templates include URI
-startup handling. From the installed directory, register your published Windows
-host once. For example, for an Avalonia host generated with the name MyGame, run this command.
+startup handling. To let players open your game from a link after its first
+launch, call `TryRegisterUriScheme` from the installed host. Use the same
+scheme that your generated `Program.cs` passes to `PrepareUriStartup`.
+For example, the MyGame Avalonia host can run this during ordinary startup.
 
-```bash
-./MyGame.avalonia.exe --register-uri
+```csharp
+if (OperatingSystem.IsWindows() &&
+    !twodog.Engine.TryRegisterUriScheme("twodog-mygame-avalonia"))
+    Console.Error.WriteLine("Links to MyGame are unavailable for this user.");
 ```
 
-Press Windows+R and enter `twodog-mygame-avalonia://level/2?mode=coop#spawn`
-to open that host.
+Registration persists for the current Windows user and needs no elevation.
+You can call it again on later launches. It returns `true` if this executable
+already owns the registration and `false` if another handler owns the scheme,
+access is denied, or the process is running through `dotnet.exe`. Choose a
+scheme unique to your app and register from its installed location. A debug
+copy has a different executable path.
+
+After registration, press Windows+R and enter
+`twodog-mygame-avalonia://level/2?mode=coop#spawn` to open the host.
+To support links before the first launch, register during installation.
+MSIX-packaged apps can declare the protocol in their package manifest.
+[Windows protocol activation](https://learn.microsoft.com/en-us/windows/apps/develop/launch/handle-uri-activation-dotnet)
 
 Each host's Program.cs contains its generated scheme and a subscription to
 `Engine.UriOpened`. Replace the console output with your application's handler.

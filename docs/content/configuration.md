@@ -213,6 +213,66 @@ earlier settings never ship; 2dog only empties folders inside `dist/`. Edit
 the profiles to change the defaults or the `PublishDir`, or add your own.
 Visual Studio lists them in its Publish dialog.
 
+#### MSIX packages
+
+The generic desktop host also has a `win-x64-msix` profile. On Windows it
+publishes the same self-contained game, then packages it with the Windows
+SDK's MakeAppx tool. For an existing host, copy `win-x64-msix.pubxml` and
+`win-x64.pubxml` into `Properties/PublishProfiles/`.
+
+Create `Properties/MSIX/AppxManifest.xml` in the host. This example packages
+`MyGame.2dog.exe` and registers its generated URI scheme during installation.
+Set the executable and scheme to the ones your host uses. Choose your own
+package identity, publisher and four-part version. For Store distribution,
+use the identity assigned in Partner Center.
+
+```xml
+<Package xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
+         xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
+         xmlns:uap3="http://schemas.microsoft.com/appx/manifest/uap/windows10/3"
+         xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
+         IgnorableNamespaces="uap uap3 rescap">
+  <Identity Name="Example.MyGame" Publisher="CN=Example" Version="1.0.0.0" ProcessorArchitecture="x64" />
+  <Properties>
+    <DisplayName>MyGame</DisplayName>
+    <PublisherDisplayName>Example</PublisherDisplayName>
+    <Logo>Assets\StoreLogo.png</Logo>
+  </Properties>
+  <Dependencies>
+    <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.17763.0" MaxVersionTested="10.0.26100.0" />
+  </Dependencies>
+  <Resources><Resource Language="en-us" /></Resources>
+  <Applications>
+    <Application Id="Game" Executable="MyGame.2dog.exe" EntryPoint="Windows.FullTrustApplication">
+      <uap:VisualElements DisplayName="MyGame" Description="MyGame" BackgroundColor="transparent"
+                          Square150x150Logo="Assets\Square150.png" Square44x44Logo="Assets\Square44.png" />
+      <Extensions>
+        <uap3:Extension Category="windows.protocol">
+          <uap3:Protocol Name="twodog-mygame-2dog" Parameters="--open-uri &quot;%1&quot;" />
+        </uap3:Extension>
+      </Extensions>
+    </Application>
+  </Applications>
+  <Capabilities><rescap:Capability Name="runFullTrust" /></Capabilities>
+</Package>
+```
+
+Add your PNG artwork under `Properties/MSIX/Assets/` as `StoreLogo.png`
+(50 x 50), `Square150.png` (150 x 150) and `Square44.png` (44 x 44).
+Run this from the Godot project directory.
+
+```bash
+dotnet publish MyGame.2dog -c Release -p:PublishProfile=win-x64-msix
+```
+
+The unsigned package is `dist/MyGame.2dog/win-x64-msix/MyGame.2dog.msix`.
+For direct distribution, sign it with a trusted code-signing certificate whose
+subject matches the manifest's `Publisher`. With MSIX, Windows registers the
+scheme at install time and passes links to the host's existing
+`PrepareUriStartup` handler. For an ordinary executable, use
+[runtime URI registration](/configuration/uri-schemas).
+[Microsoft's MSIX signing guide](https://learn.microsoft.com/en-us/windows/msix/package/sign-app-package-using-signtool)
+
 ### Limits
 
 - WinUI always unpacks all of its files on first start, because the Windows

@@ -572,6 +572,10 @@ public class SolutionOpsTests
                 Assert.Contains($"<{setting}>true</{setting}>", profile);
             Assert.Contains($"/../dist/$(MSBuildProjectName)/{rid}/</PublishDir>", profile);
         }
+        var msix = System.Xml.Linq.XElement.Load(System.IO.Path.Combine(dir, "Game.2dog", "Properties", "PublishProfiles", "win-x64-msix.pubxml"));
+        Assert.Equal("win-x64.pubxml", (string?)msix.Element("Import")?.Attribute("Project"));
+        var pack = msix.Elements("Target").Single(t => (string?)t.Attribute("AfterTargets") == "Publish");
+        Assert.Contains("TwoDogEmbedDesktopPack", ((string)pack.Attribute("DependsOnTargets")!).Split(';'));
         Assert.Contains("<WasmAppDir>$(MSBuildProjectDirectory)/../dist/$(MSBuildProjectName)</WasmAppDir>",
             File.ReadAllText(System.IO.Path.Combine(dir, "Game.web", "Game.web.csproj")));
         Assert.True(File.Exists(System.IO.Path.Combine(dir, "dist", ".gdignore")));

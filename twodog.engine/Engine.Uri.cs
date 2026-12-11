@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Runtime.Versioning;
+using System.Security;
 using Microsoft.Win32;
 
 namespace twodog;
@@ -28,8 +29,7 @@ public partial class Engine
         {
             if (!OperatingSystem.IsWindows())
                 throw new PlatformNotSupportedException("Automatic URI registration requires Windows.");
-            var executable = Environment.ProcessPath;
-            if (executable is null || string.Equals(Path.GetFileName(executable), "dotnet.exe", StringComparison.OrdinalIgnoreCase))
+            if (UriHostExecutable() is not { } executable)
                 throw new InvalidOperationException("Run the published host executable to register its URI scheme.");
             RegisterUriScheme(scheme, executable);
             return false;
@@ -45,6 +45,44 @@ public partial class Engine
         return true;
     }
 
+    private static string? UriHostExecutable()
+    {
+        var path = Environment.ProcessPath;
+        return string.Equals(Path.GetFileName(path), "dotnet.exe", StringComparison.OrdinalIgnoreCase) ? null : path;
+    }
+
+    private static string UriCommand(string executable) => $"\"{executable}\" --open-uri \"%1\"";
+
+    /// <summary>Registers the running Windows host for a private URI scheme. Per-user registration needs no elevation.</summary>
+    /// <returns>True when this host is registered. False for an unavailable host, a scheme conflict or denied access.</returns>
+    /// <exception cref="ArgumentException">The scheme name is invalid.</exception>
+    public static bool TryRegisterUriScheme(string scheme)
+    {
+        if (!Uri.CheckSchemeName(scheme))
+            throw new ArgumentException("Expected a URI scheme name.", nameof(scheme));
+        if (!OperatingSystem.IsWindows() || UriHostExecutable() is not { } executable)
+            return false;
+
+        try
+        {
+            // ClassesRoot includes machine registrations that a per-user write would shadow.
+            using var existing = Registry.ClassesRoot.OpenSubKey(scheme);
+            if (existing is not null)
+            {
+                using var command = existing.OpenSubKey(@"shell\open\command");
+                return existing.GetValue("URL Protocol") is string &&
+                       string.Equals(command?.GetValue("") as string, UriCommand(executable), StringComparison.OrdinalIgnoreCase);
+            }
+
+            RegisterUriScheme(scheme, executable);
+            return true;
+        }
+        catch (Exception error) when (error is UnauthorizedAccessException or SecurityException or IOException)
+        {
+            return false;
+        }
+    }
+
     /// <summary>Registers a desktop executable to receive --open-uri and the URL for the current Windows user.</summary>
     [SupportedOSPlatform("windows")]
     public static void RegisterUriScheme(string scheme, string executablePath)
@@ -58,6 +96,6 @@ public partial class Engine
         protocol.SetValue("", "URL:" + scheme);
         protocol.SetValue("URL Protocol", "");
         using var command = protocol.CreateSubKey(@"shell\open\command");
-        command.SetValue("", $"\"{executablePath}\" --open-uri \"%1\"");
+        command.SetValue("", UriCommand(executablePath));
     }
 }
