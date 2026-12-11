@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Installs the freshly packed `2dog` tool and `2dog.templates` from the CI artifacts, scaffolds projects in a directory whose
 # name contains a space, checks it with `2dog doctor`, and builds and tests the result against the same artifacts.
-# Expects: packages/ (nuget-packages artifact) and godot/ (godot-bin artifact) in the checkout, the .NET 10 SDK.
+# Expects: packages/ (nuget-packages artifact) and godot/ (godot-bin artifact) in the checkout, the .NET 10 SDK, uv.
 set -euo pipefail
 
 # The assertions grep for plain prefixes; keep colour off whatever the runner exports (and log what it does).
@@ -51,14 +51,23 @@ cd "$work/dir with space"
 echo "::group::template package"
 tool_package="$root/packages/2dog.$version.nupkg"
 template_package="$root/packages/2dog.templates.$version.nupkg"
-unzip -p "$tool_package" '*.nuspec' > "$work/tool.nuspec"
-unzip -p "$template_package" '*.nuspec' > "$work/template.nuspec"
+# Python reads the packages: Git Bash on the windows-2025 runner image has no unzip. Listed outside the `if`,
+# where a failing reader stops the script instead of counting as "no match".
+zip_read() {
+  uv run --no-project python -c \
+    'import sys, zipfile; sys.stdout.buffer.write(zipfile.ZipFile(sys.argv[1]).read(sys.argv[2]))' "$@"
+}
+zip_list() { uv run --no-project python -m zipfile -l "$1"; }
+zip_read "$tool_package" 2dog.nuspec > "$work/tool.nuspec"
+zip_read "$template_package" 2dog.templates.nuspec > "$work/template.nuspec"
+zip_list "$tool_package" > "$work/tool.files"
+zip_list "$template_package" > "$work/template.files"
 grep -q 'packageType name="DotnetTool"' "$work/tool.nuspec"
 grep -q 'packageType name="Template"' "$work/template.nuspec"
 if grep -q 'packageType name="Template"' "$work/tool.nuspec" \
   || grep -q 'packageType name="DotnetTool"' "$work/template.nuspec" \
-  || unzip -Z1 "$tool_package" | grep '^content/' \
-  || unzip -Z1 "$template_package" | grep -E '^(lib|tools|build|buildTransitive)/'; then
+  || grep '^content/' "$work/tool.files" \
+  || grep -E '^(lib|tools|build|buildTransitive)/' "$work/template.files"; then
   echo "::error::The tool and template package contents are not separated."
   exit 1
 fi
