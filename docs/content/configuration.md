@@ -270,7 +270,7 @@ For direct distribution, sign it with a trusted code-signing certificate whose
 subject matches the manifest's `Publisher`. With MSIX, Windows registers the
 scheme at install time and passes links to the host's existing
 `PrepareUriStartup` handler. For an ordinary executable, use
-[runtime URI registration](/configuration/uri-schemas).
+[runtime URI registration](/configuration/new-tricks/uri-schemas).
 [Microsoft's MSIX signing guide](https://learn.microsoft.com/en-us/windows/msix/package/sign-app-package-using-signtool)
 
 ### Limits

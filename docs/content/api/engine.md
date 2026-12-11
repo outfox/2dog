@@ -1,6 +1,6 @@
 ---
 title: twodog.Engine
-description: "API reference for twodog.Engine, which configures, starts, and owns one embedded Godot instance: constructor, properties, Start, Run, Dispose, and common Godot arguments."
+description: "API reference for configuring and running an embedded Godot instance with twodog.Engine, registering custom URI schemes, and handling incoming links."
 tagline: "Learn how to configure, start and run Godot from your own .NET code."
 ---
 
@@ -261,6 +261,79 @@ Registers the game assembly's generated plugin initializer in a browser host.
 The web host's `Program.cs` calls this before `Start()` with the pointer from
 `TwoDogWebBoot.PluginsInitializer()`, which `2dog.godotsharp` generates into
 the game assembly. Desktop calls throw `PlatformNotSupportedException`.
+
+## URI schemes
+
+These static members let a host register a scheme such as `mygame` and receive
+links such as `mygame://level/2?mode=coop#spawn` before an engine instance exists.
+Pass the scheme name without the colon or slashes.
+For a desktop startup example, see [URI Schemas](/configuration/new-tricks/uri-schemas#custom-hosts).
+
+### `UriOpened`
+
+```csharp
+public static event Action<Uri>? UriOpened;
+```
+
+Handlers run synchronously on the thread that calls `DispatchUri`. Subscribe
+before processing startup arguments to receive the launch URI. Read
+`uri.OriginalString` for the exact link text, including escaping, query, and
+fragment. If handling the link requires a scene, save it until the scene is ready.
+
+### `DispatchUri`
+
+```csharp
+public static bool DispatchUri(string scheme, string value)
+```
+
+Call this from a host's native URI activation callback. If `value` parses as
+an absolute URI and its scheme matches `scheme` case-insensitively, the method
+raises `UriOpened` and returns `true`, even if there are no subscribers.
+Invalid, relative, or mismatched URIs return `false` without raising the event.
+
+### `PrepareUriStartup`
+
+```csharp
+public static bool PrepareUriStartup(string scheme, ref string[] args)
+```
+
+Call this before passing desktop startup arguments to Godot. Continue startup
+only when it returns `true`.
+
+| Arguments | Behavior | Return value |
+|-----------|----------|--------------|
+| `--register-uri` alone | Registers the running Windows host via `RegisterUriScheme`. | `false` after registration |
+| `--open-uri <uri>` | Dispatches a valid URI for the scheme and replaces `args` with an empty array. | `true` |
+| `--open-uri` with an invalid or mismatched URI, a missing value, or extra arguments | Leaves `args` untouched and skips dispatch. | `false` |
+| Other arguments | Passes `args` through unchanged. | `true` |
+
+The registration switch throws `PlatformNotSupportedException` outside Windows
+or `InvalidOperationException` if the host executable cannot be identified or
+the app is running through `dotnet.exe`.
+
+### `TryRegisterUriScheme`
+
+```csharp
+public static bool TryRegisterUriScheme(string scheme)
+```
+
+Call from the installed Windows host to register it for the current user
+without elevation. Returns `true` when registration succeeds or the scheme
+already uses this host's open command. A conflicting registration is preserved.
+Returns `false` for a conflict, an unavailable host (including `dotnet.exe`),
+a non-Windows platform, or a registry access or I/O failure. An invalid scheme
+name throws `ArgumentException`.
+
+### `RegisterUriScheme`
+
+```csharp
+public static void RegisterUriScheme(string scheme, string executablePath)
+```
+
+Use this Windows-only method in an installer to create or replace the current
+user's registration. Windows then launches the executable with `--open-uri`
+and the full URI as a separate argument. Supply a valid scheme name and the
+absolute path to an existing executable. Invalid arguments throw `ArgumentException`.
 
 ## Example
 

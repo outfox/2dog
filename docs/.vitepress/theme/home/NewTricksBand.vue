@@ -143,7 +143,7 @@ const groups: { label: string; icon: string; hue: string; tricks: Trick[] }[] = 
         on: ['Windows', 'Linux'],
         note: 'Windows registers the scheme per user, without elevation. Linux declares it in a desktop entry. Validate a link before you act on it.',
         more: 'Register a URI scheme',
-        href: '/configuration/uri-schemas',
+        href: '/configuration/new-tricks/uri-schemas',
       },
     ],
   },

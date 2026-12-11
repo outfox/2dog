@@ -264,10 +264,10 @@ export default defineConfig<ThemeConfig>({
             collapsed: true,
             items: [
               { text: 'Forward+ & Mobile (Web)', link: '/configuration/new-tricks/web-renderers' },
+              { text: 'URI Schemas', link: '/configuration/new-tricks/uri-schemas' },
               { text: 'WebGPU', link: '/configuration/new-tricks/webgpu' }
             ]
           },
-          { text: gd('externallink') + 'URI Schemas', link: '/configuration/uri-schemas' },
           { text: gd('layers') + 'Build Variants', link: '/build-variants' },
           { text: gd('wrench') + 'Environment Variables', link: '/configuration/environment-variables' },
           {

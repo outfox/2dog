@@ -26,4 +26,4 @@ break compatibility on some platforms.
 
 ## Custom URI schemes
 
-[Register and handle desktop links](/configuration/uri-schemas) in your host.
+[Register and handle desktop links](/configuration/new-tricks/uri-schemas) in your host.

@@ -80,7 +80,7 @@ const SECTIONS = [
     'configuration/new-tricks/webgpu.md',
   ]],
   ['MSBuild Configuration', [
-    'configuration.md', 'configuration/uri-schemas.md',
+    'configuration.md', 'configuration/new-tricks/uri-schemas.md',
   ]],
   ['Console Configuration', [
     'configuration/generic.md', 'configuration/repl.md',
