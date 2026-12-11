@@ -1,8 +1,8 @@
 ---
 title: New Tricks
-description: "New Tricks are 2dog features that go beyond official Godot, including Forward+ and Mobile on the web, a WebGPU driver, and custom URI schemes."
+description: "New Tricks are 2dog features that go beyond official Godot, including Forward+ and Mobile on the web, a WebGPU driver, custom URI schemes, and all-platform agile event flushing."
 tagline: "Meet the tricks 2dog adds on top of official Godot, and learn what they cost."
-keywords: "Godot WebGPU, Godot Forward+ web, Godot fork features, Godot URI schemes"
+keywords: "Godot WebGPU, Godot Forward+ web, Godot fork features, Godot URI schemes, Godot agile event flushing"
 ---
 
 # New Tricks
@@ -15,6 +15,7 @@ They span [2dog's Godot fork](https://github.com/outfox/godot) (along with most 
 
 ## Available tricks
 
+- [Agile Event Flushing](/configuration/new-tricks/agile-event-flushing) – flush platform input and joypads before every physics and idle step on every platform, not just Android.
 - [Forward+ & Mobile (Web)](/configuration/new-tricks/web-renderers) – run Godot's Forward+ and Mobile renderers in the browser and bake shaders ahead of time.
 - [WebGPU](/configuration/new-tricks/webgpu) – opt-in WebGPU driver for Forward+ and Mobile on desktop and web, with fallback and adapter limit details.
 - [URI Schemes](/configuration/new-tricks/uri-schemas) – register custom desktop URI schemes and handle deep links in your host.

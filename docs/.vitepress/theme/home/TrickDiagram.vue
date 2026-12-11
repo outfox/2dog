@@ -2,7 +2,16 @@
      sky, .NET violet, and 2dog's lime for the path the trick adds; amber marks a game's scene and the rest stays
      neutral. -->
 <script lang="ts">
-export type Diagram = 'uri' | 'webgpu' | 'instances' | 'double' | 'wasm-threads' | 'zero-copy' | 'single-file' | 'readback'
+export type Diagram =
+  | 'uri'
+  | 'webgpu'
+  | 'instances'
+  | 'double'
+  | 'agile-flushing'
+  | 'wasm-threads'
+  | 'zero-copy'
+  | 'single-file'
+  | 'readback'
 
 // The parts a single-file publish folds in, in their owners' colors.
 const singleFiles = [
@@ -247,6 +256,52 @@ defineProps<{ name: Diagram }>()
       </g>
       <g v-for="(f, i) in singleFiles" :key="f.label" :class="f.tone">
         <rect class="d" x="164" :y="56 + i * 11" width="50" height="7" rx="2" />
+      </g>
+    </template>
+
+    <!-- Mid-frame input waits for the next frame by default; agile flushing delivers it before each physics and idle step. -->
+    <template v-else-if="name === 'agile-flushing'">
+      <g class="c-mute">
+        <text class="xs" x="54" y="14">1 frame</text>
+        <text class="xs" x="214" y="14">next</text>
+        <rect class="s dash" x="52" y="18" width="152" height="96" rx="5" />
+        <path class="s dash" d="M236 18 H216 a4 4 0 0 0 -4 4 V110 a4 4 0 0 0 4 4 H236" />
+        <text class="xs" x="48" y="54" text-anchor="end">default</text>
+        <rect class="f" x="58" y="42" width="40" height="18" rx="3" />
+        <text class="xs" x="78" y="54" text-anchor="middle">phys</text>
+        <rect class="f" x="108" y="42" width="40" height="18" rx="3" />
+        <text class="xs" x="128" y="54" text-anchor="middle">phys</text>
+        <rect class="f" x="158" y="42" width="40" height="18" rx="3" />
+        <text class="xs" x="178" y="54" text-anchor="middle">idle</text>
+        <path class="f" d="M236 42 H221 a3 3 0 0 0 -3 3 V57 a3 3 0 0 0 3 3 H236" />
+        <path class="f" d="M236 88 H221 a3 3 0 0 0 -3 3 V103 a3 3 0 0 0 3 3 H236" />
+      </g>
+      <g class="c-warn">
+        <path class="s dash" d="M105.5 30 H226 V40" />
+        <path class="s" d="M223 37 l3 3 3 -3" />
+      </g>
+      <g class="c-godot">
+        <rect class="f" x="58" y="88" width="40" height="18" rx="3" />
+        <text class="xs" x="78" y="100" text-anchor="middle">phys</text>
+        <rect class="f" x="108" y="88" width="40" height="18" rx="3" />
+        <text class="xs" x="128" y="100" text-anchor="middle">phys</text>
+        <rect class="f" x="158" y="88" width="40" height="18" rx="3" />
+        <text class="xs" x="178" y="100" text-anchor="middle">idle</text>
+      </g>
+      <g class="c-hot">
+        <text class="xs" x="48" y="100" text-anchor="end">agile</text>
+        <path class="s flow" d="M106 74 C120 74 128 77 128 86" />
+        <path class="s" d="M125 83 l3 3 3 -3" />
+        <path class="s flow" d="M156 74 C170 74 178 77 178 86" />
+        <path class="s" d="M175 83 l3 3 3 -3" />
+      </g>
+      <g class="c-scene">
+        <text class="xs" x="97" y="33" text-anchor="end">input</text>
+        <circle class="d" cx="103" cy="30" r="2.5" />
+        <circle class="d" cx="153" cy="30" r="2.5" />
+        <text class="xs" x="97" y="77" text-anchor="end">input</text>
+        <circle class="d" cx="103" cy="74" r="2.5" />
+        <circle class="d" cx="153" cy="74" r="2.5" />
       </g>
     </template>
   </svg>

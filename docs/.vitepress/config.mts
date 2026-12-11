@@ -263,6 +263,7 @@ export default defineConfig<ThemeConfig>({
             link: '/configuration/new-tricks/',
             collapsed: true,
             items: [
+              { text: 'Agile Event Flushing', link: '/configuration/new-tricks/agile-event-flushing' },
               { text: 'Forward+ & Mobile (Web)', link: '/configuration/new-tricks/web-renderers' },
               { text: 'URI Schemes', link: '/configuration/new-tricks/uri-schemas' },
               { text: 'WebGPU', link: '/configuration/new-tricks/webgpu' }
