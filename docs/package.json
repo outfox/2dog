@@ -10,6 +10,9 @@
     "vue-tsc": "3.3.13",
     "wawoff2": "^2.0.1"
   },
+  "overrides": {
+    "@types/markdown-it": "$@types/markdown-it"
+  },
   "scripts": {
     "test": "node --test llms-pages.test.mjs social-metadata.test.mjs social-images.test.mjs",
     "check": "node make-llms.mjs --check",
@@ -18,7 +21,7 @@
     "dev": "vitepress dev",
     "prebuild": "node make-llms.mjs",
     "build": "vitepress build",
-    "build-ci": "node unshallow.mjs && npm run build",
+    "build-ci": "node unshallow.mjs && npm run build && node nuget-downloads.mjs .vitepress/dist/nuget-downloads.json",
     "postbuild": "node copy-md-mirror.mjs",
     "preview": "vitepress preview"
   }

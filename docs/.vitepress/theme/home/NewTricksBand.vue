@@ -1,98 +1,221 @@
-<!-- New capabilities as cards, each led by a schematic of what it does. The grid fills row by row, so adding a
-     trick is one entry here and one diagram in TrickDiagram.vue. -->
+<!-- New capabilities as a picker beside one detail panel: the list names every trick, the panel shows the
+     picked one's schematic at twice its drawn size, how to turn it on, where it works and what it costs.
+     Narrow screens show the same list as an accordion. Adding a trick is one entry here and one diagram in
+     TrickDiagram.vue.
+
+     The picker is a radio group and the panels follow it through :has(), so it needs no script and the
+     arrow keys work. shortcut: browsers without :has() (before 2024) show no panel, add a v-show fallback
+     if they ever matter. -->
 <script setup lang="ts">
 import { withBase } from 'vitepress'
 import { iconUrl } from './icons'
 import TrickDiagram, { type Diagram } from './TrickDiagram.vue'
 
-const tricks: { title: string; description: string; href: string; diagram: Diagram }[] = [
+// `file` captions the snippet in `code`; tricks without a snippet explain the setup in `how`.
+type Trick = {
+  id: Diagram
+  title: string
+  summary: string
+  text: string
+  tag?: string
+  file?: string
+  code?: string
+  how?: string
+  on: string[]
+  note: string
+  more: string
+  href: string
+}
+
+// Groups wear the Hosts band's hues: teal for web, lime for desktop; Godot's own sky marks the engine.
+const groups: { label: string; icon: string; hue: string; tricks: Trick[] }[] = [
   {
-    title: 'Custom URI schemes',
-    description: 'Open your desktop game from a link and handle the URL in C#.',
-    href: '/configuration/uri-schemas',
-    diagram: 'uri',
+    label: 'Web',
+    icon: 'globe',
+    hue: 'var(--hue-teal)',
+    tricks: [
+      {
+        id: 'webgpu',
+        title: 'WebGPU driver',
+        summary: 'Forward+ and Mobile in the browser.',
+        text: "Official Godot draws web exports with the Compatibility renderer only. 2dog's WebGPU driver brings Forward+ and Mobile to <code>browser-wasm</code>, and runs on desktop too.",
+        tag: 'Experimental',
+        file: 'project.godot',
+        code: 'renderer/rendering_method.web="forward_plus"',
+        on: ['Browser', 'Windows', 'Linux', 'macOS'],
+        note: 'Browsers without WebGPU fall back to Compatibility, so your game must still work there. Bake your shaders to keep the first load short.',
+        more: 'Set up WebGPU',
+        href: '/configuration/new-tricks/webgpu',
+      },
+      {
+        id: 'wasm-threads',
+        title: 'Multi-threaded WASM',
+        summary: '.NET and Godot on worker threads.',
+        text: "<code>Main</code> and Godot's main loop move to a Web Worker. <code>System.Threading</code> and Godot's <code>WorkerThreadPool</code> run in parallel, and audio mixing improves.",
+        tag: 'Experimental',
+        file: 'MyGame.web.csproj',
+        code: '<WasmEnableThreads>true</WasmEnableThreads>',
+        on: ['Browser'],
+        note: 'The page must be cross-origin isolated, so your server sends COOP and COEP headers. The threaded engine has no WebXR.',
+        more: 'Set up threads on the web',
+        href: '/hosts/web#multithreading',
+      },
+    ],
   },
   {
-    title: 'WebGPU driver',
-    description: "Forward+ and Mobile Renderers on <code>browser-wasm</code>, an alternative to Compatibility Renderer.",
-    href: '/build-variants#experimental-webgpu',
-    diagram: 'webgpu',
+    label: 'Engine',
+    icon: 'cog',
+    hue: 'var(--id-godot)',
+    tricks: [
+      {
+        id: 'instances',
+        title: 'Multiple instances',
+        summary: 'Several isolated engines in one process.',
+        text: 'Run engines side by side in one .NET process, each with its own scene tree. Tests run in parallel and bakes finish sooner.',
+        tag: 'Experimental',
+        how: 'Build the <code>twodog.hosting</code> projects from the repository. They are not on NuGet yet.',
+        on: ['Windows', 'Linux'],
+        note: 'Each engine loads its own copy of the native library. The working directory, environment variables and signal handlers stay shared.',
+        more: 'Read about concurrent engines',
+        href: '/known-issues/single-instance#concurrent-engines',
+      },
+      {
+        id: 'double',
+        title: 'Double precision',
+        summary: '64-bit floats for bigger worlds.',
+        text: 'Vectors and transforms use 64-bit floats, so a large world stays precise far from its origin. Every build variant ships pre-built, and you never compile Godot yourself.',
+        file: 'Terminal',
+        code: 'dnx 2dog add --double-precision',
+        on: ['Windows', 'Linux', 'macOS', 'Browser'],
+        note: 'The switch covers the game and all of its hosts. GDExtensions and the Godot editor must be built for double precision as well.',
+        more: 'Switch to double precision',
+        href: '/build-variants#double-precision',
+      },
+    ],
   },
   {
-    title: 'Multiple instances',
-    description: 'Run several isolated engines side by side in one process. Faster tests, faster bakes.',
-    href: '/known-issues/single-instance#concurrent-engines',
-    diagram: 'instances',
-  },
-  {
-    title: 'Double precision',
-    description: 'Build bigger worlds with pre-built double-precision Godot binaries.',
-    href: '/build-variants#double-precision',
-    diagram: 'double',
-  },
-  {
-    title: 'Multi-threaded WASM',
-    description: '.NET and Godot workers in parallel in the browser, with improved audio mixing.',
-    href: '/hosts/web#multithreading',
-    diagram: 'wasm-threads',
-  },
-  {
-    title: 'Zero-copy rendering',
-    description: 'Render directly into supported UI frameworks, with no CPU copy overhead.',
-    href: '/hosts/qt#rendering-and-lifecycle',
-    diagram: 'zero-copy',
-  },
-  {
-    title: 'Single-file publish',
-    description: 'One executable with the engine, your game and its GDExtensions inside.',
-    href: '/configuration#single-file',
-    diagram: 'single-file',
-  },
-  {
-    title: 'CPU frame readback',
-    description: "Pixels copied into UI as fallback, an improved stand-in for Godot's <code>--wid</code> option.",
-    href: '/configuration/qt#session-properties',
-    diagram: 'readback',
+    label: 'Desktop',
+    icon: 'desktop',
+    hue: 'var(--hue-lime)',
+    tricks: [
+      {
+        id: 'zero-copy',
+        title: 'Zero-copy rendering',
+        summary: 'Frames go straight into your UI, on the GPU.',
+        text: 'Godot and your UI framework share one GPU texture, so a frame never passes through the CPU. Your own controls draw on top of the running game.',
+        how: 'On by default. <code>PresentationMode</code> starts as <code>Auto</code>, which shares the texture where the graphics backend allows it.',
+        on: ['Avalonia', 'Qt Quick on Windows', 'MAUI on Windows'],
+        note: 'Set the mode to <code>Gpu</code> to require sharing. Without it, <code>Auto</code> falls back to CPU frame readback.',
+        more: 'See how hosts present frames',
+        href: '/hosts/qt#rendering-and-lifecycle',
+      },
+      {
+        id: 'readback',
+        title: 'CPU frame readback',
+        summary: 'Pixels copied into your UI, as the fallback.',
+        text: "Where a backend cannot share a texture, each frame is read back and copied into the UI as pixels. It is an improved stand-in for Godot's <code>--wid</code> option.",
+        file: 'Program.cs',
+        code: 'using var session = new QtGodotSession("MyGame", args: args)\n{\n    PresentationMode = QtPresentationMode.Cpu,\n};',
+        on: ['Avalonia', 'Qt Quick', 'MAUI on Windows'],
+        note: 'It is the automatic fallback, so you only set it to force it. Readback can lower the frame rate in large windows.',
+        more: 'See the session properties',
+        href: '/configuration/qt#session-properties',
+      },
+      {
+        id: 'single-file',
+        title: 'Single-file publish',
+        summary: 'One executable for the whole game.',
+        text: 'Pack the .NET runtime, your C# code, the game pack, the engine and your GDExtensions into one executable.',
+        file: 'Terminal',
+        code: 'dotnet publish MyGame.2dog -c Release -r win-x64 \\\n  -p:PublishSingleFile=true -p:TwoDogEmbedPack=true \\\n  -p:IncludeNativeLibrariesForSelfExtract=true',
+        on: ['2dog', 'Avalonia', 'WinForms', 'WinUI 3'],
+        note: 'With the last switch, .NET unpacks the engine libraries on first start, about 110 MB on Windows. macOS publishes an app bundle.',
+        more: 'Publish a single file',
+        href: '/configuration#single-file',
+      },
+      {
+        id: 'uri',
+        title: 'Custom URI schemes',
+        summary: 'Open your game from a link.',
+        text: 'Register a scheme such as <code>mygame://</code>, and a link on a web page or in a chat opens your game. The host receives a <code>System.Uri</code> with its path, query and fragment.',
+        file: 'Program.cs',
+        code: 'twodog.Engine.UriOpened += uri => LoadLevel(uri.AbsolutePath, uri.Query);\nif (!twodog.Engine.PrepareUriStartup("mygame", ref args))\n    return;',
+        on: ['Windows', 'Linux'],
+        note: 'Windows registers the scheme per user, without elevation. Linux declares it in a desktop entry. Validate a link before you act on it.',
+        more: 'Register a URI scheme',
+        href: '/configuration/uri-schemas',
+      },
+    ],
   },
 ]
+
+// One explicit row per group label, trick and the closing note; the detail panel spans them all.
+const rows = groups.reduce((n, g) => n + 1 + g.tricks.length, 1)
+
+// In the accordion, the panel that closes above the picked row would push that row out of view.
+const reveal = (e: Event) => (e.target as HTMLElement).closest('.trick-pick')!.scrollIntoView({ block: 'nearest' })
 </script>
 
 <template>
   <section class="home-section tricks" id="new-tricks" aria-labelledby="new-tricks-title">
     <div class="home-wrap">
-      <p class="home-kicker">
-        <span class="gd-icon" :style="{ '--gd-icon': iconUrl('magic_wand') }" aria-hidden="true"></span>Experimental
-        &amp; power-user features
-      </p>
-      <h2 id="new-tricks-title" class="home-h2">New Tricks<a class="home-anchor" href="#new-tricks" aria-label="Permalink to this section">#</a></h2>
-      <p class="home-intro">
-        <strong>2dog</strong> offers a variety of optional features on top of Godot. They add popular capabilities and optimizations, and stay compatible with core Godot.
-      </p>
+      <div class="hosts-head">
+        <div>
+          <p class="home-kicker">
+            <span class="gd-icon" :style="{ '--gd-icon': iconUrl('magic_wand') }" aria-hidden="true"></span>Experimental
+            &amp; power-user features
+          </p>
+          <h2 id="new-tricks-title" class="home-h2">New Tricks<a class="home-anchor" href="#new-tricks" aria-label="Permalink to this section">#</a></h2>
+          <p class="home-intro">
+            <strong>2dog</strong> offers a variety of optional features on top of Godot. They add popular capabilities and optimizations, and stay compatible with core Godot.
+          </p>
+        </div>
+        <a class="hosts-more" :href="withBase('/configuration/new-tricks/')">What's the catch? <span aria-hidden="true">→</span></a>
+      </div>
 
-      <ul class="tricks-grid">
-        <li v-for="t in tricks" :key="t.title">
-          <a class="trick-card" :href="withBase(t.href)">
-            <span class="trick-fig"><TrickDiagram :name="t.diagram" /></span>
-            <span class="trick-body">
-              <span class="trick-name">{{ t.title }}</span>
-              <span class="trick-text" v-html="t.description"></span>
-            </span>
-          </a>
-        </li>
-        <li>
-          <div class="trick-card soon">
-            <span class="trick-fig">
-              <span class="brand-chip soon" aria-hidden="true">
-                <span class="chip-glyph" :style="{ '--gd-icon': iconUrl('ellipsis_horizontal'), '--glyph': '16px' }"></span>
-              </span>
-            </span>
-            <span class="trick-body">
-              <span class="trick-name">Coming soon</span>
-              <span class="trick-text"><i>Teaching an old robot new tricks.</i></span>
-            </span>
+      <div class="tricks-board" role="radiogroup" aria-label="Pick a trick to see its details" :style="{ '--rows': rows }">
+        <template v-for="(g, gi) in groups" :key="g.label">
+          <h3 class="tricks-group" :style="{ '--mark': g.hue }">
+            <span class="gd-icon" :style="{ '--gd-icon': iconUrl(g.icon) }" aria-hidden="true"></span>{{ g.label }}
+          </h3>
+          <div v-for="(t, ti) in g.tricks" :key="t.id" class="trick" :style="{ '--mark': g.hue }">
+            <label class="trick-pick">
+              <input class="trick-radio" type="radio" name="trick" :value="t.id" :checked="gi + ti === 0" @change="reveal" />
+              <span class="trick-name">{{ t.title }}<span v-if="t.tag" class="host-tag">{{ t.tag }}</span></span>
+              <span class="trick-summary">{{ t.summary }}</span>
+            </label>
+            <div class="trick-detail">
+              <div class="trick-fig"><TrickDiagram :name="t.id" /></div>
+              <div class="trick-body">
+                <p class="trick-text" v-html="t.text"></p>
+                <dl class="trick-facts">
+                  <dt>Turn it on</dt>
+                  <dd>
+                    <template v-if="t.code">
+                      <span class="trick-file">{{ t.file }}</span>
+                      <pre class="trick-code" tabindex="0" :aria-label="`${t.title}: ${t.file}`"><code>{{ t.code }}</code></pre>
+                    </template>
+                    <span v-else v-html="t.how"></span>
+                  </dd>
+                  <dt>Works on</dt>
+                  <dd>
+                    <ul class="trick-on">
+                      <li v-for="o in t.on" :key="o">{{ o }}</li>
+                    </ul>
+                  </dd>
+                  <dt>Keep in mind</dt>
+                  <dd v-html="t.note"></dd>
+                </dl>
+                <a class="hosts-more" :href="withBase(t.href)">{{ t.more }} <span aria-hidden="true">→</span></a>
+              </div>
+            </div>
           </div>
-        </li>
-      </ul>
+        </template>
+        <p class="trick-pick soon">
+          <span class="trick-name">Coming soon</span>
+          <span class="trick-summary"><i>Teaching an old robot new tricks.</i></span>
+        </p>
+      </div>
     </div>
   </section>
 </template>
@@ -106,40 +229,118 @@ const tricks: { title: string; description: string; href: string; diagram: Diagr
   background-size: 32px 32px, 32px 32px, auto;
 }
 
-.tricks-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(256px, 1fr));
-  gap: 16px;
-  margin: 48px 0 0;
-  padding: 0;
-  list-style: none;
+/* ---------- Picker ---------- */
+
+.tricks-group {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 16px 0 4px;
+  padding: 0 14px;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--ed-text-2);
 }
 
-.trick-card {
-  --trick-panel: var(--ed-dark-1);
+.tricks-group:first-child {
+  margin-top: 0;
+}
+
+.tricks-group .gd-icon {
+  width: 16px;
+  height: 16px;
+  background-color: var(--mark);
+}
+
+.trick-pick {
+  position: relative;
   display: flex;
   flex-direction: column;
-  height: 100%;
+  gap: 2px;
+  margin: 0;
+  padding: 8px 14px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  /* Keeps the fixed nav off a row that reveal() scrolls to. */
+  scroll-margin-top: calc(var(--vp-nav-height) + 12px);
+  cursor: pointer;
+  transition: background-color 0.12s ease-out, border-color 0.12s ease-out;
+}
+
+/* The radio stays focusable for the keyboard; its row shows the state. */
+.trick-radio {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.trick-pick:hover {
+  background: color-mix(in srgb, var(--ed-base) 60%, transparent);
+}
+
+.trick-pick:has(:checked) {
+  border-color: color-mix(in srgb, var(--mark) 45%, var(--ed-seam));
+  background: var(--ed-base);
+  box-shadow: inset 3px 0 0 var(--mark);
+}
+
+.trick-pick:has(:focus-visible) {
+  outline: 2px solid var(--ed-accent);
+  outline-offset: 2px;
+}
+
+.trick-name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: 17px;
+  font-weight: 700;
+  color: var(--ed-text-1);
+}
+
+.trick-summary {
+  font-size: 15px;
+  line-height: 1.45;
+  color: var(--ed-text-2);
+}
+
+/* Placeholder: dashed slate like the hosts' Coming Soon card, not a choice. */
+.trick-pick.soon,
+.trick-pick.soon:hover {
+  margin-top: 20px;
+  border: 1px dashed color-mix(in srgb, var(--hue-slate) 55%, var(--ed-seam));
+  background: transparent;
+  cursor: default;
+}
+
+.trick-pick.soon .trick-summary {
+  color: var(--ed-text-3);
+}
+
+/* ---------- Detail panel ---------- */
+
+.trick-detail {
+  --trick-panel: var(--ed-dark-1);
+  display: none;
+  flex-direction: column;
+  min-width: 0;
+  margin: 6px 0 12px;
   overflow: hidden;
   border: 1px solid var(--ed-seam);
-  border-radius: 10px;
+  border-radius: 12px;
   background: var(--ed-base);
-  color: var(--ed-text-1);
-  text-decoration: none;
-  transition: border-color 0.12s ease-out, transform 0.12s ease-out;
 }
 
-a.trick-card:hover {
-  border-color: color-mix(in srgb, var(--ed-accent) 70%, var(--ed-seam));
-  transform: translateY(-2px);
+.trick-pick:has(:checked) + .trick-detail {
+  display: flex;
 }
 
-/* The diagram sits on a fine 8px editor grid, the scale it is drawn on. */
+/* The diagram sits on the editor grid at the scale it is shown: 8px as drawn, 16px at twice the size. */
 .trick-fig {
   display: grid;
   place-items: center;
-  min-height: 152px;
-  padding: 16px 8px;
+  padding: 24px 12px;
   border-bottom: 1px solid var(--ed-seam);
   background:
     linear-gradient(var(--ed-grid) 1px, transparent 1px),
@@ -154,9 +355,172 @@ a.trick-card:hover {
   height: auto;
 }
 
-/* Hovering a card sets its 2dog paths and scene outlines moving. */
-a.trick-card:hover .flow,
-a.trick-card:focus-visible .flow {
+.trick-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  padding: 20px;
+}
+
+.trick-text {
+  max-width: 62ch;
+  margin: 0;
+  color: var(--ed-text-1);
+}
+
+/* Facts read like inspector rows: the property on the left, its value on the right. */
+.trick-facts {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  margin: 20px 0;
+  font-size: 15px;
+  line-height: 1.5;
+}
+
+.trick-facts dt {
+  padding-top: 12px;
+  border-top: 1px solid var(--ed-seam);
+  font-weight: 600;
+  color: var(--ed-text-2);
+}
+
+.trick-facts dd {
+  min-width: 0;
+  margin: 0;
+  padding: 4px 0 12px;
+  color: var(--ed-text-2);
+}
+
+.trick-file {
+  display: block;
+  margin-bottom: 6px;
+  font-family: var(--vp-font-family-mono), monospace;
+  font-size: 12px;
+  color: var(--ed-text-3);
+}
+
+.trick-code {
+  margin: 0;
+  padding: 10px 12px;
+  overflow-x: auto;
+  border: 1px solid var(--ed-seam);
+  border-radius: 8px;
+  background: var(--code-bg);
+  font-family: var(--vp-font-family-mono), monospace;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--ed-text-1);
+}
+
+.trick-on {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.trick-on li {
+  padding: 1px 10px;
+  border: 1px solid var(--ed-seam);
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ed-text-1);
+}
+
+.trick-body .hosts-more {
+  align-self: flex-start;
+  margin-top: auto;
+}
+
+@media (min-width: 640px) {
+  .trick-fig {
+    padding: 24px;
+    background-size: 16px 16px, 16px 16px, auto;
+  }
+
+  .trick-fig .trick-svg {
+    width: 480px;
+  }
+}
+
+/* ---------- Narrow: an accordion, so each row shows that it opens ---------- */
+
+@media (max-width: 1023px) {
+  .trick-pick:not(.soon) {
+    padding-right: 44px;
+  }
+
+  .trick-pick:not(.soon)::after {
+    content: '';
+    position: absolute;
+    top: 50%;
+    right: 18px;
+    width: 8px;
+    height: 8px;
+    margin-top: -6px;
+    border: solid var(--ed-text-3);
+    border-width: 0 2px 2px 0;
+    transform: rotate(45deg);
+  }
+
+  .trick-pick:has(:checked)::after {
+    margin-top: -2px;
+    border-color: var(--mark);
+    transform: rotate(-135deg);
+  }
+}
+
+/* ---------- Wide: the list on the left, the picked panel beside it ---------- */
+
+@media (min-width: 1024px) {
+  /* The last, flexible row takes up a panel taller than the list, so the list rows keep their height. */
+  .tricks-board {
+    display: grid;
+    grid-template-columns: 352px minmax(0, 1fr);
+    grid-template-rows: repeat(var(--rows), auto) 1fr;
+    column-gap: 24px;
+  }
+
+  .trick {
+    display: contents;
+  }
+
+  .tricks-group,
+  .trick-pick {
+    grid-column: 1;
+  }
+
+  .trick-pick {
+    margin-top: 2px;
+  }
+
+  .trick-detail {
+    grid-column: 2;
+    grid-row: 1 / -1;
+    margin: 0;
+  }
+
+  .trick-body {
+    padding: 24px 32px;
+  }
+
+  .trick-facts {
+    grid-template-columns: 136px minmax(0, 1fr);
+  }
+
+  .trick-facts dt,
+  .trick-facts dd {
+    padding: 12px 0;
+    border-top: 1px solid var(--ed-seam);
+  }
+}
+
+/* ---------- Motion: the picked trick's 2dog paths and scene outlines move ---------- */
+
+.trick-pick:has(:checked) + .trick-detail .flow {
   stroke-dasharray: 4 4;
   animation: trick-flow 0.6s linear infinite;
 }
@@ -168,18 +532,15 @@ a.trick-card:focus-visible .flow {
 }
 
 /* Each instance's scene turns a moment after the previous one, then rests; the circle flips edge-on like a coin. */
-a.trick-card:hover .spin,
-a.trick-card:focus-visible .spin {
+.trick-pick:has(:checked) + .trick-detail .spin {
   animation: trick-spin 2s cubic-bezier(0.65, 0, 0.35, 1) var(--delay, 0s) infinite;
 }
 
-a.trick-card:hover .flip,
-a.trick-card:focus-visible .flip {
+.trick-pick:has(:checked) + .trick-detail .flip {
   animation: trick-flip 2s var(--delay, 0s) infinite;
 }
 
-a.trick-card:hover .grow,
-a.trick-card:focus-visible .grow {
+.trick-pick:has(:checked) + .trick-detail .grow {
   animation: trick-grow 3s ease-in-out infinite;
 }
 
@@ -210,51 +571,11 @@ a.trick-card:focus-visible .grow {
   }
 }
 
-.trick-body {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  padding: 16px 18px 18px;
-}
-
-.trick-name {
-  font-size: 17px;
-  font-weight: 700;
-}
-
-.trick-text {
-  font-size: 15px;
-  line-height: 1.5;
-  color: var(--ed-text-2);
-}
-
-/* Placeholder: dashed slate like the hosts' Coming Soon card, not a link. */
-.trick-card.soon {
-  border: 1px dashed color-mix(in srgb, var(--hue-slate) 55%, var(--ed-seam));
-  background: transparent;
-}
-
-.trick-card.soon .trick-fig {
-  border-bottom-style: dashed;
-  background: transparent;
-}
-
-.trick-card.soon .trick-text {
-  color: var(--ed-text-3);
-}
-
-@media (max-width: 719px) {
-  .tricks-grid {
-    margin-top: 32px;
-    gap: 12px;
-  }
-}
-
 @media (prefers-reduced-motion: reduce) {
-  a.trick-card .flow,
-  a.trick-card .spin,
-  a.trick-card .flip,
-  a.trick-card .grow {
+  .trick-detail .flow,
+  .trick-detail .spin,
+  .trick-detail .flip,
+  .trick-detail .grow {
     animation: none !important;
   }
 }

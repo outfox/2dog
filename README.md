@@ -4,6 +4,7 @@
 
 [![Discord Invite](https://img.shields.io/badge/discord-_%E2%A4%9Coutfox%E2%A4%8F-blue?logo=discord&logoColor=f5f5f5)](https://discord.gg/GAXdbZCNGT)
 [![NuGet](https://img.shields.io/nuget/v/2dog?color=blue)](https://www.nuget.org/packages/2dog/)
+[![Total 2dog NuGet downloads](https://img.shields.io/endpoint?url=https%3A%2F%2F2dog.dev%2Fnuget-downloads.json)](https://www.nuget.org/packages?q=2dog)
 [![CI](https://github.com/outfox/2dog/actions/workflows/ci.yml/badge.svg)](https://github.com/outfox/2dog/actions/workflows/ci.yml)
 
 # 🦴 2dog is Godot... just backward!

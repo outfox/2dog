@@ -19,12 +19,36 @@ defineProps<{ name: Diagram }>()
 
 <template>
   <svg class="trick-svg" viewBox="0 0 240 120" width="240" height="120" aria-hidden="true">
+    <!-- A link on a page opens the game's window, where the host's UriOpened handler loads the level. -->
+    <template v-if="name === 'uri'">
+      <g class="c-mute">
+        <rect class="f" x="8" y="18" width="116" height="84" rx="4" />
+        <path class="s" d="M16 34 H86 M16 46 H104 M16 86 H72" />
+        <rect class="f" x="146" y="18" width="86" height="84" rx="4" />
+        <path class="s" d="M146 28 H232" />
+      </g>
+      <g class="c-hot">
+        <text x="13" y="68">mygame://level/2</text>
+        <path class="s" d="M13 72 H119" />
+        <path class="s flow" d="M126 66 H142" />
+        <path class="s" d="M138 62 l4 4 -4 4" />
+      </g>
+      <g class="c-net">
+        <rect class="f" x="152" y="36" width="74" height="20" rx="4" />
+        <text x="189" y="50" text-anchor="middle">UriOpened</text>
+      </g>
+      <g class="c-hot">
+        <path class="s flow" d="M189 58 V70" />
+        <path class="s" d="M185 66 l4 4 4 -4" />
+      </g>
+      <g class="c-scene">
+        <rect class="f" x="160" y="74" width="58" height="22" rx="3" />
+        <text x="189" y="89" text-anchor="middle">level 2</text>
+      </g>
+    </template>
+
     <!-- Godot renders through WebGPU (the logo's triangle strip, shaded like it) to a desktop window and a
          browser tab. -->
-    <g v-if="name === 'uri'" fill="currentColor" text-anchor="middle">
-      <text x="120" y="52">mygame://level/2</text>
-      <text x="120" y="84">UriOpened</text>
-    </g>
     <template v-else-if="name === 'webgpu'">
       <g class="c-godot">
         <rect class="f" x="8" y="40" width="56" height="40" rx="6" />

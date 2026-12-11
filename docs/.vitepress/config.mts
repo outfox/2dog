@@ -49,6 +49,7 @@ export default defineConfig<ThemeConfig>({
   // statichost.eu gives long-lived caching only to files named like `.<6-8 hex>.js`; Vite's default hashes are
   // mixed-case base64 and would fall back to the short default.
   vite: {
+    server: { port: 4173 },
     build: { rolldownOptions: { output: { hashCharacters: 'hex' } } }
   },
 
