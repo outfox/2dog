@@ -12,6 +12,7 @@ export type Diagram =
   | 'zero-copy'
   | 'single-file'
   | 'readback'
+  | 'window-visibility'
 
 // The parts a single-file publish folds in, in their owners' colors.
 const singleFiles = [
@@ -302,6 +303,32 @@ defineProps<{ name: Diagram }>()
         <text class="xs" x="97" y="77" text-anchor="end">input</text>
         <circle class="d" cx="103" cy="74" r="2.5" />
         <circle class="d" cx="153" cy="74" r="2.5" />
+      </g>
+    </template>
+
+    <!-- Two window visibility modes: --hidden-window renders off-screen; --no-taskbar stays visible without a taskbar button. -->
+    <template v-else-if="name === 'window-visibility'">
+      <g class="c-mute">
+        <rect class="s dash" x="8" y="14" width="100" height="68" rx="4" />
+        <path class="s fine" d="M8 27 H108" />
+        <text class="xs" x="58" y="23" text-anchor="middle">off-screen</text>
+        <rect class="f" x="8" y="94" width="224" height="16" rx="3" />
+        <rect class="s fine" x="14" y="98" width="24" height="8" rx="2" />
+        <rect class="s fine" x="44" y="98" width="24" height="8" rx="2" />
+        <text class="xs" x="224" y="105" text-anchor="end">taskbar</text>
+      </g>
+      <g class="c-godot">
+        <rect class="f" x="20" y="36" width="76" height="34" rx="3" />
+        <text class="xs" x="58" y="51" text-anchor="middle">--hidden</text>
+        <text class="xs" x="58" y="62" text-anchor="middle">-window</text>
+      </g>
+      <g class="c-hot">
+        <rect class="f" x="128" y="14" width="104" height="68" rx="4" />
+        <path class="s" d="M128 27 H232" />
+        <text class="xs" x="180" y="23" text-anchor="middle">MyGame</text>
+        <text class="sm" x="180" y="57" text-anchor="middle">--no-taskbar</text>
+        <rect class="s dash" x="76" y="98" width="24" height="8" rx="2" />
+        <path class="s fine" d="M85 100 l6 4 m0 -4 l-6 4" />
       </g>
     </template>
   </svg>

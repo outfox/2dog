@@ -148,6 +148,18 @@ const groups: { label: string; icon: string; hue: string; tricks: Trick[] }[] = 
         href: '/configuration/qt#session-properties',
       },
       {
+        id: 'window-visibility',
+        title: 'Hidden window & no taskbar',
+        summary: 'Render off-screen, or keep visible windows off your taskbar.',
+        text: 'Pass <code>--hidden-window</code> to keep Godot unmapped while GPU rendering continues off-screen, or <code>--no-taskbar</code> to show the window normally without cluttering the taskbar, Dock or switcher.',
+        file: 'Program.cs',
+        code: '<span class="k">using var</span> engine = <span class="k">new</span> <span class="t">Engine</span>(<span class="s">"MyGame"</span>, args: [<span class="s">"--no-taskbar"</span>]);',
+        on: ['Windows', 'Linux (X11)', 'macOS'],
+        note: 'Rendering test fixtures pass <code>--no-taskbar</code> by default; Avalonia and Qt hosts pass <code>--hidden-window</code> automatically.',
+        more: 'Read about window visibility',
+        href: '/configuration/new-tricks/window-visibility',
+      },
+      {
         id: 'single-file',
         title: 'Single-file publish',
         summary: 'One executable for the whole game.',

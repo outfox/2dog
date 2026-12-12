@@ -17,6 +17,7 @@ They span [2dog's Godot fork](https://github.com/outfox/godot) (along with most 
 
 - [Agile Event Flushing](/configuration/new-tricks/agile-event-flushing) – flush platform input and joypads before every physics and idle step on every platform, not just Android.
 - [Forward+ & Mobile (Web)](/configuration/new-tricks/web-renderers) – run Godot's Forward+ and Mobile renderers in the browser and bake shaders ahead of time.
+- [Hidden Window & No Taskbar](/configuration/new-tricks/window-visibility) – keep Godot off-screen with `--hidden-window`, or show a window without a taskbar or Dock entry using `--no-taskbar`.
 - [WebGPU](/configuration/new-tricks/webgpu) – opt-in WebGPU driver for Forward+ and Mobile on desktop and web, with fallback and adapter limit details.
 - [URI Schemes](/configuration/new-tricks/uri-schemas) – register custom desktop URI schemes and handle deep links in your host.
 
