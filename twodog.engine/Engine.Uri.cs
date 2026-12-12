@@ -34,7 +34,7 @@ public enum UriActivationMode
 public partial class Engine
 {
     private const int MaxUriPipeBytes = 64 * 1024;
-    private const int UriPipeConnectTimeoutMs = 100;
+    private const int UriPipeConnectTimeoutMs = 250;
     private const int UriPipeIoTimeoutMs = 2000;
     private const int UriPipeAckTimeoutMs = 5000;
     private const int UriPipeCloseWaitTimeoutMs = 500;
@@ -264,7 +264,7 @@ public partial class Engine
             if (_uriListener is { } existing)
             {
                 if (string.Equals(existing.Scheme, normalized, StringComparison.Ordinal))
-                    return true;
+                    return false;
                 previous = existing;
                 _uriListener = null;
             }
@@ -359,8 +359,7 @@ public partial class Engine
         private readonly CancellationTokenSource _cts = new();
         private readonly object _disposeSync = new();
         private NamedPipeServerStream? _initialPipe = initialPipe;
-        private Task? _loop;
-        private int _dispatchThreadId;
+        private Thread? _thread;
         private bool _disposed;
 
         public string Scheme { get; } = scheme;
@@ -369,14 +368,20 @@ public partial class Engine
         {
             lock (_disposeSync)
             {
-                if (_disposed || _loop is not null) return;
+                if (_disposed || _thread is not null) return;
                 var pipe = _initialPipe!;
                 _initialPipe = null;
-                _loop = Task.Run(() => RunAsync(pipe));
+                // Dedicated background thread avoids thread-pool starvation delaying pipe reset between handoffs.
+                _thread = new Thread(() => Run(pipe))
+                {
+                    IsBackground = true,
+                    Name = "2dog URI Listener",
+                };
+                _thread.Start();
             }
         }
 
-        private async Task RunAsync(NamedPipeServerStream pipe)
+        private void Run(NamedPipeServerStream pipe)
         {
             var ct = _cts.Token;
             try
@@ -385,7 +390,7 @@ public partial class Engine
                 {
                     try
                     {
-                        await pipe.WaitForConnectionAsync(ct).ConfigureAwait(false);
+                        pipe.WaitForConnectionAsync(ct).GetAwaiter().GetResult();
                     }
                     catch (IOException error) when (OperatingSystem.IsWindows() && error.HResult == WindowsErrorNoData)
                     {
@@ -403,7 +408,7 @@ public partial class Engine
                         break;
                     }
 
-                    await HandleConnectionAsync(pipe, ct).ConfigureAwait(false);
+                    HandleConnection(pipe, ct);
 
                     // Always reset the server end before the next accept, even if IsConnected flipped false on client EOF.
                     try
@@ -429,7 +434,7 @@ public partial class Engine
             }
         }
 
-        private async Task HandleConnectionAsync(NamedPipeServerStream pipe, CancellationToken ct)
+        private void HandleConnection(NamedPipeServerStream pipe, CancellationToken ct)
         {
             try
             {
@@ -438,30 +443,30 @@ public partial class Engine
 
                 var header = new byte[4];
                 BinaryPrimitives.WriteInt32LittleEndian(header, Environment.ProcessId);
-                await pipe.WriteAsync(header, ioCts.Token).ConfigureAwait(false);
-                await pipe.FlushAsync(ioCts.Token).ConfigureAwait(false);
+                pipe.WriteAsync(header, ioCts.Token).AsTask().GetAwaiter().GetResult();
+                pipe.FlushAsync(ioCts.Token).GetAwaiter().GetResult();
 
-                await pipe.ReadExactlyAsync(header, ioCts.Token).ConfigureAwait(false);
+                pipe.ReadExactlyAsync(header, ioCts.Token).AsTask().GetAwaiter().GetResult();
                 var length = BinaryPrimitives.ReadInt32LittleEndian(header);
                 if (length <= 0 || length > MaxUriPipeBytes)
                 {
-                    await WriteAckAndWaitForCloseAsync(pipe, accepted: false, ct).ConfigureAwait(false);
+                    WriteAckAndWaitForClose(pipe, accepted: false, ct);
                     return;
                 }
 
                 var payload = new byte[length];
-                await pipe.ReadExactlyAsync(payload, ioCts.Token).ConfigureAwait(false);
+                pipe.ReadExactlyAsync(payload, ioCts.Token).AsTask().GetAwaiter().GetResult();
                 var rawUri = Encoding.UTF8.GetString(payload);
 
                 if (!TryCreateSchemeUri(Scheme, rawUri, out var uri))
                 {
-                    await WriteAckAndWaitForCloseAsync(pipe, accepted: false, ct).ConfigureAwait(false);
+                    WriteAckAndWaitForClose(pipe, accepted: false, ct);
                     return;
                 }
 
                 DispatchFromListener(uri);
                 Volatile.Write(ref _pendingUriFocus, 1);
-                await WriteAckAndWaitForCloseAsync(pipe, accepted: true, ct).ConfigureAwait(false);
+                WriteAckAndWaitForClose(pipe, accepted: true, ct);
             }
             catch (Exception error) when (error is IOException or EndOfStreamException or OperationCanceledException)
             {
@@ -469,66 +474,55 @@ public partial class Engine
             }
         }
 
-        private void DispatchFromListener(Uri uri)
+        private static void DispatchFromListener(Uri uri)
         {
             if (UriOpened is not { } handlers)
                 return;
 
-            Volatile.Write(ref _dispatchThreadId, Environment.CurrentManagedThreadId);
-            try
+            foreach (Action<Uri> handler in handlers.GetInvocationList())
             {
-                foreach (Action<Uri> handler in handlers.GetInvocationList())
+                try
                 {
-                    try
-                    {
-                        handler(uri);
-                    }
-                    catch (Exception error)
-                    {
-                        Console.Error.WriteLine($"{nameof(Engine)}: {nameof(UriOpened)} handler failed: {error}");
-                    }
+                    handler(uri);
                 }
-            }
-            finally
-            {
-                Volatile.Write(ref _dispatchThreadId, 0);
+                catch (Exception error)
+                {
+                    Console.Error.WriteLine($"{nameof(Engine)}: {nameof(UriOpened)} handler failed: {error}");
+                }
             }
         }
 
-        private static async Task WriteAckAndWaitForCloseAsync(NamedPipeServerStream pipe, bool accepted, CancellationToken ct)
+        private static void WriteAckAndWaitForClose(NamedPipeServerStream pipe, bool accepted, CancellationToken ct)
         {
             using var closeCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
             closeCts.CancelAfter(UriPipeCloseWaitTimeoutMs);
             var ack = new byte[] { accepted ? (byte)1 : (byte)0 };
-            await pipe.WriteAsync(ack, closeCts.Token).ConfigureAwait(false);
-            await pipe.FlushAsync(closeCts.Token).ConfigureAwait(false);
+            pipe.WriteAsync(ack, closeCts.Token).AsTask().GetAwaiter().GetResult();
+            pipe.FlushAsync(closeCts.Token).GetAwaiter().GetResult();
 
             // Wait for the client to read the ACK and close before DisconnectNamedPipe discards unread bytes.
             var eof = new byte[1];
-            try { _ = await pipe.ReadAsync(eof, closeCts.Token).ConfigureAwait(false); }
+            try { _ = pipe.ReadAsync(eof, closeCts.Token).AsTask().GetAwaiter().GetResult(); }
             catch (Exception error) when (error is IOException or OperationCanceledException) { }
         }
 
         public void Dispose()
         {
-            Task? loop;
+            Thread? thread;
             NamedPipeServerStream? unstarted;
             lock (_disposeSync)
             {
                 if (_disposed) return;
                 _disposed = true;
-                loop = _loop;
+                thread = _thread;
                 unstarted = _initialPipe;
                 _initialPipe = null;
             }
 
             _cts.Cancel();
             unstarted?.Dispose();
-            if (loop is not null && Environment.CurrentManagedThreadId != Volatile.Read(ref _dispatchThreadId))
-            {
-                try { loop.Wait(TimeSpan.FromSeconds(2)); }
-                catch (AggregateException) { }
-            }
+            if (thread is not null && Environment.CurrentManagedThreadId != thread.ManagedThreadId)
+                thread.Join(TimeSpan.FromSeconds(2));
 
             _cts.Dispose();
         }
