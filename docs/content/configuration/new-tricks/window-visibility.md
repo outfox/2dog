@@ -13,7 +13,7 @@ switcher while GPU rendering stays active:
 
 | Switch | Main window | Taskbar / Dock / switcher | Typical use |
 | --- | --- | --- | --- |
-| `--hidden-window` | Never shown (renders off-screen) | Omitted | Embedding hosts (`2dog.avalonia`, `2dog.qt`), off-screen GPU rendering, silent background renders |
+| `--hidden-window` | Never shown (renders off-screen) | Omitted on Windows/X11; on macOS, also pass `--no-taskbar` | Embedding hosts (`2dog.avalonia`, `2dog.qt`), off-screen GPU rendering, silent background renders |
 | `--no-taskbar` | Shown normally | Omitted | Rendering test runs (`twodog.Testing.Fixture`), overlay tools, companion windows |
 
 Both switches keep the full Vulkan, D3D12, WebGPU, or OpenGL rendering pipeline
