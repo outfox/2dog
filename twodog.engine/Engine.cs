@@ -30,6 +30,8 @@ public partial class Engine : IDisposable, IAsyncDisposable
     private readonly string _project;
     private readonly string[] _args;
     private readonly string? _projectPath;
+    private readonly bool _suppressUriWindowFocus;
+    private readonly nint _embedOwnerWindowHandle;
 
     // Fixtures provide their own scenes; normal application hosts run the configured main scene.
     internal bool LoadMainScene { get; init; } = true;
@@ -60,6 +62,9 @@ public partial class Engine : IDisposable, IAsyncDisposable
     {
         _project = project;
         _args = args;
+        var startupArgs = args ?? [];
+        _suppressUriWindowFocus = IsHeadlessArgs(startupArgs) || HasHiddenWindowArg(startupArgs);
+        _embedOwnerWindowHandle = TryGetEmbedOwnerHandle(startupArgs);
 
         if (path is null && !System.OperatingSystem.IsBrowser())
             path = ResolveContent();
@@ -522,6 +527,7 @@ public partial class Engine : IDisposable, IAsyncDisposable
 #endif
                 quit = OperatingSystem.IsBrowser() ? WebHost.Iteration() : instance.Iteration();
             if (quit) _lifecycleTrace?.Log("quit-returned");
+            else if (!_disposeRequested) TryFocusWindowForUriActivation();
             return quit || _disposeRequested;
         }
         finally

@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using Microsoft.Win32;
 using twodog;
 
@@ -5,6 +6,8 @@ namespace twodog.tests.EngineTests;
 
 public class UriActivationTests
 {
+    private static string UniqueScheme() => $"twodog-test-{Guid.NewGuid():N}";
+
     [Fact]
     public void RuntimeRegistrationRequiresAValidScheme()
     {
@@ -14,7 +17,7 @@ public class UriActivationTests
     [Fact]
     public void RuntimeRegistrationUsesTheCurrentHostAndPreservesAnExistingHandler()
     {
-        var scheme = $"twodog-test-{Guid.NewGuid():N}";
+        var scheme = UniqueScheme();
         var executable = Environment.ProcessPath;
         if (!OperatingSystem.IsWindows() || executable is null ||
             string.Equals(Path.GetFileName(executable), "dotnet.exe", StringComparison.OrdinalIgnoreCase))
@@ -41,20 +44,288 @@ public class UriActivationTests
         }
     }
 
-    [Theory]
-    [InlineData(true, "--verbose")]
-    [InlineData(true, "--open-uri", "mygame://level/2")]
-    [InlineData(false, "--open-uri")]
-    [InlineData(false, "--open-uri", "https://example.org")]
-    [InlineData(false, "--open-uri", "mygame://level/2", "--verbose")]
-    public void StartupConsumesOnlyValidActivation(bool start, params string[] args)
+    [Fact]
+    public void StartupValidatesSchemeAndMode()
     {
+        string[] args = [];
+        Assert.Throws<ArgumentException>(() => Engine.PrepareUriStartup(@"invalid\scheme", ref args));
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            Engine.PrepareUriStartup("mygame", ref args, (UriActivationMode)99));
+    }
+
+    [Theory]
+    [InlineData(UriActivationMode.ReuseRunningInstance, true, "--verbose")]
+    [InlineData(UriActivationMode.ReuseRunningInstance, true, "--open-uri", "{scheme}://level/2")]
+    [InlineData(UriActivationMode.ReuseRunningInstance, false, "--open-uri")]
+    [InlineData(UriActivationMode.ReuseRunningInstance, false, "--open-uri", "https://example.org")]
+    [InlineData(UriActivationMode.ReuseRunningInstance, false, "--open-uri", "{scheme}://level/2", "--verbose")]
+    [InlineData(UriActivationMode.NewInstance, true, "--verbose")]
+    [InlineData(UriActivationMode.NewInstance, true, "--open-uri", "{scheme}://level/2")]
+    [InlineData(UriActivationMode.NewInstance, false, "--open-uri")]
+    [InlineData(UriActivationMode.NewInstance, false, "--open-uri", "https://example.org")]
+    [InlineData(UriActivationMode.NewInstance, false, "--open-uri", "{scheme}://level/2", "--verbose")]
+    public void StartupConsumesOnlyValidActivation(UriActivationMode mode, bool start, params string[] rawArgs)
+    {
+        var scheme = UniqueScheme();
+        var args = rawArgs.Select(a => a.Replace("{scheme}", scheme, StringComparison.Ordinal)).ToArray();
         var original = args;
-        Assert.Equal(start, Engine.PrepareUriStartup("mygame", ref args));
-        if (start && original[0] == "--open-uri")
-            Assert.Empty(args);
-        else
-            Assert.Same(original, args);
+        try
+        {
+            Assert.Equal(start, Engine.PrepareUriStartup(scheme, ref args, mode));
+            if (start && original[0] == "--open-uri")
+                Assert.Empty(args);
+            else
+                Assert.Same(original, args);
+        }
+        finally
+        {
+            Engine.StopUriListener();
+        }
+    }
+
+    [Fact]
+    public void ReuseRunningInstanceHandsOffToRunningListener()
+    {
+        var scheme = UniqueScheme();
+        var links = new[]
+        {
+            $"{scheme}://level/1?mode=coop#spawn",
+            $"{scheme}://world/a%20b?q=1&q=2",
+            $"{scheme}://level/3",
+            $"{scheme}://level/4",
+            $"{scheme}://level/5",
+        };
+        var received = new ConcurrentQueue<string>();
+        void Record(Uri uri) => received.Enqueue(uri.OriginalString);
+
+        Engine.UriOpened += Record;
+        try
+        {
+            string[] normalArgs = ["--verbose"];
+            Assert.True(Engine.PrepareUriStartup(scheme, ref normalArgs));
+            Assert.Equal(["--verbose"], normalArgs);
+
+            for (var i = 0; i < links.Length; i++)
+            {
+                var openArgs = new[] { "--open-uri", links[i] };
+                var targetScheme = i % 2 == 0 ? scheme : scheme.ToUpperInvariant();
+                Assert.False(Engine.PrepareUriStartup(targetScheme, ref openArgs));
+                if (i == 1) Thread.Sleep(15);
+            }
+
+            Assert.Equal(links, received.ToArray());
+        }
+        finally
+        {
+            Engine.StopUriListener();
+            Engine.UriOpened -= Record;
+        }
+    }
+
+    [Fact]
+    public void ReuseRunningInstanceColdUriLaunchStartsListenerForLaterLinks()
+    {
+        var scheme = UniqueScheme();
+        var firstLink = $"{scheme}://first";
+        var secondLink = $"{scheme}://second";
+        var received = new ConcurrentQueue<string>();
+        void Record(Uri uri) => received.Enqueue(uri.OriginalString);
+
+        Engine.UriOpened += Record;
+        try
+        {
+            string[] firstArgs = ["--open-uri", firstLink];
+            Assert.True(Engine.PrepareUriStartup(scheme, ref firstArgs));
+            Assert.Empty(firstArgs);
+
+            string[] secondArgs = ["--open-uri", secondLink];
+            Assert.False(Engine.PrepareUriStartup(scheme, ref secondArgs));
+
+            Assert.Equal([firstLink, secondLink], received.ToArray());
+        }
+        finally
+        {
+            Engine.StopUriListener();
+            Engine.UriOpened -= Record;
+        }
+    }
+
+    [Fact]
+    public void ReuseRunningInstanceIgnoresInvalidUriWithoutNotifyingRunningListener()
+    {
+        var scheme = UniqueScheme();
+        var received = new ConcurrentQueue<string>();
+        void Record(Uri uri) => received.Enqueue(uri.OriginalString);
+
+        Engine.UriOpened += Record;
+        try
+        {
+            string[] normalArgs = [];
+            Assert.True(Engine.PrepareUriStartup(scheme, ref normalArgs));
+
+            string[][] invalidCases =
+            [
+                ["--open-uri"],
+                ["--open-uri", "https://example.org"],
+                ["--open-uri", $"{scheme}://ok", "--extra"],
+            ];
+            foreach (var testCase in invalidCases)
+            {
+                var args = testCase;
+                Assert.False(Engine.PrepareUriStartup(scheme, ref args));
+                Assert.Same(testCase, args);
+            }
+
+            Assert.Empty(received);
+        }
+        finally
+        {
+            Engine.StopUriListener();
+            Engine.UriOpened -= Record;
+        }
+    }
+
+    [Theory]
+    [InlineData("--headless")]
+    [InlineData("--display-driver", "headless")]
+    [InlineData("--display-driver=headless")]
+    public void HeadlessStartupDoesNotListenForUriHandoff(params string[] headlessArgs)
+    {
+        var scheme = UniqueScheme();
+        var link = $"{scheme}://level/1";
+        var received = new ConcurrentQueue<string>();
+        void Record(Uri uri) => received.Enqueue(uri.OriginalString);
+
+        Engine.UriOpened += Record;
+        try
+        {
+            var startupArgs = headlessArgs;
+            Assert.True(Engine.PrepareUriStartup(scheme, ref startupArgs));
+
+            string[] openArgs = ["--open-uri", link];
+            Assert.True(Engine.PrepareUriStartup(scheme, ref openArgs));
+            Assert.Empty(openArgs);
+            Assert.Equal([link], received.ToArray());
+        }
+        finally
+        {
+            Engine.StopUriListener();
+            Engine.UriOpened -= Record;
+        }
+    }
+
+    [Fact]
+    public void NewInstanceModeDoesNotListenOrHandOff()
+    {
+        var scheme = UniqueScheme();
+        var firstLink = $"{scheme}://first";
+        var secondLink = $"{scheme}://second";
+        var received = new ConcurrentQueue<string>();
+        void Record(Uri uri) => received.Enqueue(uri.OriginalString);
+
+        Engine.UriOpened += Record;
+        try
+        {
+            // A normal launch in NewInstance mode starts no pipe listener.
+            string[] newInstanceStart = [];
+            Assert.True(Engine.PrepareUriStartup(scheme, ref newInstanceStart, UriActivationMode.NewInstance));
+
+            // So a later default launch handles the link itself and claims the pipe.
+            string[] firstOpen = ["--open-uri", firstLink];
+            Assert.True(Engine.PrepareUriStartup(scheme, ref firstOpen));
+            Assert.Empty(firstOpen);
+
+            // Even with a live listener, an explicit NewInstance launch does not hand off.
+            string[] secondOpen = ["--open-uri", secondLink];
+            Assert.True(Engine.PrepareUriStartup(scheme, ref secondOpen, UriActivationMode.NewInstance));
+            Assert.Empty(secondOpen);
+
+            Assert.Equal([firstLink, secondLink], received.ToArray());
+        }
+        finally
+        {
+            Engine.StopUriListener();
+            Engine.UriOpened -= Record;
+        }
+    }
+
+    [Fact]
+    public void StopUriListenerStopsAcceptingHandoffs()
+    {
+        var scheme = UniqueScheme();
+        var handedOff = $"{scheme}://handed-off";
+        var afterStop = $"{scheme}://after-stop";
+        var received = new ConcurrentQueue<string>();
+        void Record(Uri uri) => received.Enqueue(uri.OriginalString);
+
+        Engine.UriOpened += Record;
+        try
+        {
+            string[] normalArgs = [];
+            Assert.True(Engine.PrepareUriStartup(scheme, ref normalArgs));
+
+            string[] firstOpen = ["--open-uri", handedOff];
+            Assert.False(Engine.PrepareUriStartup(scheme, ref firstOpen));
+
+            Engine.StopUriListener();
+
+            string[] secondOpen = ["--open-uri", afterStop];
+            Assert.True(Engine.PrepareUriStartup(scheme, ref secondOpen));
+            Assert.Empty(secondOpen);
+
+            Assert.Equal([handedOff, afterStop], received.ToArray());
+        }
+        finally
+        {
+            Engine.StopUriListener();
+            Engine.UriOpened -= Record;
+        }
+    }
+
+    [Fact]
+    public void ThrowingHandlerDoesNotBreakUriPipeListener()
+    {
+        var scheme = UniqueScheme();
+        var firstLink = $"{scheme}://boom";
+        var secondLink = $"{scheme}://recovered";
+        var received = new ConcurrentQueue<string>();
+        var threw = false;
+
+        void Flaky(Uri uri)
+        {
+            if (!threw)
+            {
+                threw = true;
+                throw new InvalidOperationException("Simulated URI handler failure.");
+            }
+            received.Enqueue("flaky:" + uri.OriginalString);
+        }
+
+        void Steady(Uri uri) => received.Enqueue("steady:" + uri.OriginalString);
+
+        Engine.UriOpened += Flaky;
+        Engine.UriOpened += Steady;
+        try
+        {
+            string[] normalArgs = [];
+            Assert.True(Engine.PrepareUriStartup(scheme, ref normalArgs));
+
+            string[] firstOpen = ["--open-uri", firstLink];
+            Assert.False(Engine.PrepareUriStartup(scheme, ref firstOpen));
+
+            string[] secondOpen = ["--open-uri", secondLink];
+            Assert.False(Engine.PrepareUriStartup(scheme, ref secondOpen));
+
+            Assert.Equal(
+                [$"steady:{firstLink}", $"flaky:{secondLink}", $"steady:{secondLink}"],
+                received.ToArray());
+        }
+        finally
+        {
+            Engine.StopUriListener();
+            Engine.UriOpened -= Flaky;
+            Engine.UriOpened -= Steady;
+        }
     }
 
     [Fact]

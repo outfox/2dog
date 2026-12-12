@@ -16,6 +16,7 @@ process.
 |-----------------------------------------------------------|---------------------------------------------------------|
 | [`Engine`](/api/engine)                                   | Configure, start, run, and stop embedded Godot          |
 | [`GodotErrorLog`](/api/engine#captureerrors-and-errors)   | Collect and assert Godot native errors and warnings     |
+| [`UriActivationMode`](/api/engine#prepareuristartup)      | Reuse a running instance or launch a new one for links  |
 
 ## `Godot` (`2dog.godotsharp`)
 

@@ -213,19 +213,38 @@ Call from a native URI activation callback. If `value` parses as an absolute URI
 ### `PrepareUriStartup`
 
 ```csharp
-public static bool PrepareUriStartup(string scheme, ref string[] args)
+public static bool PrepareUriStartup(
+    string scheme,
+    ref string[] args,
+    UriActivationMode mode = UriActivationMode.ReuseRunningInstance)
 ```
 
-Call before passing desktop startup arguments to Godot; continue startup only when it returns `true`.
+Call before passing desktop startup arguments to Godot; continue startup only when it returns `true`. Throws `ArgumentException` for an invalid scheme and `ArgumentOutOfRangeException` for an unknown `mode`.
+
+| `UriActivationMode` | Behavior |
+|---------------------|----------|
+| `ReuseRunningInstance` (default) | Hands `--open-uri <uri>` to an already-running instance for `scheme` over a per-user named pipe, brings the running window forward, and returns `false` so the second launch exits. When no instance is running (or on normal non-headless launches), starts listening for later links before returning `true`. |
+| `NewInstance` | Skips pipe handoff and listening; every `--open-uri <uri>` launch starts its own instance. |
 
 | Arguments | Behavior | Returns |
 |-----------|----------|---------|
 | `--register-uri` alone | Registers the running Windows host via `RegisterUriScheme`. | `false` |
-| `--open-uri <uri>` | Dispatches a valid matching URI and replaces `args` with an empty array. | `true` |
-| `--open-uri` with invalid/mismatched/missing URI or extra args | Leaves `args` untouched and skips dispatch. | `false` |
-| Other arguments | Passes `args` through unchanged. | `true` |
+| `--open-uri <uri>` (handed off) | Forwards the URI to the running instance (in `ReuseRunningInstance` mode) so it raises `UriOpened` and comes to the foreground. | `false` |
+| `--open-uri <uri>` (local launch) | Dispatches a valid matching URI, starts the listener if `ReuseRunningInstance`, and replaces `args` with an empty array. | `true` |
+| `--open-uri` with invalid/mismatched/missing URI or extra args | Leaves `args` untouched and skips handoff and dispatch. | `false` |
+| Other arguments | Starts the listener if `ReuseRunningInstance` and not headless (`--headless` or `--display-driver headless`); passes `args` through unchanged. | `true` |
 
 `--register-uri` throws `PlatformNotSupportedException` outside Windows, or `InvalidOperationException` under `dotnet.exe` or if the host executable cannot be identified.
+
+When a running instance receives a link over the pipe, `UriOpened` runs on the listener thread (keep handlers thread-safe) and `Engine.Update()` / `Engine.Run()` brings Godot's window (or a Windows `--wid` host window) to the foreground automatically. Hosts running Godot with `--hidden-window` (such as Avalonia or Qt) receive foreground permission on Windows and can activate their own window from `UriOpened`.
+
+### `StopUriListener`
+
+```csharp
+public static void StopUriListener()
+```
+
+Stops the per-user named pipe listener started by `PrepareUriStartup`. Called automatically on process exit; call it earlier if your host does teardown work after closing its window and should no longer accept incoming links.
 
 ### `TryRegisterUriScheme`
 
