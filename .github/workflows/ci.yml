@@ -2475,11 +2475,12 @@ jobs:
             timeout 15s "$ANDROID_HOME/platform-tools/adb" kill-server
           fi
 
+  # Too slow for pull requests; tags, ci/** pushes and manual dispatches still run both cells.
   ios-smoke:
     name: iOS Smoke (${{ matrix.app }}, Debug) [single]
     needs: [check-natives, pack, maui-pack]
     if: >-
-      github.repository == 'outfox/2dog' &&
+      github.repository == 'outfox/2dog' && github.event_name != 'pull_request' &&
       (!cancelled() && needs.pack.result == 'success' && needs.maui-pack.result == 'success')
     strategy:
       fail-fast: false

@@ -92,7 +92,7 @@ These rules add to the root `AGENTS.md` for `.github/workflows/` and `.github/sc
   showcase builds consume its artifact, so the Simulator cells never wait for the showcase builds. Keep `MAUI Pack`
   in the release gate. Its .NET SDK/workload pins must match the Xcode
   selected by `ios-smoke.yml`. Two `iOS Smoke` Debug cells cover pixels and MAUI; keep that family in reuse and release
-  gates. The independent `iOS Release Smoke` job covers double Release/AOT on tags, including tested revision bumps.
+  gates. They skip pull requests (too slow) and run on tags, `ci/**` pushes and manual dispatches. The independent `iOS Release Smoke` job covers double Release/AOT on tags, including tested revision bumps.
   It starts after staging, downloads and verifies the staged package bytes, and runs alongside test-feed upload.
   Production promotion requires the latest attempt of this job and of `Release Gate` in the staged run to pass. A retry is valid only because
   it tests the immutable staged packages and matching fork SDK, rather than newly repacked artifacts. Device signing
