@@ -52,7 +52,7 @@ try {
   console.warn(`Keeping the download badge at ${previous.message}: ${error.message}`)
 }
 if (result) {
-  const badge = { schemaVersion: 1, label: 'NuGet downloads', message: result.total.toLocaleString('en-US'), color: 'blue' }
+  const badge = { schemaVersion: 1, label: 'downloads', message: result.total.toLocaleString('en-US'), color: 'blue' }
   await writeFile(destination, JSON.stringify(badge) + '\n')
   console.log(`${badge.message} downloads across ${result.packages} NuGet packages`)
 }
