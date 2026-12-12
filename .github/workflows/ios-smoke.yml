@@ -128,8 +128,10 @@ jobs:
             --bundle '${{ inputs.bundle }}' --marker '${{ inputs.marker }}' --timeout 120 \
             2>&1 | tee artifacts/ios-app/simulator.log
 
+      # Cleanup only: a stalled runner can overrun this budget after the smoke passed, and must not fail the job.
       - name: Shut down iOS Simulator
         if: always() && steps.simulator.outputs.device != ''
+        continue-on-error: true
         timeout-minutes: 2
         env:
           SIMULATOR_DEVICE: ${{ steps.simulator.outputs.device }}

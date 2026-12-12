@@ -98,7 +98,8 @@ These rules add to the root `AGENTS.md` for `.github/workflows/` and `.github/sc
   it tests the immutable staged packages and matching fork SDK, rather than newly repacked artifacts. Device signing
   stays with the app developer; CI publishes native packages and downloadable Simulator apps.
   Simulator first boot and app testing have separate time budgets; keep installation bounded and always
-  shut down the created device, including after boot/test failure. Preserve both boot and app logs.
+  shut down the created device, including after boot/test failure, without letting that cleanup fail the job.
+  Preserve both boot and app logs.
 - `main` can build every Godot line from one tree. The tree is one line (4.8 today): the `godot` gitlink, the
   `.gitmodules` branch, the version fields, the `Godot.NET.Sdk` pins and the `project.godot` feature tags.
   `godot-lines.json` lists the other lines' fork branch and commit (4.7). They are optional: built and released only
