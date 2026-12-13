@@ -15,13 +15,15 @@
 
     <ItemGroup>
         <PackageReference Include="2dog.engineTWODOG_PRECISION_SUFFIX" Version="$(TwoDogVersion)"/>
-        <!-- The editor's own bindings, also when the game is built without them (-c Release) -->
+        <!-- The editor's own bindings: the game's references stay out of this host -->
         <PackageReference Include="2dog.godotsharp.editorTWODOG_PRECISION_SUFFIX" Version="$(TwoDogVersion)"/>
     </ItemGroup>
 
     <ItemGroup>
-        <!-- The game builds in this host's configuration, which Directory.Build.props defaults to Editor -->
-        <ProjectReference Include="../TPLRAWNAME.csproj" SetConfiguration="Configuration=$(Configuration)"/>
+        <!-- Builds the game in Debug, as the editor's Build button does (Debug defines TOOLS), without copying it here:
+             Program.cs loads it from the editor's build output, so rebuilds reload. Host code that used game types
+             would pin the first copy. -->
+        <ProjectReference Include="../TPLRAWNAME.csproj" SetConfiguration="Configuration=Debug" ReferenceOutputAssembly="false"/>
     </ItemGroup>
 
     <!-- Godot project = the parent directory (solution root); nested hosts are hidden from the Godot editor by

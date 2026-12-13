@@ -5,8 +5,8 @@
         <_TwoDogParentProps>$([MSBuild]::GetPathOfFileAbove('Directory.Build.props', '$(MSBuildThisFileDirectory)../'))</_TwoDogParentProps>
     </PropertyGroup>
     <Import Project="$(_TwoDogParentProps)" Condition="'$(_TwoDogParentProps)' != ''"/>
-    <!-- The editor wants the game's editor build: default to Editor (pass -c Debug to override). Must be set
-         this early - the SDK derives DEBUG/Optimize from Configuration before the csproj body is read -->
+    <!-- An editor host builds as Editor unless -c says otherwise. Must be set this early - the SDK derives
+         DEBUG/Optimize from Configuration before the csproj body is read -->
     <PropertyGroup>
         <Configuration Condition="'$(Configuration)' == ''">Editor</Configuration>
     </PropertyGroup>

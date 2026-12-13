@@ -22,6 +22,7 @@ internal sealed class EditorScriptDocs : IDisposable
     private const string ScriptDocCache = "res://.godot/editor/editor_script_doc_cache.res";
 
     private readonly SceneTree _tree;
+    private readonly GodotObject _editor;
     private readonly GodotObject _fileSystem;
     private readonly GodotObject _scriptEditor;
     private readonly Callable _sourcesChanged;
@@ -34,9 +35,10 @@ internal sealed class EditorScriptDocs : IDisposable
     private bool _cacheLoadPending;
     private bool _retargetQueued;
 
-    private EditorScriptDocs(SceneTree tree, GodotObject fileSystem, GodotObject scriptEditor)
+    private EditorScriptDocs(SceneTree tree, GodotObject editor, GodotObject fileSystem, GodotObject scriptEditor)
     {
         _tree = tree;
+        _editor = editor;
         _fileSystem = fileSystem;
         _scriptEditor = scriptEditor;
         _sourcesChanged = Callable.From((bool _) => { _scanned = true; });
@@ -61,7 +63,7 @@ internal sealed class EditorScriptDocs : IDisposable
             if (editor.Call("get_resource_filesystem").AsGodotObject() is not { } fileSystem
                 || editor.Call("get_script_editor").AsGodotObject() is not { } scriptEditor)
                 return null;
-            return new EditorScriptDocs(tree, fileSystem, scriptEditor);
+            return new EditorScriptDocs(tree, editor, fileSystem, scriptEditor);
         }
         catch (Exception error)
         {
@@ -103,8 +105,8 @@ internal sealed class EditorScriptDocs : IDisposable
         {
             return;
         }
-        if (docs.Length > 0)
-            _loaded.Enqueue((assembly.GetName().Name ?? "", docs));
+        // Empty too: a reloaded game whose last script class is gone must clear the pages it published before.
+        _loaded.Enqueue((assembly.GetName().Name ?? "", docs));
     }
 
     private void OnProcessFrame()
@@ -129,6 +131,8 @@ internal sealed class EditorScriptDocs : IDisposable
     private void Publish(string assembly, string[] jsons)
     {
         var docs = jsons.Select(ScriptDoc.Parse).OfType<ScriptDoc>().ToList();
+        if (docs.Count == 0 && !_byAssembly.ContainsKey(assembly))
+            return;
         var previous = _byAssembly.GetValueOrDefault(assembly) ?? [];
         foreach (var doc in previous)
             _byPath.Remove(doc.Path);
@@ -196,13 +200,30 @@ internal sealed class EditorScriptDocs : IDisposable
         var target = property.Call("get_edited_object").AsGodotObject();
         if (target is null || name.Length == 0)
             return;
+        // Several selected nodes are edited through a scriptless MultiNodeEdit: use their doc when they all agree.
+        var docs = target.IsClass("MultiNodeEdit")
+            ? SelectedNodes().Select(node => DocWithProperty(node, name)).Distinct().ToList()
+            : [DocWithProperty(target, name)];
+        if (docs is [{ } doc])
+            property.TooltipText = PropertyTooltip + doc + "|" + name;
+    }
+
+    private IEnumerable<GodotObject> SelectedNodes()
+    {
+        if (_editor.Call("get_selection").AsGodotObject() is not { } selection)
+            return [];
+        return selection.Call("get_selected_nodes").AsGodotArray().Select(node => node.AsGodotObject()).OfType<GodotObject>();
+    }
+
+    /// <summary>The doc name of the nearest script in the object's script chain that documents the property.</summary>
+    private string? DocWithProperty(GodotObject target, string name)
+    {
         for (var script = target.GetScript().AsGodotObject() as Script; script is not null; script = script.GetBaseScript())
         {
-            if (!_byPath.TryGetValue(script.ResourcePath, out var doc) || !doc.Properties.ContainsKey(name))
-                continue;
-            property.TooltipText = PropertyTooltip + doc.Name + "|" + name;
-            return;
+            if (_byPath.TryGetValue(script.ResourcePath, out var doc) && doc.Properties.ContainsKey(name))
+                return doc.Name;
         }
+        return null;
     }
 
     private sealed class ScriptDoc(string name, string path, GodotDictionary data, Dictionary<string, GodotDictionary> properties)

@@ -90,7 +90,10 @@ internal static class GodotTypes
         return "Object";
     }
 
-    /// <summary>The Variant type name Godot shows for a member, such as <c>float</c> or <c>Array[Node]</c>.</summary>
+    /// <summary>
+    /// The Variant type name Godot's docs use for a member, such as <c>float</c>, <c>Node[]</c> (a typed array, which
+    /// the help page shows as <c>Array[Node]</c>) or <c>Dictionary[String, int]</c>.
+    /// </summary>
     public static string TypeName(ITypeSymbol type, IReadOnlyDictionary<INamedTypeSymbol, ScriptClass> scripts)
     {
         if (type is INamedTypeSymbol { OriginalDefinition.SpecialType: SpecialType.System_Nullable_T } nullable)
@@ -117,7 +120,7 @@ internal static class GodotTypes
         {
             return PackedArrays.TryGetValue(array.ElementType.ToDisplayString(), out var packed)
                 ? packed
-                : "Array[" + TypeName(array.ElementType, scripts) + "]";
+                : TypeName(array.ElementType, scripts) + "[]";
         }
 
         if (type is not INamedTypeSymbol named)
@@ -126,9 +129,11 @@ internal static class GodotTypes
         var ns = named.ContainingNamespace?.ToDisplayString();
         if (ns == "Godot.Collections" && named.Name is "Array" or "Dictionary")
         {
-            return named.TypeArguments.Length == 0
-                ? named.Name
-                : named.Name + "[" + string.Join(", ", named.TypeArguments.Select(t => TypeName(t, scripts))) + "]";
+            if (named.TypeArguments.Length == 0)
+                return named.Name;
+            return named.Name == "Array"
+                ? TypeName(named.TypeArguments[0], scripts) + "[]"
+                : "Dictionary[" + string.Join(", ", named.TypeArguments.Select(t => TypeName(t, scripts))) + "]";
         }
 
         if (ns == "Godot" && named.IsValueType || named.Name is "StringName" or "NodePath")

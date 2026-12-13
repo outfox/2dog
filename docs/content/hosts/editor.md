@@ -9,13 +9,16 @@ keywords: "Godot editor from .NET, Godot C# editor host, dotnet run Godot editor
 
 The Editor host is a console application that opens the Godot editor on your
 project, on Windows, Linux, or macOS. It runs the same engine as the
-[generic host](/hosts/generic), with two differences:
+[generic host](/hosts/generic), with these differences:
 
 - It always passes `--editor` to Godot, unless your arguments before a bare `--`
   already pick a mode with `-e`, `--editor`, `-p` or `--project-manager`.
-- It builds itself and your game in the `Editor` configuration unless you pass
-  `-c`, and loads the [editor variant](/build-variants#editor-variants) of the
-  engine in every configuration.
+- It builds itself in the `Editor` configuration unless you pass `-c`, and
+  loads the [editor variant](/build-variants#editor-variants) of the engine in
+  every configuration.
+- It builds your game in `Debug`, as the editor's **Build** button does, and
+  loads it from the same folder, so the editor reloads your scripts after each
+  rebuild. `Debug` also defines `TOOLS` for `#if TOOLS` code.
 
 It also shows your C# docs as inspector tooltips; see
 [C# Docs in the Inspector](/configuration/new-tricks/inspector-docs).

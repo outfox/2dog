@@ -1,11 +1,13 @@
 using System.Diagnostics;
+using System.Runtime.Loader;
 using Godot;
 
 namespace showcase;
 
 /// <summary>
 /// Opens annotations.tscn and selects its Beacon. With <c>--2dog-smoke-markers</c> it then checks what the editor
-/// shows: inspector tooltips of a plain and a <c>[GlobalClass]</c> script, and their class reference pages.
+/// shows: inspector tooltips of a plain script (one and two beacons selected) and a <c>[GlobalClass]</c> script,
+/// their class reference pages, and that the game loaded where the editor can reload it.
 /// </summary>
 internal sealed class AnnotationsTour(bool smoke)
 {
@@ -77,27 +79,56 @@ internal sealed class AnnotationsTour(bool smoke)
                 ExpectTooltip("Frequency", $"property|{BeaconDoc}|Frequency");
                 break;
             case 3:
+                // Both beacons: the inspector edits their shared properties through a MultiNodeEdit.
+                _editor.GetSelection().AddNode(_beacon!.GetParent().GetNode("Beacon2"));
+                Advance();
+                break;
+            case 4:
+                ExpectTooltip("Frequency", $"property|{BeaconDoc}|Frequency", editedClass: "MultiNodeEdit");
+                break;
+            case 5:
                 // A [GlobalClass] needs no retargeting: the inspector names its doc by class name.
                 _editor.InspectObject(_beacon!.Get("Style").AsGodotObject());
                 Advance();
                 break;
-            case 4:
+            case 6:
                 ExpectTooltip("Energy", "property|BeaconStyle|Energy");
                 break;
-            case 5:
+            case 7:
                 ExpectHelpPage(BeaconDoc, BeaconPage);
                 break;
-            case 6 when _lastHelp.Contains("Not shown", StringComparison.Ordinal):
+            case 8 when _lastHelp.Contains("Not shown", StringComparison.Ordinal):
                 Console.Error.WriteLine("2DOG_EDITOR_DOCS_SMOKE_FAILED: an XML summary replaced an attribute's description.");
                 return 1;
-            case 6:
+            case 8:
                 ExpectHelpPage("BeaconStyle", StylePage);
                 break;
-            case 7:
+            case 9 when GameAssemblyProblem() is { } problem:
+                Console.Error.WriteLine($"2DOG_EDITOR_DOCS_SMOKE_FAILED: {problem}");
+                return 1;
+            case 9:
                 Console.WriteLine("2DOG_EDITOR_DOCS_SMOKE_PASSED");
                 return 0;
         }
         return null;
+    }
+
+    // The editor reloads the game after a rebuild only if it loaded it collectible, from where Build writes it.
+    private static string? GameAssemblyProblem()
+    {
+        var games = AppDomain.CurrentDomain.GetAssemblies().Where(a => a.GetName().Name == "showcase").ToArray();
+        if (games is not [var game])
+            return $"expected one loaded game assembly, found {games.Length}";
+        var context = AssemblyLoadContext.GetLoadContext(game);
+        if (context?.IsCollectible != true)
+            return "the game loaded into a context the editor cannot unload";
+        // GodotPlugins loads the game from memory, so only its load context knows the file.
+        var path = context.GetType().GetProperty("AssemblyLoadedPath")?.GetValue(context) as string;
+        var buildDir = Path.GetFullPath(
+            Path.Combine(ProjectSettings.GlobalizePath("res://"), ".godot", "mono", "temp", "bin", "Debug"));
+        return string.Equals(Path.GetDirectoryName(path), buildDir, StringComparison.OrdinalIgnoreCase)
+            ? null
+            : $"the game loaded from {path}, not from {buildDir}";
     }
 
     private void Advance() => _stage++;
@@ -124,15 +155,17 @@ internal sealed class AnnotationsTour(bool smoke)
         Advance();
     }
 
-    private void ExpectTooltip(string property, string expected)
+    private void ExpectTooltip(string property, string expected, string? editedClass = null)
     {
-        _waiting = $"the inspector tooltip '{expected}'";
+        _waiting = $"the inspector tooltip '{expected}'" + (editedClass is null ? "" : $" on a {editedClass}");
         foreach (var node in _editor.GetInspector().FindChildren("*", "EditorProperty", true, false))
         {
             if (node is EditorProperty editorProperty && editorProperty.GetEditedProperty().ToString() == property
-                && editorProperty.TooltipText == expected)
+                && editorProperty.TooltipText == expected
+                && (editedClass is null || editorProperty.GetEditedObject()?.IsClass(editedClass) == true))
             {
-                Console.WriteLine($"Inspector tooltip for {property}: {expected}");
+                Console.WriteLine($"Inspector tooltip for {property}" + (editedClass is null ? "" : $" on a {editedClass}")
+                                  + $": {expected}");
                 Advance();
                 return;
             }

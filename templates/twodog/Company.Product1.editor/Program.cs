@@ -12,7 +12,11 @@ internal static class Program
         if (!args.TakeWhile(a => a != "--").Any(a => a is "-e" or "--editor" or "-p" or "--project-manager"))
             args = ["--editor", .. args];
 
-        using var engine = new Engine("TPLRAWNAME", args: args);
+        using var engine = new Engine("TPLRAWNAME", args: args)
+        {
+            // Where the editor's Build button writes the game, so rebuilds reload changed scripts.
+            ProjectAssemblyDir = Path.Combine(Engine.ResolveProjectDir(), ".godot", "mono", "temp", "bin", "Debug"),
+        };
         engine.Start();
 
         // Update() returns false when the editor closes.

@@ -10,9 +10,6 @@ internal static class Program
     [STAThread]
     private static int Main(string[] args)
     {
-        // Load the game assembly into the default context before Start(), so the editor binds scripts to it.
-        _ = typeof(Beacon).Assembly;
-
         // The console event runs on another thread; only signal the owner thread.
         var quitRequested = 0;
         ConsoleCancelEventHandler requestQuit = (_, e) =>
@@ -27,7 +24,11 @@ internal static class Program
             string[] godotArgs = args.TakeWhile(a => a != "--").Any(a => a is "-e" or "--editor" or "-p" or "--project-manager")
                 ? args
                 : ["--editor", .. args];
-            using var engine = new Engine("showcase", args: godotArgs);
+            using var engine = new Engine("showcase", args: godotArgs)
+            {
+                // Where the editor's Build button writes the game, so rebuilds reload changed scripts and docs.
+                ProjectAssemblyDir = Path.Combine(Engine.ResolveProjectDir(), ".godot", "mono", "temp", "bin", "Debug"),
+            };
             engine.Start();
             // The project manager has no editor to tour (and no editor hint, so EditorInterface is out of reach).
             var tour = Godot.Engine.IsEditorHint()

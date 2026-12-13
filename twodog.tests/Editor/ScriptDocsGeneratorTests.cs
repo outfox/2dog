@@ -98,6 +98,15 @@ public class ScriptDocsGeneratorTests
                 [Export, Obsolete("Gone.")] public Sides Faces { get; set; }
 
                 [Export] public Godot.Collections.Array<Switch> Peers { get; set; } = [];
+
+                [Export] public Switch[] Group { get; set; } = [];
+
+                [Export] public Weapon.Mode Grip { get; set; }
+            }
+
+            public static class Weapon
+            {
+                public enum Mode { Melee }
             }
             """)));
 
@@ -123,7 +132,14 @@ public class ScriptDocsGeneratorTests
         Assert.True(properties["Faces"].GetProperty("is_bitfield").GetBoolean());
         Assert.Equal("Gone.", properties["Faces"].GetProperty("deprecated").GetString());
         Assert.Equal("May move.", properties["Faces"].GetProperty("experimental").GetString());
-        Assert.Equal("Array[Switch]", properties["Peers"].GetProperty("type").GetString());
+        // Godot's docs write typed arrays as Type[].
+        Assert.Equal("Switch[]", properties["Peers"].GetProperty("type").GetString());
+        Assert.Equal("Switch[]", properties["Group"].GetProperty("type").GetString());
+
+        // Another class's Mode keeps its own values instead of sharing the script's Mode entry.
+        Assert.Equal("Switch.Weapon_Mode", properties["Grip"].GetProperty("enumeration").GetString());
+        Assert.Equal("Weapon_Mode", constants["Melee"].GetProperty("enumeration").GetString());
+        Assert.True(doc.GetProperty("enums").TryGetProperty("Weapon_Mode", out _));
     }
 
     private static JsonElement[] Generate(params (string Path, string Source)[] files)

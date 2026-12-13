@@ -22,12 +22,15 @@ internal sealed class ClassDocBuilder(
     private const string FlagsAttribute = "System.FlagsAttribute";
 
     private readonly JsonWriter _json = new();
-    private readonly List<INamedTypeSymbol> _enums = [];
+    private readonly List<(INamedTypeSymbol Type, string Name)> _enums = [];
 
     public string Build()
     {
         var type = script.Symbol;
         var doc = Read(type);
+        // The script's own enums come first, so they keep their names when an exported enum from elsewhere clashes.
+        foreach (var nested in type.GetTypeMembers().Where(t => t.TypeKind == TypeKind.Enum))
+            AddEnum(nested);
         _json.BeginObject()
             .Property("name", script.DocName)
             .Property("inherits", GodotTypes.Inherits(type, scripts))
@@ -44,7 +47,7 @@ internal sealed class ClassDocBuilder(
 
         WriteProperties(type);
         WriteSignals(type);
-        WriteEnums(type);
+        WriteEnums();
         _json.EndObject();
         return _json.ToString();
     }
@@ -61,8 +64,7 @@ internal sealed class ClassDocBuilder(
                 .Property("description", Description(member));
             if (EnumOf(memberType) is { } enumType)
             {
-                AddEnum(enumType);
-                _json.Property("enumeration", script.DocName + "." + enumType.Name)
+                _json.Property("enumeration", script.DocName + "." + AddEnum(enumType))
                     .Property("is_bitfield", GodotTypes.HasAttribute(enumType, FlagsAttribute));
             }
 
@@ -102,13 +104,10 @@ internal sealed class ClassDocBuilder(
     }
 
     // Nested enums belong to the script; enums declared elsewhere are listed so exported values get descriptions.
-    private void WriteEnums(INamedTypeSymbol type)
+    private void WriteEnums()
     {
-        foreach (var nested in type.GetTypeMembers().Where(t => t.TypeKind == TypeKind.Enum))
-            AddEnum(nested);
-
         _json.BeginArray("constants");
-        foreach (var enumType in _enums)
+        foreach (var (enumType, enumName) in _enums)
         {
             var bitfield = GodotTypes.HasAttribute(enumType, FlagsAttribute);
             foreach (var field in enumType.GetMembers().OfType<IFieldSymbol>().Where(f => f.HasConstantValue))
@@ -117,7 +116,7 @@ internal sealed class ClassDocBuilder(
                     .Property("name", field.Name)
                     .Property("value", Convert.ToString(field.ConstantValue, CultureInfo.InvariantCulture) ?? "")
                     .Property("is_value_valid", true)
-                    .Property("enumeration", enumType.Name)
+                    .Property("enumeration", enumName)
                     .Property("is_bitfield", bitfield)
                     .Property("description", Description(field));
                 WriteStatus(field, Read(field));
@@ -128,9 +127,9 @@ internal sealed class ClassDocBuilder(
         _json.EndArray();
 
         _json.BeginObject("enums");
-        foreach (var enumType in _enums)
+        foreach (var (enumType, enumName) in _enums)
         {
-            _json.BeginObject(enumType.Name).Property("description", Description(enumType));
+            _json.BeginObject(enumName).Property("description", Description(enumType));
             WriteStatus(enumType, Read(enumType));
             _json.EndObject();
         }
@@ -138,11 +137,29 @@ internal sealed class ClassDocBuilder(
         _json.EndObject();
     }
 
-    private void AddEnum(INamedTypeSymbol enumType)
+    /// <summary>
+    /// Lists an enum once and returns its doc name. A different enum with a taken name is qualified by its containing
+    /// types, joined without dots: help links split class and enum at the last dot.
+    /// </summary>
+    private string AddEnum(INamedTypeSymbol enumType)
     {
-        if (!_enums.Any(e => e.Name == enumType.Name))
-            _enums.Add(enumType);
+        foreach (var (listed, listedName) in _enums)
+        {
+            if (SymbolEqualityComparer.Default.Equals(listed, enumType))
+                return listedName;
+        }
+
+        var name = enumType.Name;
+        for (var outer = enumType.ContainingType; outer is not null && IsTaken(name); outer = outer.ContainingType)
+            name = outer.Name + "_" + name;
+        var unique = name;
+        for (var n = 2; IsTaken(unique); n++)
+            unique = name + n.ToString(CultureInfo.InvariantCulture);
+        _enums.Add((enumType, unique));
+        return unique;
     }
+
+    private bool IsTaken(string name) => _enums.Any(e => e.Name == name);
 
     private static INamedTypeSymbol? EnumOf(ITypeSymbol type)
     {

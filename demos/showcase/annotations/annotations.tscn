@@ -27,6 +27,14 @@ Style = SubResource("Resource_style")
 [node name="Bulb" type="MeshInstance3D" parent="Beacon"]
 mesh = SubResource("SphereMesh_bulb")
 
+[node name="Beacon2" type="OmniLight3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.5, 1, -1)
+script = ExtResource("1_beacon")
+Style = SubResource("Resource_style")
+
+[node name="Bulb" type="MeshInstance3D" parent="Beacon2"]
+mesh = SubResource("SphereMesh_bulb")
+
 [node name="Floor" type="MeshInstance3D" parent="."]
 mesh = SubResource("PlaneMesh_floor")
 
