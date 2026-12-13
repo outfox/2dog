@@ -31,6 +31,12 @@ type Trick = {
   href: string
 }
 
+const webDemos = [
+  { title: 'Tesseract Demo', href: 'http://tigerblue.itch.io/tesseract' },
+  { title: 'Firedrake Pinball', href: 'http://tigerblue.itch.io/firedrake' },
+  { title: 'grau.exe', href: 'http://tigerblue.itch.io/grau' },
+]
+
 // Groups wear the Hosts band's hues: teal for web, lime for desktop; Godot's own sky marks the engine and
 // .NET violet the editor's C# tricks.
 const groups: { label: string; icon: string; hue: string; tricks: Trick[] }[] = [
@@ -40,6 +46,19 @@ const groups: { label: string; icon: string; hue: string; tricks: Trick[] }[] = 
     hue: 'var(--hue-teal)',
     tricks: [
       {
+        id: 'web-csharp',
+        title: 'Godot C# in the browser!',
+        summary: 'Publish your C# game as a static site.',
+        text: 'Godot and your C# scripts run right in the browser via WebAssembly. You can use Forward+ and Mobile rendering with WebGPU, enable multithreading and double precision, and bring along GDExtensions built for the web.',
+        file: 'Terminal',
+        code: '<span class="f">dnx</span> 2dog add <span class="t">--web</span>\n<span class="f">dotnet</span> publish MyGame.web',
+        on: ['Browser'],
+        demos: webDemos,
+        note: "Nothing much, it's still Godot - the same caveats as for normal web exports exist, but this really runs.",
+        more: 'Set up the Web host',
+        href: '/hosts/web',
+      },
+      {
         id: 'webgpu',
         title: 'WebGPU driver',
         summary: 'Forward+ and Mobile in the browser.',
@@ -48,11 +67,7 @@ const groups: { label: string; icon: string; hue: string; tricks: Trick[] }[] = 
         file: 'project.godot',
         code: '[<span class="t">rendering</span>]\n\n<span class="f">renderer/rendering_method.web</span>=<span class="s">"forward_plus"</span>',
         on: ['Browser', 'Windows', 'Linux', 'macOS'],
-        demos: [
-          { title: 'Tesseract Demo', href: 'http://tigerblue.itch.io/tesseract' },
-          { title: 'Firedrake Pinball', href: 'http://tigerblue.itch.io/firedrake' },
-          { title: 'grau.exe', href: 'http://tigerblue.itch.io/grau' },
-        ],
+        demos: webDemos,
         noteLabel: 'Experimental?',
         note: `<p><a href="https://github.com/gpuweb/gpuweb/wiki/Implementation-Status" target="_blank" rel="noopener noreferrer">WebGPU Browser Implementation Status</a></p>
           <p>There are many, many corner cases, but boy is it fun to see Godot run like that!</p>`,

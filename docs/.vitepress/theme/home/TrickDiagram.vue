@@ -2,6 +2,7 @@
 <script lang="ts">
 export type Diagram =
   | 'uri'
+  | 'web-csharp'
   | 'webgpu'
   | 'instances'
   | 'double'
@@ -36,7 +37,47 @@ const dogIcon = computed(() => withBase(isDark.value ? '/icon.svg' : '/icon-ligh
 
 <template>
   <svg class="trick-svg" viewBox="0 0 288 144" width="288" height="144" aria-hidden="true">
-    <template v-if="name === 'inspector-docs'">
+    <template v-if="name === 'web-csharp'">
+      <g class="c-godot">
+        <rect class="f" x="4" y="24" width="72" height="34" rx="7" />
+        <image :href="withBase('/icons/godot-editor/Godot.svg')" x="11" y="31" width="20" height="20" />
+        <text x="36" y="46">Godot</text>
+      </g>
+      <g class="c-net">
+        <rect class="f" x="4" y="86" width="72" height="34" rx="7" />
+        <path class="s" d="M22 99 l-4 4 4 4 M33 99 l4 4 -4 4 M30 96 l-5 14" />
+        <text x="45" y="108">C#</text>
+      </g>
+      <g class="c-hot">
+        <path class="s" d="M35 72 h10 M40 67 v10" />
+        <path class="s flow" d="M56 72 H100" />
+        <path class="s" d="M95 67 l5 5 -5 5" />
+      </g>
+      <g class="c-mute">
+        <rect class="f" x="108" y="9" width="176" height="126" rx="8" />
+        <circle v-for="x in [120, 128, 136]" :key="x" class="d" :cx="x" cy="22" r="2" />
+        <rect class="s fine" x="147" y="14" width="128" height="16" rx="8" />
+        <text class="mono ink" x="211" y="26" text-anchor="middle">localhost</text>
+        <path class="s fine" d="M108 35 H284" />
+      </g>
+      <g class="c-godot">
+        <rect v-for="i in [0, 1, 2]" :key="i" class="f" :x="118 + 56 * i" :y="112 - 17 * i" width="44" height="9" rx="3" />
+      </g>
+      <g class="hop">
+        <image :href="dogIcon" x="123" y="77" width="34" height="34" />
+      </g>
+      <g class="c-scene">
+        <g v-for="(y, i) in [70, 60, 70]" :key="i" :transform="`translate(${173 + 22 * i} ${y})`">
+          <ellipse class="flip d" rx="5" ry="7" :style="{ '--delay': `${i * 0.15}s` }" />
+        </g>
+      </g>
+      <g class="c-hot">
+        <path class="s" d="M247 78 V47" />
+        <path class="d" d="M247 47 l19 7 -19 7 Z" />
+      </g>
+    </template>
+
+    <template v-else-if="name === 'inspector-docs'">
       <g class="c-net">
         <rect class="f" x="3" y="20" width="124" height="96" rx="7" />
         <text x="12" y="39">Player.cs</text>
