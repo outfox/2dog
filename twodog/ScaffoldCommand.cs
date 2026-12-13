@@ -6,7 +6,7 @@ namespace twodog.cli;
 /// The one scaffolding engine behind `new` and `add`: plans a list of actions, then prints (--dry-run) or applies it.
 /// </summary>
 /// <remarks>
-/// Invariant: only creates files or edits *.csproj / project.godot / *.sln(x) / Directory.Build.props in place; never
+/// Only creates files or edits *.csproj / project.godot / *.sln(x) / Directory.Build.props / .gitignore in place; never
 /// moves, renames or deletes, except the opt-in .sln-to-.slnx migration and the --rename fix for spaced names.
 /// </remarks>
 internal static class ScaffoldCommand
@@ -232,6 +232,9 @@ internal static class ScaffoldCommand
         PlanExportPresets(plan, projectDir, wantsWeb, wantsAndroid, wantsIos);
         PlanXrShaders(plan, project, newHosts);
         PlanHosts(plan, skipped, options, projectDir, baseName, newHosts, major);
+        if (newHosts.Select(h => h.Kind).Concat(existingHosts.Select(h => h.Kind))
+            .Any(kind => kind is HostKind.Desktop or HostKind.Web or HostKind.WebXr))
+            PlanDist(plan, project);
         PlanAgentSkill(plan, skipped, options, projectDir, newHosts);
         BuildSettings.Plan(plan, project, options, allHostProjects.Prepend(godotCsproj));
         PlanSolution(plan, options, projectDir, baseName, godotCsproj, allHostProjects, newHosts, existingHosts,
@@ -656,15 +659,38 @@ internal static class ScaffoldCommand
                 File.WriteAllBytes(target, content);
             }));
         }
+    }
 
-        // Desktop publish profiles and web hosts publish into dist/, which the Godot editor must not scan.
-        var distGdIgnore = Path.Combine(projectDir, "dist", ".gdignore");
-        if (hosts.Any(h => h.Kind is HostKind.Desktop or HostKind.Web or HostKind.WebXr) && !File.Exists(distGdIgnore))
+    private static void PlanDist(List<PlannedAction> plan, ProjectContext project)
+    {
+        var distGdIgnore = Path.Combine(project.Dir, "dist", ".gdignore");
+        if (!File.Exists(distGdIgnore))
             plan.Add(new PlannedAction("create dist/.gdignore", ActionKind.CreateFile, () =>
             {
                 Directory.CreateDirectory(Path.GetDirectoryName(distGdIgnore)!);
                 File.WriteAllText(distGdIgnore, TemplateAssets.DistGdIgnore());
             }));
+
+        if (project.IsNew) return; // The root template already includes the rules.
+
+        var path = Path.Combine(project.Dir, ".gitignore");
+        var exists = File.Exists(path);
+        var text = exists ? File.ReadAllText(path) : "";
+        var lines = text.ReplaceLineEndings("\n").Split('\n');
+        var ignoredDir = Array.FindLastIndex(lines, line => line is "dist" or "/dist" or "dist/" or "/dist/");
+        var reopen = ignoredDir > Array.FindLastIndex(lines, line => line is "!dist/" or "!/dist/");
+        var output = Array.FindLastIndex(lines, line => line is "/dist/**" or "dist/**" or "/dist/*" or "dist/*");
+        var marker = Array.FindLastIndex(lines, line => line is "!/dist/.gdignore" or "!dist/.gdignore");
+        if (!reopen && output >= 0 && marker > output) return;
+
+        var newline = text.Contains("\r\n") ? "\r\n" : "\n";
+        var append = text.Length > 0 && !text.EndsWith('\n') ? newline : "";
+        // Git cannot re-include a file if its parent directory is ignored.
+        if (reopen) append += "!/dist/" + newline;
+        if (output < 0) append += "/dist/**" + newline;
+        append += "!/dist/.gdignore" + newline;
+        plan.Add(new PlannedAction(exists ? "ignore dist output in .gitignore" : "create .gitignore",
+            exists ? ActionKind.Patch : ActionKind.CreateFile, () => File.AppendAllText(path, append)));
     }
 
     private static void PlanSolution(

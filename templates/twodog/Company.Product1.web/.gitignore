@@ -22,6 +22,3 @@ artifacts/
 *.nupkg
 *.snupkg
 packages/
-
-# WebAssembly publish output
-AppBundle/

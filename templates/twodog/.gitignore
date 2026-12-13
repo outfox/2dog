@@ -1,9 +1,8 @@
 # .NET build outputs
 bin/
 obj/
-AppBundle/
-# Publish output; its .gdignore keeps the Godot editor out
-/dist/*
+# Keep the Godot editor out of publish output
+/dist/**
 !/dist/.gdignore
 *.dll
 *.exe

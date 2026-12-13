@@ -579,6 +579,10 @@ public class SolutionOpsTests
         Assert.Contains("<WasmAppDir>$(MSBuildProjectDirectory)/../dist/$(MSBuildProjectName)</WasmAppDir>",
             File.ReadAllText(System.IO.Path.Combine(dir, "Game.web", "Game.web.csproj")));
         Assert.True(File.Exists(System.IO.Path.Combine(dir, "dist", ".gdignore")));
+        var ignore = File.ReadAllLines(System.IO.Path.Combine(dir, ".gitignore"));
+        Assert.Contains("/dist/**", ignore);
+        Assert.Contains("!/dist/.gdignore", ignore);
+        Assert.DoesNotContain("AppBundle/", ignore);
     }
 
     // A classic .sln migration makes callers list projects the .slnx already has; their mappings must stay.
@@ -1050,6 +1054,19 @@ public class AddEndToEndTests
     }
 
     [Fact]
+    public void Add_PreservesExistingIgnoresAndKeepsDistMarkerTrackable()
+    {
+        using var tmp = new TempProjectDir();
+        tmp.Write("project.godot", GdScriptProject);
+        var path = tmp.Write(".gitignore", ".godot/\ndist/");
+
+        Assert.Equal(0, Run(Options(tmp.Dir)));
+        Assert.Equal(0, Run(Options(tmp.Dir)));
+
+        Assert.Equal(".godot/\ndist/\n!/dist/\n/dist/**\n!/dist/.gdignore\n", File.ReadAllText(path));
+    }
+
+    [Fact]
     public void Add_GdScriptOnlyProject_ScaffoldsFullLayout_AndReRunIsNoOp()
     {
         using var tmp = new TempProjectDir();
@@ -1068,6 +1085,9 @@ public class AddEndToEndTests
                      "SpaceMiner.xunit/SpaceMiner.xunit.csproj", "SpaceMiner.xunit/.gdignore",
                  })
             Assert.True(File.Exists(System.IO.Path.Combine(tmp.Dir, expected)), $"missing {expected}");
+
+        Assert.Equal(["/dist/**", "!/dist/.gdignore"], File.ReadAllLines(System.IO.Path.Combine(tmp.Dir, ".gitignore")));
+        Assert.DoesNotContain("AppBundle/", File.ReadAllLines(System.IO.Path.Combine(tmp.Dir, "SpaceMiner.web", ".gitignore")));
 
         // project.godot: original bytes untouched, [dotnet] section appended.
         var projectGodot = File.ReadAllText(System.IO.Path.Combine(tmp.Dir, "project.godot"));
