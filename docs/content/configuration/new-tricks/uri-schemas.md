@@ -10,7 +10,7 @@ A link like `twodog-mygame-2dog://level/2?mode=coop#spawn` can open your
 game at level 2. Like `mailto:`, the part before the colon tells the
 operating system which app to start. Your game decides what the rest means.
 
-## Try a link before registering it
+## Try a link from the command line
 
 Open `Program.cs` in your host and find the scheme passed to
 `PrepareUriStartup`. Use that exact name in the links below. The generic,
@@ -32,8 +32,16 @@ validates the destination and queues it for your game to open.
 
 ## Open links from other apps on Windows
 
-Run the installed executable once with `--register-uri`. Windows saves the
-association for the current user without requiring administrator access.
+The six desktop templates above pass `registerOnStartup: true` to
+`PrepareUriStartup`. The first launch registers the executable for the
+current user without administrator access. Headless launches skip registration.
+MSIX packages use their manifest.
+
+Windows keeps opening the first registered copy while its executable exists.
+If you delete that build or its worktree, launch another copy with the same
+executable name once to repair the link. To switch to a different build
+while the first one still exists, run the preferred executable with
+`--register-uri`.
 
 ```powershell
 .\MyGame.2dog.exe --register-uri
@@ -43,18 +51,9 @@ The registration command exits without opening a game window. Press
 **Win+R**, paste the sample link and press **Enter**. Windows should
 open your game. Try the link again while the game is running.
 
-For registration from inside your app, use the same scheme as in
-`PrepareUriStartup`.
-
-```csharp
-if (OperatingSystem.IsWindows() &&
-    !twodog.Engine.TryRegisterUriScheme("twodog-mygame-2dog"))
-    Console.Error.WriteLine("Links to MyGame are unavailable for this user.");
-```
-
-`TryRegisterUriScheme` returns `true` if the scheme already points to
-your executable. If it returns `false`, check whether another app owns
-the scheme or you launched through `dotnet.exe`.
+Remove `registerOnStartup: true` to leave registration to an installer or
+to `--register-uri`. For manual control in your app, see
+[`TryRegisterUriScheme`](/api/engine#tryregisterurischeme).
 
 To accept links before the first launch, register the executable in your
 installer or declare the protocol in the [MSIX manifest](/configuration#msix-packages).
@@ -71,7 +70,7 @@ in `Program.cs`.
 
 ```csharp
 if (!twodog.Engine.PrepareUriStartup("twodog-mygame-2dog", ref args,
-        twodog.UriActivationMode.NewInstance))
+        registerOnStartup: true, mode: twodog.UriActivationMode.NewInstance))
     return;
 ```
 
@@ -84,7 +83,8 @@ Queue them for the game thread and validate them before changing scenes.
 ```csharp
 var links = new System.Collections.Concurrent.ConcurrentQueue<Uri>();
 twodog.Engine.UriOpened += links.Enqueue;
-if (!twodog.Engine.PrepareUriStartup("twodog-mygame-2dog", ref args))
+if (!twodog.Engine.PrepareUriStartup("twodog-mygame-2dog", ref args,
+        registerOnStartup: true))
     return;
 ```
 

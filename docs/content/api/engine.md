@@ -353,10 +353,22 @@ public static bool PrepareUriStartup(
     string scheme,
     ref string[] args,
     UriActivationMode mode = UriActivationMode.ReuseRunningInstance)
+
+public static bool PrepareUriStartup(
+    string scheme,
+    ref string[] args,
+    bool registerOnStartup,
+    UriActivationMode mode = UriActivationMode.ReuseRunningInstance)
 ```
 
 Call this before passing `args` to Godot. If it returns `false`, exit
 the host. If it returns `true`, start Godot with the updated arguments.
+
+The desktop templates pass `registerOnStartup: true` to attempt
+[`TryRegisterUriScheme`](#tryregisterurischeme) when the host continues
+startup on Windows. Registration failure leaves the game free to start.
+Headless launches and packaged apps skip this step. Omitting the flag
+keeps automatic registration off.
 
 By default, `UriActivationMode.ReuseRunningInstance` forwards links over a
 per-user named pipe. It starts a listener when the first instance runs.
@@ -368,7 +380,7 @@ link and skip the listener.
 | `--open-uri <uri>` with a running listener | Forward the link and bring the window forward | No |
 | `--open-uri <uri>` handled locally | Raise `UriOpened` and clear `args` | Yes |
 | `--open-uri` with a missing or invalid link, wrong scheme or extra arguments | Leave `args` unchanged | No |
-| `--register-uri` alone | Register the running Windows executable | No |
+| `--register-uri` alone | Replace the current user's registration with the running Windows executable | No |
 | Other arguments | Keep the arguments intact | Yes |
 
 Headless launches with `--headless` or `--display-driver headless` skip the
@@ -410,6 +422,11 @@ public static bool TryRegisterUriScheme(string scheme)
 Use this from an installed Windows app to register the scheme for the
 current user without elevation. It returns `true` if registration succeeds
 or already points to this host.
+
+If the current user's 2dog command points to a missing executable on a
+local drive, a host with the same executable name repairs the command.
+An existing executable keeps the registration, even in a different folder.
+Use `--register-uri` to switch builds explicitly.
 
 If another app owns the scheme, the method leaves it in place and returns
 `false`. The same result can mean a registry or I/O failure, a missing

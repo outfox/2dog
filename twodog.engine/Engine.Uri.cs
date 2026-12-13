@@ -60,6 +60,32 @@ public partial class Engine
         return true;
     }
 
+    /// <summary>
+    /// Handles URI startup and optionally registers an unpackaged Windows host on non-headless launches.
+    /// Registration is best effort. An explicit <c>--register-uri</c> always replaces the handler and exits.
+    /// </summary>
+    public static bool PrepareUriStartup(
+        string scheme,
+        ref string[] args,
+        bool registerOnStartup,
+        UriActivationMode mode = UriActivationMode.ReuseRunningInstance)
+    {
+        if (!PrepareUriStartup(scheme, ref args, mode)) return false;
+
+        // Packaged hosts declare the protocol in their manifest.
+        if (registerOnStartup && OperatingSystem.IsWindows() && !IsHeadlessArgs(args))
+        {
+            const int AppModelErrorNoPackage = 15700;
+            uint length = 0;
+            if (GetCurrentPackageFullName(ref length, 0) == AppModelErrorNoPackage)
+                TryRegisterUriScheme(scheme);
+        }
+        return true;
+    }
+
+    [DllImport("kernel32.dll", ExactSpelling = true)]
+    private static extern int GetCurrentPackageFullName(ref uint length, nint packageFullName);
+
     /// <summary>Handles desktop URI startup switches. Continue normal startup only when true is returned.</summary>
     /// <param name="scheme">Expected URI scheme (without colon or slashes).</param>
     /// <param name="args">Command-line arguments; consumed when handling <c>--open-uri</c>.</param>
@@ -124,7 +150,7 @@ public partial class Engine
         return true;
     }
 
-    /// <summary>Stops listening for URI handoffs started by <see cref="PrepareUriStartup"/>.</summary>
+    /// <summary>Stops listening for URI handoffs started by <see cref="PrepareUriStartup(string, ref string[], UriActivationMode)"/>.</summary>
     public static void StopUriListener()
     {
         UriPipeListener? listener;
@@ -536,7 +562,7 @@ public partial class Engine
 
     private static string UriCommand(string executable) => $"\"{executable}\" --open-uri \"%1\"";
 
-    /// <summary>Registers the running Windows host for a private URI scheme. Per-user registration needs no elevation.</summary>
+    /// <summary>Registers the running Windows host for a private URI scheme. Repairs missing copies of the same host.</summary>
     /// <returns>True when this host is registered. False for an unavailable host, a scheme conflict or denied access.</returns>
     /// <exception cref="ArgumentException">The scheme name is invalid.</exception>
     public static bool TryRegisterUriScheme(string scheme)
@@ -553,8 +579,12 @@ public partial class Engine
             if (existing is not null)
             {
                 using var command = existing.OpenSubKey(@"shell\open\command");
-                return existing.GetValue("URL Protocol") is string &&
-                       string.Equals(command?.GetValue("") as string, UriCommand(executable), StringComparison.OrdinalIgnoreCase);
+                if (existing.GetValue("URL Protocol") is not string || command?.GetValue("") is not string value)
+                    return false;
+                if (string.Equals(value, UriCommand(executable), StringComparison.OrdinalIgnoreCase))
+                    return true;
+
+                return TryRepairUriCommand(scheme, executable, value);
             }
 
             RegisterUriScheme(scheme, executable);
@@ -563,6 +593,32 @@ public partial class Engine
         catch (Exception error) when (error is UnauthorizedAccessException or SecurityException or IOException)
         {
             return false;
+        }
+    }
+
+    [SupportedOSPlatform("windows")]
+    private static bool TryRepairUriCommand(string scheme, string executable, string value)
+    {
+        // Only repair our own per-user command for a missing copy of the same host.
+        if (value.Split('"') is not ["", var path, " --open-uri ", "%1", ""] ||
+            !Path.IsPathFullyQualified(path) || path[1] != ':' ||
+            !string.Equals(Path.GetFileName(path), Path.GetFileName(executable), StringComparison.OrdinalIgnoreCase))
+            return false;
+
+        // File.Exists also returns false for access errors. Leave inaccessible registrations alone.
+        try
+        {
+            File.GetAttributes(path);
+            return false;
+        }
+        catch (Exception error) when (error is FileNotFoundException or DirectoryNotFoundException)
+        {
+            using var protocol = Registry.CurrentUser.OpenSubKey(@"Software\Classes\" + scheme);
+            if (protocol?.GetValue("URL Protocol") is not string) return false;
+            using var command = protocol.OpenSubKey(@"shell\open\command", writable: true);
+            if (command?.GetValue("") as string != value) return false;
+            command.SetValue("", UriCommand(executable));
+            return true;
         }
     }
 

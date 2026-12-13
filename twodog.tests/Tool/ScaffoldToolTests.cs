@@ -754,6 +754,20 @@ public class SolutionOpsTests
 [Trait("Precision", "Independent")]
 public class TemplateAssetsTests
 {
+    [Theory]
+    [InlineData("2dog")]
+    [InlineData("avalonia")]
+    [InlineData("qt")]
+    [InlineData("repl")]
+    [InlineData("winforms")]
+    [InlineData("winui")]
+    public void DesktopHostsRegisterTheirOwnUriSchemeOnStartup(string suffix)
+    {
+        var files = TemplateAssets.HostFiles(HostKinds.Of(suffix), "MyGame", $"MyGame.{suffix}");
+        var program = files.Single(f => f.RelativePath == $"MyGame.{suffix}/Program.cs").Text;
+        Assert.Contains($"PrepareUriStartup(\"twodog-mygame-{suffix}\", ref args, registerOnStartup: true)", program);
+    }
+
     private static void AssertNoTokens(string text)
     {
         Assert.DoesNotContain("Company.Product1", text);

@@ -8,7 +8,7 @@ internal static class Program
     private static void Main(string[] args)
     {
         twodog.Engine.UriOpened += uri => Console.WriteLine(uri.OriginalString);
-        if (!twodog.Engine.PrepareUriStartup("twodog-TPLURINAME-avalonia", ref args))
+        if (!twodog.Engine.PrepareUriStartup("twodog-TPLURINAME-avalonia", ref args, registerOnStartup: true))
             return;
 
         AppBuilder.Configure<App>()

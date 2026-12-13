@@ -8,7 +8,7 @@ internal static class Program
     private static void Main(string[] args)
     {
         twodog.Engine.UriOpened += uri => Console.WriteLine(uri.OriginalString);
-        if (!twodog.Engine.PrepareUriStartup("twodog-TPLURINAME-winui", ref args))
+        if (!twodog.Engine.PrepareUriStartup("twodog-TPLURINAME-winui", ref args, registerOnStartup: true))
             return;
 
         WinRT.ComWrappersSupport.InitializeComWrappers();

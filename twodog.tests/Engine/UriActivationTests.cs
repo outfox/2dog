@@ -44,6 +44,83 @@ public class UriActivationTests
         }
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void TemplateStartupKeepsTheFirstHostUntilItDisappears(bool removeDirectory)
+    {
+        if (!OperatingSystem.IsWindows() || Environment.ProcessPath is not { } current ||
+            string.Equals(Path.GetFileName(current), "dotnet.exe", StringComparison.OrdinalIgnoreCase)) return;
+
+        var scheme = UniqueScheme();
+        var key = @"Software\Classes\" + scheme;
+        var folder = Directory.CreateTempSubdirectory("2dog host ");
+        var first = Path.Combine(folder.FullName, Path.GetFileName(current));
+        try
+        {
+            string[] args = [];
+            Assert.True(Engine.PrepareUriStartup(scheme, ref args, registerOnStartup: true));
+            using var command = Registry.CurrentUser.OpenSubKey(key + @"\shell\open\command", writable: true);
+            Assert.NotNull(command);
+            var expected = $"\"{current}\" --open-uri \"%1\"";
+            Assert.Equal(expected, command.GetValue(""));
+
+            File.WriteAllBytes(first, []);
+            Engine.RegisterUriScheme(scheme, first);
+            Assert.True(Engine.PrepareUriStartup(scheme, ref args, registerOnStartup: true));
+            Assert.Equal($"\"{first}\" --open-uri \"%1\"", command.GetValue(""));
+
+            File.Delete(first);
+            if (removeDirectory) folder.Delete();
+            Assert.True(Engine.PrepareUriStartup(scheme, ref args, registerOnStartup: true));
+            Assert.Equal(expected, command.GetValue(""));
+
+            var other = $"\"{first}.other.exe\" --open-uri \"%1\"";
+            command.SetValue("", other);
+            Assert.False(Engine.TryRegisterUriScheme(scheme));
+            Assert.Equal(other, command.GetValue(""));
+
+            args = ["--register-uri"];
+            Assert.False(Engine.PrepareUriStartup(scheme, ref args, registerOnStartup: true));
+            Assert.Equal(expected, command.GetValue(""));
+        }
+        finally
+        {
+            Engine.StopUriListener();
+            Registry.CurrentUser.DeleteSubKeyTree(key, throwOnMissingSubKey: false);
+            if (File.Exists(first)) File.Delete(first);
+            if (Directory.Exists(folder.FullName)) folder.Delete();
+        }
+    }
+
+    [Fact]
+    public void AutomaticRegistrationRequiresOptInAndSkipsHeadlessAndInvalidLaunches()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        var scheme = UniqueScheme();
+        var key = @"Software\Classes\" + scheme;
+        try
+        {
+            string[] args = [];
+            Assert.True(Engine.PrepareUriStartup(scheme, ref args));
+            Assert.Null(Registry.CurrentUser.OpenSubKey(key));
+            foreach (var headless in new string[][] { ["--headless"], ["--display-driver", "headless"], ["--display-driver=headless"] })
+            {
+                args = headless;
+                Assert.True(Engine.PrepareUriStartup(scheme, ref args, registerOnStartup: true));
+                Assert.Null(Registry.CurrentUser.OpenSubKey(key));
+            }
+            args = ["--open-uri", "invalid"];
+            Assert.False(Engine.PrepareUriStartup(scheme, ref args, registerOnStartup: true));
+            Assert.Null(Registry.CurrentUser.OpenSubKey(key));
+        }
+        finally
+        {
+            Engine.StopUriListener();
+            Registry.CurrentUser.DeleteSubKeyTree(key, throwOnMissingSubKey: false);
+        }
+    }
+
     [Fact]
     public void StartupValidatesSchemeAndMode()
     {
