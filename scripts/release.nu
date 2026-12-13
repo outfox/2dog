@@ -246,7 +246,7 @@ def main [
     for plan in $plans {
         if $plan.local { continue }
         git tag -s --message $"2dog-release-v1 ($plan.pinned) ($plan.natives)" $plan.tag $source | ignore
-        git -c 'gpg.ssh.allowedSignersFile=.github/release-signers' verify-tag $plan.tag | ignore
+        verify-release-signature $"refs/tags/($plan.tag)"
     }
     let fork = (git config --file .gitmodules submodule.godot.url)
     # A failed 2dog push can leave fork pins behind, so name them by commit for safe retries.
@@ -310,13 +310,25 @@ def release-plan [pinned: string, godot: record, next: int, natives: int, remote
     {tag: $tag, pinned: $pinned, natives: $next_natives, local: $local}
 }
 
+def verify-release-signature [ref: string] {
+    # Git for Windows' bundled ssh-keygen can hang during verification and exhaust OpenConsole memory.
+    # Prefer native OpenSSH for this check only. Signing still uses the maintainer's configured agent.
+    let options = if $nu.os-info.name == 'windows' {
+        let native = ($env.SystemRoot | path join System32 OpenSSH ssh-keygen.exe)
+        if ($native | path exists) and (^git config --get gpg.ssh.program | complete).exit_code == 1 {
+            ['-c' $"gpg.ssh.program=($native)"]
+        } else { [] }
+    } else { [] }
+    git ...$options -c 'gpg.ssh.allowedSignersFile=.github/release-signers' verify-tag $ref | ignore
+}
+
 def verified-release-tag [tag: string] {
     let ref = $"refs/tags/($tag)"
     let info = (tag-info $ref)
     if $info == null or $info.name != $tag or (git rev-parse $"($ref)^{commit}") != (git rev-parse HEAD) {
         error make {msg: $"Release tag ($tag) does not describe this checkout."}
     }
-    git -c 'gpg.ssh.allowedSignersFile=.github/release-signers' verify-tag $ref | ignore
+    verify-release-signature $ref
     $info
 }
 

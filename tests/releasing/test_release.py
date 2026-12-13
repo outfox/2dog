@@ -59,7 +59,12 @@ def --wrapped main [...args: string] {
                 ($env.TAG_SOURCE? | default 'remote-head')
             } else if $tagged { $env.TAG_GODOT? | default 'pinned-godot' } else { 'pinned-godot' })
         }
-        config => { print 'git@example.com:fork/godot.git' }
+        config => {
+            if $args.1 == '--get' and $args.2 == 'gpg.ssh.program' {
+                if ($env.TEST_SSH_PROGRAM? | is-empty) { exit 1 }
+                print $env.TEST_SSH_PROGRAM
+            } else { print 'git@example.com:fork/godot.git' }
+        }
         '-C' => { if 'show' in $args { print ($env.LINE_VERSION_PY? | default '') } }
         show => {
             if (($args | last) | str ends-with ':pyproject.toml') {
@@ -92,6 +97,15 @@ LINE_ENV = {
 }
 # A plain release tags only the tree's line; another line is released by naming it.
 PAIR = ("--lines", "4.8,4.7")
+
+
+def verify_call(tag, *, configured=False):
+    options = []
+    if os.name == "nt" and not configured:
+        native = Path(os.environ["SystemRoot"]) / "System32/OpenSSH/ssh-keygen.exe"
+        if native.exists():
+            options = ["-c", f"gpg.ssh.program={native}"]
+    return [*options, "-c", "gpg.ssh.allowedSignersFile=.github/release-signers", "verify-tag", f"refs/tags/{tag}"]
 
 
 @unittest.skipUnless(NU, "Nushell is required")
@@ -183,6 +197,7 @@ class ReleaseScript(unittest.TestCase):
     def test_default_releases_only_the_line_in_the_tree(self):
         result = self.run_release(**self.main_tree_with_another_line())
         self.assertEqual(0, result.returncode, result.stderr)
+        self.assertIn(verify_call("v4.8.0.141-beta3"), self.calls())
         self.assertEqual([
             ["tag", "-s", "--message", "2dog-release-v1 pinned-godot 141", "v4.8.0.141-beta3", "remote-head"],
             ["-C", "godot", "push", "--atomic", "--no-follow-tags", "git@example.com:fork/godot.git",
@@ -247,6 +262,14 @@ class ReleaseScript(unittest.TestCase):
         self.assertIn("simulated failure", result.stderr)
         self.assert_no_push()
 
+    def test_failed_verification_preserves_configured_verifier_and_blocks_push(self):
+        verify = verify_call("v4.7.2.141", configured=True)
+        result = self.run_release(TEST_SSH_PROGRAM="custom-keygen", FAIL_GIT=" ".join(verify))
+        self.assertNotEqual(0, result.returncode)
+        self.assertIn(verify, self.calls())
+        self.assertIn("simulated failure", result.stderr)
+        self.assert_no_push()
+
     def test_fork_failure_reports_retry_and_blocks_the_release_tags(self):
         result = self.run_release(FAIL_GIT="-C godot push --atomic --no-follow-tags git@example.com:fork/godot.git "
                                    "pinned-godot:refs/tags/2dog-pin-pinned-godot")
@@ -261,7 +284,7 @@ class ReleaseScript(unittest.TestCase):
         ref = f"refs/tags/{tag}"
         (self.root / "godot-lines.json").write_text(LINES.replace("line-commit", pin))
         env.update(LOCAL_TAG=tag, TAG_NAME=tag, TAG_OBJECT=ref, TAG_INFO=f"2dog-release-v1 {pin} 141")
-        verify = ["-c", "gpg.ssh.allowedSignersFile=.github/release-signers", "verify-tag", ref]
+        verify = verify_call(tag)
         for mismatch in [
             {"TAG_SOURCE": "stale-head"}, {"TAG_NAME": "other"},
             {"TAG_INFO": f"2dog-release-v1 {'b' * 40} 141"}, {"TAG_INFO": f"2dog-release-v1 {pin} 120"},
@@ -297,6 +320,7 @@ class ReleaseScript(unittest.TestCase):
         result = self.run_release("--apply-tag", tag, TAG_NAME=tag, TAG_OBJECT=f"refs/tags/{tag}",
                                   TAG_INFO=f"2dog-release-v1 {pin} 120", **env)
         self.assertEqual(0, result.returncode, result.stderr)
+        self.assertIn(verify_call(tag), self.calls())
         self.assertIn("<GodotVersion>4.7.2</GodotVersion>", self.props())
         self.assertIn("<TwoDogRevision>141</TwoDogRevision>", self.props())
         self.assertIn("<NativesRevision>120</NativesRevision>", self.props())
