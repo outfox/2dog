@@ -245,7 +245,7 @@ internal static class Usage
                 ("2dog add", "interactive, here"),
                 ("2dog new MyGame", "interactive host choice, new project"),
                 ("2dog new MyGame --generic --xunit", ""),
-                ("2dog add --generic MyGame.editor", ""),
+                ("2dog add --generic MyGame.server", ""),
                 ("2dog add path/to/project --no-web", ""),
                 ("2dog doctor", "check the project; offers fixes"),
                 ("2dog update", "packages to this tool's versions"),
@@ -261,7 +261,7 @@ internal static class Usage
             Verb.Add =>
             [
                 ("2dog add", "interactive, here"),
-                ("2dog add --generic MyGame.editor", "a second generic host, named"),
+                ("2dog add --generic MyGame.server", "a second generic host, named"),
                 ("2dog add path/to/project --no-web", ""),
                 ("2dog add --rename MyGame", "fix a spaced .NET name first"),
             ],

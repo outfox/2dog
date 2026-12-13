@@ -113,6 +113,7 @@ export default defineConfig<ThemeConfig>({
         items: [
           { text: gd('container') + "What's a Host?", link: '/hosts/' },
           { text: gd('margincontainer') + '2dog (generic .NET)', link: '/hosts/generic' },
+          { text: gd('editorinspector') + 'Editor', link: '/hosts/editor' },
           {
             text: 'Testing',
             items: [
@@ -264,6 +265,7 @@ export default defineConfig<ThemeConfig>({
             collapsed: true,
             items: [
               { text: 'Agile Event Flushing', link: '/configuration/new-tricks/agile-event-flushing' },
+              { text: 'C# Docs in the Inspector', link: '/configuration/new-tricks/inspector-docs' },
               { text: 'Forward+ & Mobile (Web)', link: '/configuration/new-tricks/web-renderers' },
               { text: 'Hidden Window & No Taskbar', link: '/configuration/new-tricks/window-visibility' },
               { text: 'URI Schemes', link: '/configuration/new-tricks/uri-schemas' },
@@ -278,6 +280,7 @@ export default defineConfig<ThemeConfig>({
             collapsed: true,
             items: [
               { text: gd('margincontainer') + '2dog (generic)', link: '/configuration/generic' },
+              { text: gd('editorinspector') + 'Editor', link: '/configuration/editor' },
               {
                 text: 'Testing',
                 items: [

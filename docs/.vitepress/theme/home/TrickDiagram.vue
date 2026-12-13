@@ -13,6 +13,7 @@ export type Diagram =
   | 'single-file'
   | 'readback'
   | 'window-visibility'
+  | 'inspector-docs'
 
 // The parts a single-file publish folds in, in their owners' colors.
 const singleFiles = [
@@ -329,6 +330,38 @@ defineProps<{ name: Diagram }>()
         <text class="sm" x="180" y="57" text-anchor="middle">--no-taskbar</text>
         <rect class="s dash" x="76" y="98" width="24" height="8" rx="2" />
         <path class="s fine" d="M85 100 l6 4 m0 -4 l-6 4" />
+      </g>
+    </template>
+
+    <!-- A doc comment on an exported C# field becomes that property's tooltip in Godot's inspector. -->
+    <template v-else-if="name === 'inspector-docs'">
+      <g class="c-net">
+        <rect class="f" x="8" y="30" width="104" height="58" rx="4" />
+        <text class="xs" x="16" y="48">/// Glow radius.</text>
+        <text class="xs" x="16" y="62">[Export]</text>
+        <text class="xs" x="16" y="76">float Radius;</text>
+      </g>
+      <g class="c-hot">
+        <path class="s flow" d="M114 59 H128" />
+        <path class="s" d="M124 55 l4 4 -4 4" />
+      </g>
+      <g class="c-mute">
+        <rect class="f" x="132" y="8" width="100" height="104" rx="4" />
+        <path class="s" d="M132 22 H232" />
+        <text class="xs" x="138" y="18">Inspector</text>
+        <text class="xs" x="138" y="38">Radius</text>
+        <rect class="s fine" x="190" y="29" width="36" height="12" rx="2" />
+        <text class="xs" x="196" y="38">2.5</text>
+        <text class="xs" x="138" y="56">Color</text>
+      </g>
+      <g class="c-scene">
+        <rect class="d" x="190" y="47" width="36" height="12" rx="2" />
+      </g>
+      <g class="c-hot">
+        <rect class="f" x="142" y="68" width="86" height="38" rx="3" />
+        <text class="xs" x="148" y="82">Radius</text>
+        <text class="xs" x="148" y="97">Glow radius.</text>
+        <path class="d" d="M172 32 V44 l3 -3 2.5 5 2 -1 -2.5 -5 h4.5 Z" />
       </g>
     </template>
   </svg>

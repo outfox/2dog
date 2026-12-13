@@ -21,6 +21,10 @@
         <RootNamespace>twodog</RootNamespace>
         <Nullable>enable</Nullable>
         <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+        <!-- Godot's generators make ScriptDocCarrier's engine override callable; as a tools project, they skip the
+             game-only script paths and plugins initializer. -->
+        <TwoDogEnableGodotSourceGenerators>true</TwoDogEnableGodotSourceGenerators>
+        <IsGodotToolsProject>true</IsGodotToolsProject>
     </PropertyGroup>
     <!-- NuGet Package Metadata -->
     <PropertyGroup>

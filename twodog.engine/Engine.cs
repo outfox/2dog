@@ -53,6 +53,7 @@ public partial class Engine : IDisposable, IAsyncDisposable
     private SynchronizationContext? _hostSynchronizationContext;
     private IDisposable? _errorCapture;
     private WindowsLifecycleTrace? _lifecycleTrace;
+    private EditorScriptDocs? _editorScriptDocs;
 
     /// <summary>Creates an engine and resolves its content when no path is supplied.</summary>
     /// <param name="project">Label passed as Godot's first argument.</param>
@@ -357,6 +358,7 @@ public partial class Engine : IDisposable, IAsyncDisposable
             _startedLifetime = true;
         }
         _lifecycleTrace = WindowsLifecycleTrace.TryStart();
+        _editorScriptDocs = EditorScriptDocs.TryInstall();
         X11EventQueue.Initialize();
         return godotInstance;
     }
@@ -643,6 +645,7 @@ public partial class Engine : IDisposable, IAsyncDisposable
             try
             {
                 Interlocked.Exchange(ref _lifecycleTrace, null)?.Dispose();
+                Interlocked.Exchange(ref _editorScriptDocs, null)?.Dispose();
                 LibGodot.libgodot_destroy_godot_instance(instancePtr);
                 Console.WriteLine($"{nameof(Engine)}: Godot instance destroyed.");
             }

@@ -9,6 +9,9 @@
 #if (xunit)
   <Project Path="TPLRAWNAME.xunit/TPLRAWNAME.xunit.csproj" />
 #endif
+#if (editor)
+  <Project Path="TPLRAWNAME.editor/TPLRAWNAME.editor.csproj" />
+#endif
 #if (repl)
   <Project Path="TPLRAWNAME.repl/TPLRAWNAME.repl.csproj" />
 #endif

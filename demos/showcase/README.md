@@ -19,7 +19,13 @@ a `.gdignore`):
   host drives the white ones itself. `camera_fit.gd` keeps the 3D rows aligned with the 2D legend at any window
   shape. Host controls belong in the top-right corner (overlays) or a toolbar; GUI hosts share one dark style with
   the `#A8E66A` accent, a status chip, a game-speed control, Pause/Resume and an fps readout
+- `annotations/` - a `Beacon` light (`Beacon.cs`, no `[GlobalClass]`) and its `BeaconStyle` resource
+  (`[GlobalClass]`), documented with XML comments, `[Description]` and the project's own `[Tooltip]` attribute. The
+  editor shows these docs as inspector tooltips and class reference pages
 - `showcase.2dog/` - desktop host: `dotnet run --project demos/showcase/showcase.2dog`
+- `showcase.editor/` - editor host: `dotnet run --project demos/showcase/showcase.editor -c Editor` opens the Godot
+  editor with the annotated Beacon selected. Hover its properties, or press F1 and search for "Beacon". Append
+  `-- --headless -- --2dog-smoke-markers` to check the tooltips and help pages, then quit
 - `showcase.double/` - double-precision desktop host: `dotnet run --project demos/showcase/showcase.double`.
   Explicitly references `2dog.engine.double` and builds the shared game against double bindings. Requires the
   matching `.double` packages in the local feed until they are published. The API smoke checks native double

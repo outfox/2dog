@@ -29,8 +29,28 @@ type Trick = {
   href: string
 }
 
-// Groups wear the Hosts band's hues: teal for web, lime for desktop; Godot's own sky marks the engine.
+// Groups wear the Hosts band's hues: teal for web, lime for desktop; Godot's own sky marks the engine and
+// .NET violet the editor's C# tricks.
 const groups: { label: string; icon: string; hue: string; tricks: Trick[] }[] = [
+  {
+    label: 'Editor',
+    icon: 'EditorInspector',
+    hue: 'var(--id-dotnet)',
+    tricks: [
+      {
+        id: 'inspector-docs',
+        title: 'C# docs in the inspector',
+        summary: 'Tooltips and help pages for your C# exports.',
+        text: "Godot's C# module documents no scripts, so the stock editor shows no descriptions for C# exports. In 2dog's editor host, XML doc comments and <code>[Description]</code> attributes become inspector tooltips and <b>Search Help</b> pages, as with GDScript.",
+        file: 'Terminal',
+        code: '<span class="f">dnx</span> 2dog add <span class="t">--editor</span>\n<span class="f">dotnet</span> run <span class="t">--project</span> MyGame.editor',
+        on: ['Windows', 'Linux', 'macOS'],
+        note: 'Only 2dog editor hosts show the docs; the stock Godot editor opens the same project without them. Release builds of your game carry none.',
+        more: 'Document your exports',
+        href: '/configuration/new-tricks/inspector-docs',
+      },
+    ],
+  },
   {
     label: 'Web',
     icon: 'globe',

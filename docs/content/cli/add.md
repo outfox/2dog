@@ -44,7 +44,8 @@ Also accepts the shared [host flags](/dnx-2dog#host-flags), [build options](/dnx
 ```bash
 dnx 2dog add                           # interactive in current directory
 dnx 2dog add --generic                 # add a generic .NET host
-dnx 2dog add --generic MyGame.editor   # add a second generic host in a named folder
+dnx 2dog add --generic MyGame.server   # add a second generic host in a named folder
+dnx 2dog add --editor                  # add an Editor host
 dnx 2dog add --android                 # add an Android host
 dnx 2dog add --ios                     # add an iOS host (builds on macOS)
 dnx 2dog add --xunit                   # add an xUnit test host

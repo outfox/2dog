@@ -49,7 +49,7 @@ const SECTIONS = [
     'hosts/index.md',
   ]],
   ['Console Hosts', [
-    'hosts/generic.md', 'hosts/repl.md',
+    'hosts/generic.md', 'hosts/editor.md', 'hosts/repl.md',
   ]],
   ['Desktop Hosts', [
     'hosts/avalonia.md', 'hosts/qt.md', 'hosts/winforms.md', 'hosts/winui.md',
@@ -78,14 +78,14 @@ const SECTIONS = [
   ]],
   ['New Tricks', [
     'configuration/new-tricks/index.md', 'configuration/new-tricks/agile-event-flushing.md',
-    'configuration/new-tricks/web-renderers.md', 'configuration/new-tricks/window-visibility.md',
+    'configuration/new-tricks/inspector-docs.md', 'configuration/new-tricks/web-renderers.md', 'configuration/new-tricks/window-visibility.md',
     'configuration/new-tricks/uri-schemas.md', 'configuration/new-tricks/webgpu.md',
   ]],
   ['MSBuild Configuration', [
     'configuration.md',
   ]],
   ['Console Configuration', [
-    'configuration/generic.md', 'configuration/repl.md',
+    'configuration/generic.md', 'configuration/editor.md', 'configuration/repl.md',
   ]],
   ['Desktop Configuration', [
     'configuration/avalonia.md', 'configuration/qt.md', 'configuration/winforms.md', 'configuration/winui.md',

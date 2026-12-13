@@ -27,6 +27,8 @@
         <ProjectReference Include="..\twodog.hosting.xunit\twodog.hosting.xunit.csproj"/>
         <!-- Unit tests for the `2dog` tool (internals via InternalsVisibleTo) -->
         <ProjectReference Include="..\twodog\twodog.csproj"/>
+        <!-- The script docs generator; Roslyn comes with 2dog.repl -->
+        <ProjectReference Include="..\twodog.scriptdocs\twodog.scriptdocs.csproj"/>
     </ItemGroup>
 
     <ItemGroup>

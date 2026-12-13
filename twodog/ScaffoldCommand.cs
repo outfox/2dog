@@ -781,6 +781,7 @@ internal static class ScaffoldCommand
         hosts.Select(host => host.Kind switch
         {
             HostKind.Desktop => ($"dotnet run --project {host.Folder}", "generic .NET host"),
+            HostKind.Editor => ($"dotnet run --project {host.Folder}", "Godot editor (Editor configuration)"),
             HostKind.Tests => ($"dotnet test {host.Folder}", "xUnit tests (headless Godot)"),
             HostKind.Repl => ($"dotnet run --project {host.Folder}", "interactive C# REPL (live Godot)"),
             HostKind.NUnit => ($"dotnet test {host.Folder}", "NUnit tests (headless Godot)"),

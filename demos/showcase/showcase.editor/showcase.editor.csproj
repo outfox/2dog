@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+    <PropertyGroup>
+        <TargetFramework>net10.0</TargetFramework>
+        <!-- The editor reports to the console, including the smoke markers. -->
+        <OutputType>Exe</OutputType>
+        <ImplicitUsings>enable</ImplicitUsings>
+        <Nullable>enable</Nullable>
+        <IsPackable>false</IsPackable>
+        <RootNamespace>showcase</RootNamespace>
+        <ApplicationManifest>app.manifest</ApplicationManifest>
+        <GodotProjectDir>..</GodotProjectDir>
+        <!-- An editor host in every configuration -->
+        <TwoDogVariant>editor</TwoDogVariant>
+        <TwoDogRemoveDuplicateGodotAnalyzers>true</TwoDogRemoveDuplicateGodotAnalyzers>
+    </PropertyGroup>
+    <ItemGroup>
+        <PackageReference Include="2dog.engine$(TwoDogPackageSuffix)" Version="$(TwoDogVersion)" />
+        <!-- EditorInterface, for opening the annotated scene -->
+        <PackageReference Include="2dog.godotsharp.editor$(TwoDogPackageSuffix)" Version="$(TwoDogVersion)" />
+        <!-- The game builds in this host's configuration, which Directory.Build.props defaults to Editor -->
+        <ProjectReference Include="../showcase.csproj" SetConfiguration="Configuration=$(Configuration)" />
+    </ItemGroup>
+</Project>
