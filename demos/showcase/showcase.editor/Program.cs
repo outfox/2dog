@@ -21,7 +21,9 @@ internal static class Program
         try
         {
             // Always the editor, unless Godot's arguments (those before "--") pick a mode themselves.
-            string[] godotArgs = args.TakeWhile(a => a != "--").Any(a => a is "-e" or "--editor" or "-p" or "--project-manager")
+            // --editor-pid marks the relaunch behind the editor's Play button, which runs the game.
+            string[] godotArgs = args.TakeWhile(a => a != "--")
+                .Any(a => a is "-e" or "--editor" or "-p" or "--project-manager" or "--editor-pid")
                 ? args
                 : ["--editor", .. args];
             using var engine = new Engine("showcase", args: godotArgs)

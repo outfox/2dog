@@ -12,7 +12,9 @@ project, on Windows, Linux, or macOS. It runs the same engine as the
 [generic host](/hosts/generic), with these differences:
 
 - It always passes `--editor` to Godot, unless your arguments before a bare `--`
-  already pick a mode with `-e`, `--editor`, `-p` or `--project-manager`.
+  already pick a mode with `-e`, `--editor`, `-p` or `--project-manager`. The
+  editor's **Play** button relaunches the host with `--editor-pid`, which runs
+  the game instead.
 - It builds itself in the `Editor` configuration unless you pass `-c`, and
   loads the [editor variant](/build-variants#editor-variants) of the engine in
   every configuration.

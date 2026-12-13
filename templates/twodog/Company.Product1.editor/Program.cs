@@ -9,7 +9,9 @@ internal static class Program
     private static void Main(string[] args)
     {
         // Always the editor, unless Godot's arguments (those before "--") pick a mode themselves.
-        if (!args.TakeWhile(a => a != "--").Any(a => a is "-e" or "--editor" or "-p" or "--project-manager"))
+        // --editor-pid marks the relaunch behind the editor's Play button, which runs the game.
+        if (!args.TakeWhile(a => a != "--")
+                .Any(a => a is "-e" or "--editor" or "-p" or "--project-manager" or "--editor-pid"))
             args = ["--editor", .. args];
 
         using var engine = new Engine("TPLRAWNAME", args: args)
