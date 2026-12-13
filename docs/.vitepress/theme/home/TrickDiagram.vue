@@ -1,6 +1,4 @@
-<!-- One small schematic per New Trick, drawn 1:1 on a 240x120 canvas. Colors follow the page's names: Godot
-     sky, .NET violet, and 2dog's lime for the path the trick adds; amber marks a game's scene and the rest stays
-     neutral. -->
+<!-- Sky marks Godot, violet .NET, lime the feature being demonstrated and amber the game scene. -->
 <script lang="ts">
 export type Diagram =
   | 'uri'
@@ -14,6 +12,11 @@ export type Diagram =
   | 'readback'
   | 'window-visibility'
   | 'inspector-docs'
+
+// Lucky, reused wherever the same game frame appears.
+const pup = 'M0 3 H2 V5 H4 V6 H10 V0 H12 V2 H15 V4 H18 V7 H13 V9 H16 V11 H12 V10 H9 V9 H6 V11 H4 V12 H1 V10 H3 V7 H2 V6 H0 Z M12 3 V5 H14 V3 Z'
+
+const browsers = ['Chromium', 'Webkit', 'QtWebEngine', 'Vivaldi', 'Firefox']
 
 // The parts a single-file publish folds in, in their owners' colors.
 const singleFiles = [
@@ -29,339 +32,294 @@ defineProps<{ name: Diagram }>()
 </script>
 
 <template>
-  <svg class="trick-svg" viewBox="0 0 240 120" width="240" height="120" aria-hidden="true">
-    <!-- A link in an instant messenger opens the game's window, where UriOpened joins the lobby. -->
-    <template v-if="name === 'uri'">
-      <g class="c-mute">
-        <rect class="f" x="4" y="10" width="130" height="100" rx="4" />
-        <path class="s" d="M4 23 H134" />
-        <text class="xs" x="18" y="19">Lucky</text>
-        <path class="z" d="M15 28 H93 a5 5 0 0 1 5 5 V50 a5 5 0 0 1 -5 5 H7 l3 -4 V33 a5 5 0 0 1 5 -5 Z" />
-        <path class="s fine" d="M15 28 H93 a5 5 0 0 1 5 5 V50 a5 5 0 0 1 -5 5 H7 l3 -4 V33 a5 5 0 0 1 5 -5 Z" />
-        <text class="xs" x="16" y="39">Hey dogbot,</text>
-        <text class="xs" x="16" y="50">hop on mygame!</text>
-        <path class="z" d="M15 60 H121 a5 5 0 0 1 5 5 V78 a5 5 0 0 1 -5 5 H7 l3 -4 V65 a5 5 0 0 1 5 -5 Z" />
-        <path class="s fine" d="M15 60 H121 a5 5 0 0 1 5 5 V78 a5 5 0 0 1 -5 5 H7 l3 -4 V65 a5 5 0 0 1 5 -5 Z" />
-        <rect class="s fine" x="10" y="91" width="118" height="12" rx="6" />
-        <path class="s fine" d="M17 97 H52 M120 95 l3 2 -3 2" />
-        <rect class="f" x="152" y="10" width="84" height="100" rx="4" />
-        <path class="s" d="M152 23 H236" />
-        <text class="xs" x="158" y="19">MyGame</text>
-      </g>
-      <g class="c-hot">
-        <circle class="d" cx="12" cy="16" r="2" />
-        <text class="xs" x="16" y="73">mygame://join/lucky</text>
-        <path class="s" d="M16 77 H119" />
-        <path class="s flow" d="M136 72 H150" />
-        <path class="s" d="M146 68 l4 4 -4 4" />
-      </g>
+  <svg class="trick-svg" viewBox="0 0 288 144" width="288" height="144" aria-hidden="true">
+    <template v-if="name === 'inspector-docs'">
       <g class="c-net">
-        <rect class="f" x="158" y="32" width="72" height="20" rx="4" />
-        <text x="194" y="45.5" text-anchor="middle">UriOpened</text>
+        <rect class="f" x="4" y="24" width="130" height="96" rx="7" />
+        <text x="15" y="43">Player.cs</text>
+        <path class="s fine" d="M4 51 H134" />
+        <text class="mono c-hot" x="15" y="70">/// Glow radius.</text>
+        <text class="mono" x="15" y="89">[Export]</text>
+        <text class="mono ink" x="15" y="106">float Radius;</text>
       </g>
       <g class="c-hot">
-        <path class="s flow" d="M194 54 V66" />
-        <path class="s" d="M190 62 l4 4 4 -4" />
+        <path class="s flow" d="M140 72 H158" />
+        <path class="s" d="M154 68 l4 4 -4 4" />
       </g>
-      <g class="c-scene">
-        <rect class="f" x="158" y="68" width="72" height="33" rx="3" />
-        <text class="sm" x="194" y="81" text-anchor="middle">join lobby</text>
-        <text class="sm" x="194" y="94" text-anchor="middle">'lucky'</text>
+      <g class="c-mute">
+        <rect class="f" x="164" y="6" width="120" height="132" rx="7" />
+        <text class="ink" x="176" y="25">Inspector</text>
+        <path class="s fine" d="M164 33 H284" />
+        <text x="176" y="52">Color</text>
+        <rect class="d c-scene" x="238" y="40" width="36" height="15" rx="3" />
+        <text x="176" y="74">Radius</text>
+        <rect class="f" x="238" y="61" width="36" height="18" rx="4" />
+        <text class="mono" x="246" y="74">2.5</text>
+      </g>
+      <g class="c-hot">
+        <path class="d" d="M220 70 V84 l4 -4 3 6 3 -1.5 -3 -6 h6 Z" />
+        <rect class="f" x="174" y="90" width="100" height="40" rx="5" />
+        <text x="185" y="106">Radius</text>
+        <text class="ink regular" x="185" y="122">Glow radius.</text>
       </g>
     </template>
 
-    <!-- Godot renders through WebGPU (the logo's triangle strip, shaded like it) to a desktop window and a
-         browser tab. -->
     <template v-else-if="name === 'webgpu'">
       <g class="c-godot">
-        <rect class="f" x="8" y="40" width="56" height="40" rx="6" />
-        <text x="36" y="64" text-anchor="middle">Godot</text>
+        <rect class="f" x="4" y="70" width="54" height="44" rx="8" />
+        <text x="31" y="96" text-anchor="middle">Godot</text>
       </g>
       <g class="c-hot">
-        <path class="s flow" d="M66 60 H92" />
-        <path class="s" d="M88 56 l4 4 -4 4" />
-        <path class="shade" style="--k: 45%" d="M90 41 H133.3 L111.7 78.5 Z" />
-        <path class="shade" style="--k: 60%" d="M133.3 41 L144.2 59.8 H122.5 Z" />
-        <path class="shade" style="--k: 72%" d="M122.5 59.8 H144.2 L133.3 78.5 Z" />
-        <path class="shade" style="--k: 86%" d="M138.8 50.4 H149.6 L144.2 59.8 Z" />
-        <path class="shade" style="--k: 100%" d="M144.2 41 L149.6 50.4 H138.8 Z" />
-        <text x="120" y="98" text-anchor="middle">WebGPU</text>
-        <path class="s flow" d="M146 60 C160 60 160 36 176 36 M146 60 C160 60 160 86 176 86" />
-        <path class="s" d="M172 32 l4 4 -4 4 M172 82 l4 4 -4 4" />
+        <path class="s flow" d="M64 92 H84 M114 68 V52 M144 92 C158 92 156 120 170 120" />
+        <path class="s" d="M80 88 l4 4 -4 4 M110 56 l4 -4 4 4 M166 116 l4 4 -4 4" />
+        <g transform="translate(-6 32)">
+          <path class="shade" style="--k: 45%" d="M90 41 H133.3 L111.7 78.5 Z" />
+          <path class="shade" style="--k: 60%" d="M133.3 41 L144.2 59.8 H122.5 Z" />
+          <path class="shade" style="--k: 72%" d="M122.5 59.8 H144.2 L133.3 78.5 Z" />
+          <path class="shade" style="--k: 86%" d="M138.8 50.4 H149.6 L144.2 59.8 Z" />
+          <path class="shade" style="--k: 100%" d="M144.2 41 L149.6 50.4 H138.8 Z" />
+        </g>
+        <text x="114" y="130" text-anchor="middle">WebGPU</text>
       </g>
       <g class="c-mute">
-        <rect class="f" x="182" y="18" width="48" height="32" rx="3" />
-        <path class="s" d="M206 50 V57 M196 58 H216" />
-        <rect class="f" x="182" y="70" width="48" height="34" rx="3" />
-        <path class="s" d="M182 78 H230" />
-        <circle class="d" cx="187" cy="74" r="1.2" /><circle class="d" cx="191" cy="74" r="1.2" />
+        <rect class="f" x="86" y="6" width="56" height="34" rx="5" />
+        <path class="s" d="M114 40 V47 M103 47 H125" />
+        <path class="d c-scene" :d="pup" transform="translate(100.5 14) scale(1.5)" />
       </g>
-      <g class="c-hot">
-        <path class="d" d="M206 26 L214 41 H198 Z M206 82 L214 97 H198 Z" />
+      <g v-for="(browser, i) in browsers" :key="browser" class="c-mute" :transform="`translate(${160 + i * 4} ${6 + i * 19})`">
+        <rect class="f" width="108" height="56" rx="5" />
+        <circle v-for="x in [7, 12, 17]" :key="x" class="d" :cx="x" cy="9.5" r="1.5" />
+        <text class="small ink" x="23" y="13">{{ browser }}</text>
+        <template v-if="i === browsers.length - 1">
+          <path class="s fine" d="M0 19 H108" />
+          <path class="d c-scene" :d="pup" transform="translate(36 26) scale(2)" />
+        </template>
       </g>
     </template>
 
-    <!-- Three isolated engines, each with its own scene, inside one .NET process. -->
+    <template v-else-if="name === 'wasm-threads'">
+      <g class="c-mute">
+        <rect class="f" x="10" y="6" width="268" height="132" rx="8" />
+        <path class="s fine" d="M10 30 H278" />
+        <circle v-for="x in [23, 31, 39]" :key="x" class="d" :cx="x" cy="18" r="2" />
+        <rect class="s fine" x="54" y="13" width="150" height="10" rx="5" />
+        <path class="s fine" d="M76 48 H262 M76 72 H262 M76 96 H262 M76 120 H262" />
+        <text x="24" y="52">Main</text>
+        <rect class="d" x="78" y="43" width="18" height="10" rx="3" />
+        <rect class="d" x="168" y="43" width="14" height="10" rx="3" />
+      </g>
+      <g class="c-net">
+        <text x="24" y="76">.NET</text>
+        <rect class="f" x="78" y="67" width="62" height="10" rx="3" />
+        <rect class="f" x="152" y="67" width="44" height="10" rx="3" />
+        <rect class="f" x="208" y="67" width="54" height="10" rx="3" />
+      </g>
+      <g class="c-godot">
+        <text x="24" y="100">Godot</text>
+        <rect class="f" x="92" y="91" width="52" height="10" rx="3" />
+        <rect class="f" x="154" y="91" width="72" height="10" rx="3" />
+        <rect class="f" x="236" y="91" width="26" height="10" rx="3" />
+      </g>
+      <g class="c-hot">
+        <text x="24" y="124">Audio</text>
+        <path class="s flow" d="M78 120 q7 -5 14 0 t14 0 t14 0 q7 14 14 0 t14 0 t14 0 t14 0 q7 5 14 0 t14 0 t14 0 q7 -11 14 0 t14 0 t14 0" />
+      </g>
+    </template>
+
+    <!-- Mid-frame input can reach the next step instead of waiting for the next frame. -->
+    <template v-else-if="name === 'agile-flushing'">
+      <g class="c-mute" text-anchor="middle">
+        <text x="148" y="15">One frame</text>
+        <text x="266" y="15">Next</text>
+        <rect class="s dash" x="57" y="23" width="182" height="115" rx="7" />
+        <path class="s dash" d="M283 23 H254 Q247 23 247 30 V131 Q247 138 254 138 H283" />
+        <text x="28" y="72">Default</text>
+        <text class="c-hot" x="28" y="126">Agile</text>
+        <g v-for="y in [68, 122]" :key="y" :class="{ 'c-godot': y === 122 }" :transform="`translate(0 ${y})`">
+          <g v-for="(step, i) in ['Physics', 'Physics', 'Idle']" :key="i" :transform="`translate(${92 + i * 56} 0)`">
+            <rect class="f" x="-26" y="-11" width="52" height="22" rx="4" />
+            <text class="small" y="4">{{ step }}</text>
+          </g>
+          <path class="f" d="M283 -11 H260 Q256 -11 256 -7 V7 Q256 11 260 11 H283" />
+        </g>
+      </g>
+      <g class="c-scene">
+        <path class="s dash" d="M120 41 H269 V52" />
+        <path class="s" d="M265 48 l4 4 4 -4" />
+        <g v-for="y in [41, 95]" :key="y">
+          <text x="76" :y="y + 4">Input</text>
+          <circle class="d" cx="120" :cy="y" r="3" />
+          <circle class="d" cx="176" :cy="y" r="3" />
+        </g>
+      </g>
+      <g v-for="x in [120, 176]" :key="x" class="c-hot" :transform="`translate(${x} 95)`">
+        <path class="s flow" d="M5 0 Q28 0 28 11" />
+        <path class="s" d="M24 7 l4 4 4 -4" />
+      </g>
+    </template>
+
+    <template v-else-if="name === 'double'">
+      <g class="c-hot grow">
+        <path class="z" d="M24 122 V12 H227 A231 231 0 0 1 255 122 Z" />
+        <path class="s flow" d="M227 12 A231 231 0 0 1 255 122" />
+      </g>
+      <text class="mono c-hot" x="219" y="33" text-anchor="end">double</text>
+      <g class="c-scene">
+        <path class="z" d="M24 122 V62 A60 60 0 0 1 84 122 Z" />
+        <path class="s" d="M24 62 A60 60 0 0 1 84 122" />
+        <text class="mono" x="33" y="100">float</text>
+      </g>
+      <g class="c-mute">
+        <path class="s" d="M24 122 H270 M24 122 V12" />
+        <path class="s dash grow" d="M24 122 L157 72" />
+        <circle class="d" cx="24" cy="122" r="3" />
+        <path class="d" d="M103 32 l1.5 5 5 1.5 -5 1.5 -1.5 5 -1.5 -5 -5 -1.5 5 -1.5 Z M213 87 l1 4 4 1 -4 1 -1 4 -1 -4 -4 -1 4 -1 Z" />
+        <circle class="d" cx="136" cy="25" r="1.5" />
+        <circle class="d" cx="122" cy="103" r="1.5" />
+      </g>
+      <g class="c-godot grow">
+        <circle class="f" cx="176" cy="65" r="14" />
+        <ellipse class="s" cx="176" cy="65" rx="24" ry="6" transform="rotate(-20 176 65)" />
+      </g>
+    </template>
+
     <template v-else-if="name === 'instances'">
       <g class="c-net">
-        <rect class="f" x="8" y="8" width="224" height="104" rx="8" />
-        <text x="18" y="26">.NET process</text>
+        <rect class="f" x="6" y="8" width="276" height="128" rx="10" />
+        <text x="20" y="30">.NET process</text>
       </g>
-      <g v-for="(x, i) in [18, 88, 158]" :key="x" class="c-godot" :style="{ '--delay': `${i * 0.15}s` }">
-        <rect class="f" :x="x" y="36" width="64" height="66" rx="6" />
-        <text :x="x + 32" y="53" text-anchor="middle">Godot</text>
-        <g class="c-scene">
-          <!-- A whole number of 8-unit dashes, so the flowing outline has no seam. -->
-          <rect class="f flow" :x="x + 8" y="60" width="48" height="34" rx="3" pathLength="160" />
-          <circle v-if="i === 0" class="d flip" :cx="x + 32" cy="77" r="9" />
-          <path v-else-if="i === 1" class="d spin tri" :d="`M${x + 32} 64.14 l12 20.78 h-24 Z`" />
-          <rect v-else class="d spin" :x="x + 23" y="68" width="18" height="18" rx="2" />
+      <g v-for="(x, i) in [18, 106, 194]" :key="x" class="c-godot" :transform="`translate(${x} 42)`">
+        <rect class="f" width="76" height="82" rx="7" />
+        <text x="38" y="20" text-anchor="middle">Godot</text>
+        <g class="c-scene" :style="{ '--delay': `${i * 0.15}s` }">
+          <rect class="f flow" x="10" y="30" width="56" height="42" rx="5" pathLength="184" />
+          <circle v-if="i === 0" class="d flip" cx="38" cy="51" r="11" />
+          <path v-else-if="i === 1" class="d spin tri" d="M38 37 l12.12 21 h-24.24 Z" />
+          <rect v-else class="d spin" x="28" y="41" width="20" height="20" rx="2" />
         </g>
       </g>
     </template>
 
-    <!-- How far from the origin the world stays precise: a small ring for float, most of the map for double. -->
-    <template v-else-if="name === 'double'">
-      <g class="c-hot grow">
-        <path class="z" d="M24 104 V8 H194.9 A196 196 0 0 1 220 104 Z" />
-        <path class="s flow" d="M194.9 8 A196 196 0 0 1 220 104" />
+    <template v-else-if="name === 'uri'">
+      <g class="c-mute">
+        <rect class="f" x="4" y="10" width="150" height="124" rx="8" />
+        <circle class="d c-hot" cx="18" cy="24" r="3" />
+        <text class="ink" x="28" y="28">Lucky</text>
+        <path class="s fine" d="M4 38 H154" />
+        <path class="f" d="M21 47 H120 Q126 47 126 53 V78 Q126 84 120 84 H12 l4 -6 V53 Q16 47 21 47 Z" />
+        <text class="regular ink" x="25" y="62">Hey dogbot,</text>
+        <text class="regular ink" x="25" y="77">join my game!</text>
+        <rect class="f" x="12" y="93" width="134" height="30" rx="6" />
+        <rect class="f" x="176" y="10" width="108" height="124" rx="8" />
+        <text class="ink" x="188" y="28">MyGame</text>
+        <path class="s fine" d="M176 38 H284" />
       </g>
       <g class="c-hot">
-        <text x="194" y="24" text-anchor="end">double</text>
-      </g>
-      <g class="c-warn">
-        <path class="z" d="M24 104 V56 A48 48 0 0 1 72 104 Z" />
-        <path class="s" d="M24 56 A48 48 0 0 1 72 104" />
-        <text x="28" y="80">float</text>
-      </g>
-      <g class="c-mute">
-        <path class="s" d="M24 104 H232 M24 104 V8" />
-        <path class="s dash grow" d="M24 104 L142 64" />
-        <circle class="d" cx="24" cy="104" r="3" />
-      </g>
-      <g class="c-godot grow">
-        <circle class="f" cx="150" cy="60" r="8" />
-        <ellipse class="s" cx="150" cy="60" rx="14" ry="4" transform="rotate(-20 150 60)" />
-      </g>
-    </template>
-
-    <!-- A browser tab with .NET, Godot and audio on their own threads, busy at the same time. -->
-    <template v-else-if="name === 'wasm-threads'">
-      <g class="c-mute">
-        <rect class="f" x="8" y="8" width="224" height="104" rx="6" />
-        <path class="s" d="M8 24 H232" />
-        <circle class="d" cx="17" cy="16" r="2" /><circle class="d" cx="24" cy="16" r="2" />
-        <circle class="d" cx="31" cy="16" r="2" />
-        <rect class="s" x="44" y="12" width="120" height="8" rx="4" />
-        <path class="s fine" d="M66 40 H222 M66 58 H222 M66 76 H222 M66 94 H222" />
-        <text x="18" y="44">main</text>
-        <rect class="d" x="68" y="36" width="14" height="8" rx="2" />
-        <rect class="d" x="140" y="36" width="10" height="8" rx="2" />
+        <text class="mono" x="79" y="111" text-anchor="middle">mygame://join/123</text>
+        <path class="s fine" d="M23 115 H135" />
+        <path class="s flow" d="M158 108 C171 108 158 61 172 61 M230 78 V92" />
+        <path class="s" d="M168 57 l4 4 -4 4 M226 88 l4 4 4 -4" />
       </g>
       <g class="c-net">
-        <text x="18" y="62">.NET</text>
-        <rect class="f" x="70" y="54" width="54" height="8" rx="2" />
-        <rect class="f" x="132" y="54" width="36" height="8" rx="2" />
-        <rect class="f" x="176" y="54" width="44" height="8" rx="2" />
-      </g>
-      <g class="c-godot">
-        <text x="18" y="80">Godot</text>
-        <rect class="f" x="80" y="72" width="44" height="8" rx="2" />
-        <rect class="f" x="130" y="72" width="62" height="8" rx="2" />
-        <rect class="f" x="198" y="72" width="22" height="8" rx="2" />
-      </g>
-      <g class="c-hot">
-        <text x="18" y="98">audio</text>
-        <path
-          class="s flow"
-          d="M68 94 q6 -6 12 0 t12 0 t12 0 t12 0 t12 0 t12 0 t12 0 t12 0 t12 0 t12 0 t12 0 t12 0 t12 0"
-        />
-      </g>
-    </template>
-
-    <!-- Godot and the UI share one GPU texture, so a frame never leaves the GPU. -->
-    <template v-else-if="name === 'zero-copy'">
-      <g class="c-godot">
-        <rect class="f" x="8" y="40" width="52" height="40" rx="6" />
-        <text x="34" y="64" text-anchor="middle">Godot</text>
-      </g>
-      <g class="c-mute">
-        <rect class="s dash" x="74" y="22" width="84" height="74" rx="6" />
-        <text x="80" y="35">GPU</text>
-      </g>
-      <g class="c-hot">
-        <rect class="f" x="94" y="44" width="44" height="32" rx="2" />
-        <path class="s fine" d="M105 44 V76 M116 44 V76 M127 44 V76 M94 55 H138 M94 66 H138" />
-        <path class="s flow" d="M62 60 H90" />
-        <path class="s" d="M86 56 l4 4 -4 4" />
-        <path class="s flow" d="M140 60 H168" />
-        <path class="s" d="M164 56 l4 4 -4 4" />
-        <text x="116" y="112" text-anchor="middle">DMA</text>
-      </g>
-      <g class="c-mute">
-        <rect class="f" x="172" y="18" width="60" height="84" rx="4" />
-        <path class="s" d="M172 28 H232 M178 38 H190 M178 46 H188 M178 54 H190" />
-      </g>
-      <g class="c-hot">
-        <rect class="f" x="194" y="34" width="32" height="62" rx="2" />
-      </g>
-    </template>
-
-    <!-- The fallback: each frame leaves the GPU, passes through the CPU and lands in the UI as pixels. -->
-    <template v-else-if="name === 'readback'">
-      <g class="c-godot">
-        <rect class="f" x="8" y="22" width="52" height="36" rx="6" />
-        <text x="34" y="44" text-anchor="middle">Godot</text>
-      </g>
-      <g class="c-mute">
-        <rect class="s dash" x="74" y="8" width="84" height="60" rx="6" />
-        <text x="80" y="21">GPU</text>
-        <path class="s" d="M104 82 V77 M112 82 V77 M120 82 V77 M128 82 V77 M104 106 V111 M112 106 V111 M120 106 V111 M128 106 V111" />
-        <rect class="f" x="95" y="82" width="42" height="24" rx="4" />
-        <text x="116" y="98" text-anchor="middle">CPU</text>
-      </g>
-      <g class="c-hot">
-        <rect class="f" x="96" y="28" width="40" height="28" rx="2" />
-        <path class="s fine" d="M106 28 V56 M116 28 V56 M126 28 V56 M96 37 H136 M96 47 H136" />
-        <path class="s flow" d="M62 40 H92" />
-        <path class="s" d="M88 36 l4 4 -4 4" />
-        <path class="s flow" d="M116 58 V74" />
-        <path class="s" d="M112 70 l4 4 4 -4" />
-        <path class="s flow" d="M140 94 C156 94 152 64 168 64" />
-        <path class="s" d="M164 60 l4 4 -4 4" />
-      </g>
-      <g class="c-mute">
-        <rect class="f" x="172" y="18" width="60" height="84" rx="4" />
-        <path class="s" d="M172 28 H232 M178 38 H190 M178 46 H188 M178 54 H190" />
-      </g>
-      <g class="c-hot">
-        <rect class="f" x="194" y="34" width="32" height="62" rx="2" />
-        <path class="s fine" d="M194 46 H226 M194 58 H226 M194 70 H226 M194 82 H226 M204 34 V96 M215 34 V96" />
-      </g>
-    </template>
-
-    <!-- The engine, the game's pack, its assembly and a GDExtension fold into one executable. -->
-    <template v-else-if="name === 'single-file'">
-      <g v-for="(f, i) in singleFiles" :key="f.label" :class="f.tone">
-        <path class="f" :d="`M8 ${12 + i * 26} h72 l8 8 v14 h-80 Z`" />
-        <text x="14" :y="27 + i * 26">{{ f.label }}</text>
-      </g>
-      <g class="c-hot">
-        <path
-          class="s flow"
-          d="M90 23 C116 23 120 60 144 60 M90 49 C112 49 120 60 144 60 M90 75 C112 75 120 60 144 60 M90 101 C116 101 120 60 144 60"
-        />
-        <path class="s" d="M140 56 l4 4 -4 4" />
-        <path class="f" d="M154 14 h54 l16 16 v76 h-70 Z" />
-        <path class="s" d="M208 14 v16 h16" />
-        <text x="189" y="46" text-anchor="middle">Game.exe</text>
-      </g>
-      <g v-for="(f, i) in singleFiles" :key="f.label" :class="f.tone">
-        <rect class="d" x="164" :y="56 + i * 11" width="50" height="7" rx="2" />
-      </g>
-    </template>
-
-    <!-- Mid-frame input waits for the next frame by default; agile flushing delivers it before each physics and idle step. -->
-    <template v-else-if="name === 'agile-flushing'">
-      <g class="c-mute">
-        <text class="xs" x="54" y="14">1 frame</text>
-        <text class="xs" x="214" y="14">next</text>
-        <rect class="s dash" x="52" y="18" width="152" height="96" rx="5" />
-        <path class="s dash" d="M236 18 H216 a4 4 0 0 0 -4 4 V110 a4 4 0 0 0 4 4 H236" />
-        <text class="xs" x="48" y="54" text-anchor="end">default</text>
-        <rect class="f" x="58" y="42" width="40" height="18" rx="3" />
-        <text class="xs" x="78" y="54" text-anchor="middle">phys</text>
-        <rect class="f" x="108" y="42" width="40" height="18" rx="3" />
-        <text class="xs" x="128" y="54" text-anchor="middle">phys</text>
-        <rect class="f" x="158" y="42" width="40" height="18" rx="3" />
-        <text class="xs" x="178" y="54" text-anchor="middle">idle</text>
-        <path class="f" d="M236 42 H221 a3 3 0 0 0 -3 3 V57 a3 3 0 0 0 3 3 H236" />
-        <path class="f" d="M236 88 H221 a3 3 0 0 0 -3 3 V103 a3 3 0 0 0 3 3 H236" />
-      </g>
-      <g class="c-warn">
-        <path class="s dash" d="M105.5 30 H226 V40" />
-        <path class="s" d="M223 37 l3 3 3 -3" />
-      </g>
-      <g class="c-godot">
-        <rect class="f" x="58" y="88" width="40" height="18" rx="3" />
-        <text class="xs" x="78" y="100" text-anchor="middle">phys</text>
-        <rect class="f" x="108" y="88" width="40" height="18" rx="3" />
-        <text class="xs" x="128" y="100" text-anchor="middle">phys</text>
-        <rect class="f" x="158" y="88" width="40" height="18" rx="3" />
-        <text class="xs" x="178" y="100" text-anchor="middle">idle</text>
-      </g>
-      <g class="c-hot">
-        <text class="xs" x="48" y="100" text-anchor="end">agile</text>
-        <path class="s flow" d="M106 74 C120 74 128 77 128 86" />
-        <path class="s" d="M125 83 l3 3 3 -3" />
-        <path class="s flow" d="M156 74 C170 74 178 77 178 86" />
-        <path class="s" d="M175 83 l3 3 3 -3" />
+        <rect class="f" x="184" y="48" width="92" height="26" rx="5" />
+        <text class="mono" x="230" y="65" text-anchor="middle">UriOpened</text>
       </g>
       <g class="c-scene">
-        <text class="xs" x="97" y="33" text-anchor="end">input</text>
-        <circle class="d" cx="103" cy="30" r="2.5" />
-        <circle class="d" cx="153" cy="30" r="2.5" />
-        <text class="xs" x="97" y="77" text-anchor="end">input</text>
-        <circle class="d" cx="103" cy="74" r="2.5" />
-        <circle class="d" cx="153" cy="74" r="2.5" />
+        <rect class="f" x="184" y="96" width="92" height="28" rx="5" />
+        <text class="small" x="230" y="114" text-anchor="middle">Lucky's Lobby</text>
       </g>
     </template>
 
-    <!-- Two window visibility modes: --hidden-window renders off-screen; --no-taskbar stays visible without a taskbar button. -->
+    <!-- Keep the endpoints in place so switching modes reveals the extra trip through the CPU. -->
+    <template v-else-if="name === 'zero-copy' || name === 'readback'">
+      <g class="c-godot">
+        <rect class="f" x="4" y="35" width="60" height="44" rx="8" />
+        <text x="34" y="61" text-anchor="middle">Godot</text>
+      </g>
+      <g class="c-mute">
+        <rect class="s dash" x="98" y="8" width="80" height="80" rx="8" />
+        <text x="138" y="27" text-anchor="middle">GPU</text>
+        <rect class="f" x="212" y="8" width="72" height="80" rx="7" />
+        <text x="248" y="27" text-anchor="middle">UI</text>
+        <path class="s fine" d="M212 34 H284" />
+      </g>
+      <g class="c-hot">
+        <path class="s flow" d="M70 57 H92" />
+        <path class="s" d="M88 53 l4 4 -4 4" />
+        <g v-for="x in [138, 248]" :key="x" :transform="`translate(${x} 57)`">
+          <rect class="f" x="-26" y="-19" width="52" height="38" rx="4" />
+          <path class="c-scene d" :d="pup" transform="translate(-18 -12) scale(2)" />
+        </g>
+      </g>
+      <g v-if="name === 'zero-copy'" class="c-hot">
+        <path class="s flow" d="M184 57 H206" />
+        <path class="s" d="M202 53 l4 4 -4 4" />
+        <path class="s fine" d="M138 96 v6 H248 v-6" />
+        <text x="193" y="121" text-anchor="middle">shared texture</text>
+      </g>
+      <g v-else>
+        <g class="c-mute">
+          <rect class="f" x="108" y="108" width="60" height="28" rx="5" />
+          <path class="s" d="M103 115 h5 M103 122 h5 M103 129 h5 M168 115 h5 M168 122 h5 M168 129 h5" />
+          <text x="138" y="126" text-anchor="middle">CPU</text>
+        </g>
+        <g class="c-hot">
+          <path class="s flow" d="M138 92 V104 M178 122 H236 Q248 122 248 110 V94" />
+          <path class="s" d="M134 100 l4 4 4 -4 M244 98 l4 -4 4 4" />
+        </g>
+      </g>
+    </template>
+
     <template v-else-if="name === 'window-visibility'">
-      <g class="c-mute">
-        <rect class="s dash" x="8" y="14" width="100" height="68" rx="4" />
-        <path class="s fine" d="M8 27 H108" />
-        <text class="xs" x="58" y="23" text-anchor="middle">off-screen</text>
-        <rect class="f" x="8" y="94" width="224" height="16" rx="3" />
-        <rect class="s fine" x="14" y="98" width="24" height="8" rx="2" />
-        <rect class="s fine" x="44" y="98" width="24" height="8" rx="2" />
-        <text class="xs" x="224" y="105" text-anchor="end">taskbar</text>
+      <g
+        v-for="(flag, i) in ['--hidden-window', '--no-taskbar']"
+        :key="flag"
+        :class="i === 0 ? 'c-godot' : 'c-hot'"
+        :transform="`translate(${i === 0 ? 76 : 212} 0)`"
+      >
+        <text class="mono flag" y="16" text-anchor="middle">{{ flag }}</text>
+        <rect :class="i === 0 ? 's dash' : 'f'" x="-59" y="27" width="118" height="74" rx="7" />
+        <path class="s fine" d="M-59 49 H59" />
+        <text y="42" text-anchor="middle">{{ i === 0 ? 'Off-screen' : 'MyGame' }}</text>
+        <g :opacity="i === 0 ? 0.6 : 1">
+          <g class="hop">
+            <path class="d" :d="pup" transform="translate(-22 59) scale(2.5)" />
+            <path class="s fine" d="M-41 73 h10 M-37 79 h8" />
+          </g>
+          <path class="s fine" d="M-29 92 h48" />
+          <path class="d c-scene" d="M34 59 l2 6 5 2 -5 2 -2 6 -2 -6 -5 -2 5 -2 Z" />
+        </g>
       </g>
-      <g class="c-godot">
-        <rect class="f" x="20" y="36" width="76" height="34" rx="3" />
-        <text class="xs" x="58" y="51" text-anchor="middle">--hidden</text>
-        <text class="xs" x="58" y="62" text-anchor="middle">-window</text>
+      <g class="c-mute">
+        <rect class="f" x="17" y="113" width="254" height="25" rx="6" />
+        <rect class="f" x="27" y="120" width="23" height="11" rx="3" />
+        <rect class="f" x="57" y="120" width="23" height="11" rx="3" />
+        <text class="mono" x="260" y="130" text-anchor="end">13:12</text>
       </g>
       <g class="c-hot">
-        <rect class="f" x="128" y="14" width="104" height="68" rx="4" />
-        <path class="s" d="M128 27 H232" />
-        <text class="xs" x="180" y="23" text-anchor="middle">MyGame</text>
-        <text class="sm" x="180" y="57" text-anchor="middle">--no-taskbar</text>
-        <rect class="s dash" x="76" y="98" width="24" height="8" rx="2" />
-        <path class="s fine" d="M85 100 l6 4 m0 -4 l-6 4" />
+        <rect class="s dash" x="87" y="120" width="23" height="11" rx="3" />
+        <path class="s" d="M96 123 l5 5 m0 -5 -5 5" />
       </g>
     </template>
 
-    <!-- A doc comment on an exported C# field becomes that property's tooltip in Godot's inspector. -->
-    <template v-else-if="name === 'inspector-docs'">
-      <g class="c-net">
-        <rect class="f" x="8" y="30" width="104" height="58" rx="4" />
-        <text class="xs" x="16" y="48">/// Glow radius.</text>
-        <text class="xs" x="16" y="62">[Export]</text>
-        <text class="xs" x="16" y="76">float Radius;</text>
+    <template v-else-if="name === 'single-file'">
+      <g class="c-hot">
+        <path class="f" d="M184 12 H258 l18 18 V132 H184 Z" />
+        <path class="s" d="M258 12 V30 H276" />
+        <path class="d" :d="pup" transform="translate(214 21) scale(1.75)" />
+        <text class="mono" x="230" y="60" text-anchor="middle">Game.exe</text>
+      </g>
+      <g v-for="(file, i) in singleFiles" :key="file.label" :class="file.tone">
+        <g :transform="`translate(10 ${10 + i * 33})`">
+          <path class="f" d="M0 0 H84 l9 9 V25 H0 Z" />
+          <path class="s fine" d="M84 0 V9 H93" />
+          <text class="mono" x="12" y="16">{{ file.label }}</text>
+        </g>
+        <rect class="d" x="198" :y="72 + i * 12" width="64" height="7" rx="2" />
       </g>
       <g class="c-hot">
-        <path class="s flow" d="M114 59 H128" />
-        <path class="s" d="M124 55 l4 4 -4 4" />
-      </g>
-      <g class="c-mute">
-        <rect class="f" x="132" y="8" width="100" height="104" rx="4" />
-        <path class="s" d="M132 22 H232" />
-        <text class="xs" x="138" y="18">Inspector</text>
-        <text class="xs" x="138" y="38">Radius</text>
-        <rect class="s fine" x="190" y="29" width="36" height="12" rx="2" />
-        <text class="xs" x="196" y="38">2.5</text>
-        <text class="xs" x="138" y="56">Color</text>
-      </g>
-      <g class="c-scene">
-        <rect class="d" x="190" y="47" width="36" height="12" rx="2" />
-      </g>
-      <g class="c-hot">
-        <rect class="f" x="142" y="68" width="86" height="38" rx="3" />
-        <text class="xs" x="148" y="82">Radius</text>
-        <text class="xs" x="148" y="97">Glow radius.</text>
-        <path class="d" d="M172 32 V44 l3 -3 2.5 5 2 -1 -2.5 -5 h4.5 Z" />
+        <path class="s flow" d="M110 22 C144 22 138 72 176 72 M110 55 C136 55 138 72 176 72 M110 89 C136 89 138 72 176 72 M110 122 C144 122 138 72 176 72" />
+        <path class="s" d="M172 68 l4 4 -4 4" />
       </g>
     </template>
   </svg>
@@ -377,17 +335,18 @@ defineProps<{ name: Diagram }>()
 .trick-svg .c-godot { color: var(--id-godot); }
 .trick-svg .c-net { color: var(--id-dotnet); }
 .trick-svg .c-hot { color: var(--ed-accent); }
-.trick-svg .c-warn { color: var(--ed-warning); }
 .trick-svg .c-mute { color: var(--ed-text-3); }
+.trick-svg text.ink { fill: var(--ed-text-1); }
 /* A game's own scene, warm against the cool Godot and .NET hues. */
 .trick-svg .c-scene { color: var(--hue-amber); }
 
 /* f: tinted shape, z: tinted area without outline, s: line, d: solid mark. The f tint stays opaque, so lines
    behind a shape do not show through. */
 .trick-svg .f {
-  fill: color-mix(in srgb, currentColor 16%, var(--trick-panel));
+  stroke-linejoin: round;
+  fill: color-mix(in srgb, currentColor 9%, var(--trick-panel));
   stroke: currentColor;
-  stroke-width: 1.5;
+  stroke-width: 1.25;
 }
 
 .trick-svg .z {
@@ -397,7 +356,7 @@ defineProps<{ name: Diagram }>()
 .trick-svg .s {
   fill: none;
   stroke: currentColor;
-  stroke-width: 1.5;
+  stroke-width: 1.25;
   stroke-linecap: round;
   stroke-linejoin: round;
 }
@@ -424,7 +383,7 @@ defineProps<{ name: Diagram }>()
   stroke-linejoin: round;
 }
 
-/* Shapes that turn on hover pivot on their own centers, the equilateral triangle on its centroid, so each
+/* Spinning shapes pivot on their own centers, the equilateral triangle on its centroid, so each
    turn of --turn lands the shape on itself. */
 .trick-svg .spin,
 .trick-svg .flip {
@@ -436,10 +395,10 @@ defineProps<{ name: Diagram }>()
   --turn: 90deg;
 }
 
-/* The double-precision world, its distance line and planet grow out from the origin at (24, 104). */
+/* The double-precision world, its distance line and planet grow out from the origin at (24, 122). */
 .trick-svg .grow {
   transform-box: view-box;
-  transform-origin: 24px 104px;
+  transform-origin: 24px 122px;
 }
 
 .trick-svg .spin.tri {
@@ -448,16 +407,27 @@ defineProps<{ name: Diagram }>()
 }
 
 .trick-svg text {
+  font-family: var(--vp-font-family-base);
+  font-size: 13px;
+  font-weight: 700;
+  fill: color-mix(in srgb, currentColor 80%, var(--ed-text-1));
+}
+
+.trick-svg text.small {
+  font-size: 12px;
+}
+
+.trick-svg text.regular {
+  font-weight: 400;
+}
+
+.trick-svg text.mono {
   font-family: var(--vp-font-family-mono), monospace;
   font-size: 11px;
-  fill: currentColor;
+  font-weight: 400;
 }
 
-.trick-svg text.sm {
-  font-size: 10px;
-}
-
-.trick-svg text.xs {
-  font-size: 9px;
+.trick-svg text.flag {
+  font-size: 12px;
 }
 </style>

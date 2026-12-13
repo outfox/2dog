@@ -1,5 +1,5 @@
 <!-- New capabilities as a picker beside one detail panel: the list names every trick, the panel shows the
-     picked one's schematic at twice its drawn size, how to turn it on, where it works and what it costs.
+     picked one's schematic, how to turn it on, where it works and what it costs.
      Narrow screens show the same list as an accordion. Adding a trick is one entry here and one diagram in
      TrickDiagram.vue.
 
@@ -140,7 +140,7 @@ const groups: { label: string; icon: string; hue: string; tricks: Trick[] }[] = 
         file: 'Program.cs',
         code: 'twodog.<span class="t">Engine</span>.UriOpened += uri =&gt; <span class="f">LoadLevel</span>(uri.AbsolutePath, uri.Query);\n<span class="k">if</span> (!twodog.<span class="t">Engine</span>.<span class="f">PrepareUriStartup</span>(<span class="s">"mygame"</span>, <span class="k">ref</span> args))\n    <span class="k">return</span>;',
         on: ['Windows', 'Linux'],
-        note: 'Reuses the running instance over a per-user named pipe by default (pass <code>UriActivationMode.NewInstance</code> to open a new process). Windows registers per user without elevation; Linux uses a desktop entry.',
+        note: 'Reuses the running instance over a per-user named pipe by default (pass <code>UriActivationMode.<wbr>NewInstance</code> to open a new process). Windows registers per user without elevation; Linux uses a desktop entry.',
         more: 'Register a URI scheme',
         href: '/configuration/new-tricks/uri-schemas',
       },
@@ -171,7 +171,7 @@ const groups: { label: string; icon: string; hue: string; tricks: Trick[] }[] = 
         id: 'window-visibility',
         title: 'Hidden window & no taskbar',
         summary: 'Render off-screen, or keep visible windows off your taskbar.',
-        text: 'Pass <code>--hidden-window</code> to keep Godot unmapped while GPU rendering continues off-screen, or <code>--no-taskbar</code> to show the window normally without cluttering the taskbar, Dock or switcher.',
+        text: 'Pass <code>--hidden-window</code> to render on the GPU without showing a window. With <code>--no-taskbar</code>, the window stays visible but has no entry in the taskbar, Dock or switcher.',
         file: 'Program.cs',
         code: '<span class="k">using var</span> engine = <span class="k">new</span> <span class="t">Engine</span>(<span class="s">"MyGame"</span>, args: [<span class="s">"--no-taskbar"</span>]);',
         on: ['Windows', 'Linux (X11)', 'macOS'],
@@ -408,22 +408,23 @@ async function copyTrick(trick: Trick, e: MouseEvent) {
   display: flex;
 }
 
-/* The diagram sits on the editor grid at the scale it is shown: 8px as drawn, 16px at twice the size. */
 .trick-fig {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   place-items: center;
-  padding: 24px 12px;
+  padding: clamp(16px, 3vw, 36px) clamp(6px, 2vw, 24px);
   border-bottom: 1px solid var(--ed-seam);
   background:
+    radial-gradient(ellipse, var(--trick-panel), transparent 80%),
     linear-gradient(var(--ed-grid) 1px, transparent 1px),
     linear-gradient(90deg, var(--ed-grid) 1px, transparent 1px),
     var(--trick-panel);
-  background-size: 8px 8px, 8px 8px, auto;
+  background-size: auto, 20px 20px, 20px 20px, auto;
   background-position: center;
 }
 
 .trick-fig .trick-svg {
-  max-width: 100%;
+  width: min(100%, 576px);
   height: auto;
 }
 
@@ -431,13 +432,22 @@ async function copyTrick(trick: Trick, e: MouseEvent) {
   display: flex;
   flex: 1;
   flex-direction: column;
-  padding: 20px;
+  padding: 20px min(5vw, 20px);
 }
 
 .trick-text {
   max-width: 62ch;
   margin: 0;
   color: var(--ed-text-1);
+}
+
+/* Move a token to the next line intact. Only split it if it exceeds the whole column. */
+.trick-body :not(pre) > code {
+  display: inline-block;
+  width: max-content;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  line-height: 1.35;
 }
 
 /* Facts read like inspector rows: the property on the left, its value on the right. */
@@ -529,17 +539,6 @@ async function copyTrick(trick: Trick, e: MouseEvent) {
 .trick-body .hosts-more {
   align-self: flex-start;
   margin-top: auto;
-}
-
-@media (min-width: 640px) {
-  .trick-fig {
-    padding: 24px;
-    background-size: 16px 16px, 16px 16px, auto;
-  }
-
-  .trick-fig .trick-svg {
-    width: 480px;
-  }
 }
 
 /* ---------- Narrow: an accordion, so each row shows that it opens ---------- */
@@ -640,6 +639,15 @@ async function copyTrick(trick: Trick, e: MouseEvent) {
   animation: trick-grow 3s ease-in-out infinite;
 }
 
+.trick-pick:has(:checked) + .trick-detail .hop {
+  animation: trick-hop 3s ease-in-out infinite;
+}
+
+@keyframes trick-hop {
+  0%, 24%, 100% { transform: translateY(0); }
+  12% { transform: translateY(-5px); }
+}
+
 @keyframes trick-grow {
   50% {
     transform: scale(1.05);
@@ -671,6 +679,7 @@ async function copyTrick(trick: Trick, e: MouseEvent) {
   .trick-detail .flow,
   .trick-detail .spin,
   .trick-detail .flip,
+  .trick-detail .hop,
   .trick-detail .grow {
     animation: none !important;
   }
