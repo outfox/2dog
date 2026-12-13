@@ -13,9 +13,6 @@ export type Diagram =
   | 'window-visibility'
   | 'inspector-docs'
 
-// Lucky, reused wherever the same game frame appears.
-const pup = 'M0 3 H2 V5 H4 V6 H10 V0 H12 V2 H15 V4 H18 V7 H13 V9 H16 V11 H12 V10 H9 V9 H6 V11 H4 V12 H1 V10 H3 V7 H2 V6 H0 Z M12 3 V5 H14 V3 Z'
-
 const browsers = ['Chromium', 'Webkit', 'QtWebEngine', 'Vivaldi', 'Firefox']
 
 // The parts a single-file publish folds in, in their owners' colors.
@@ -28,7 +25,13 @@ const singleFiles = [
 </script>
 
 <script setup lang="ts">
+import { computed } from 'vue'
+import { useData, withBase } from 'vitepress'
+
 defineProps<{ name: Diagram }>()
+
+const { isDark } = useData()
+const dogIcon = computed(() => withBase(isDark.value ? '/icon.svg' : '/icon-light.svg'))
 </script>
 
 <template>
@@ -84,7 +87,7 @@ defineProps<{ name: Diagram }>()
       <g class="c-mute">
         <rect class="f" x="86" y="6" width="56" height="34" rx="5" />
         <path class="s" d="M114 40 V47 M103 47 H125" />
-        <path class="d c-scene" :d="pup" transform="translate(100.5 14) scale(1.5)" />
+        <image :href="dogIcon" x="101" y="10" width="26" height="26" />
       </g>
       <g v-for="(browser, i) in browsers" :key="browser" class="c-mute" :transform="`translate(${160 + i * 4} ${6 + i * 19})`">
         <rect class="f" width="108" height="56" rx="5" />
@@ -92,7 +95,7 @@ defineProps<{ name: Diagram }>()
         <text class="small ink" x="23" y="13">{{ browser }}</text>
         <template v-if="i === browsers.length - 1">
           <path class="s fine" d="M0 19 H108" />
-          <path class="d c-scene" :d="pup" transform="translate(36 26) scale(2)" />
+          <image :href="dogIcon" x="40" y="23.5" width="28" height="28" />
         </template>
       </g>
     </template>
@@ -190,7 +193,7 @@ defineProps<{ name: Diagram }>()
       </g>
       <g v-for="(x, i) in [18, 106, 194]" :key="x" class="c-godot" :transform="`translate(${x} 42)`">
         <rect class="f" width="76" height="82" rx="7" />
-        <text x="38" y="20" text-anchor="middle">Godot</text>
+        <text x="38" y="20" text-anchor="middle">Godot #{{ i + 1 }}</text>
         <g class="c-scene" :style="{ '--delay': `${i * 0.15}s` }">
           <rect class="f flow" x="10" y="30" width="56" height="42" rx="5" pathLength="184" />
           <circle v-if="i === 0" class="d flip" cx="38" cy="51" r="11" />
@@ -206,9 +209,11 @@ defineProps<{ name: Diagram }>()
         <circle class="d c-hot" cx="18" cy="24" r="3" />
         <text class="ink" x="28" y="28">Lucky</text>
         <path class="s fine" d="M4 38 H154" />
-        <path class="f" d="M21 47 H120 Q126 47 126 53 V78 Q126 84 120 84 H12 l4 -6 V53 Q16 47 21 47 Z" />
-        <text class="regular ink" x="25" y="62">Hey dogbot,</text>
-        <text class="regular ink" x="25" y="77">join my game!</text>
+        <g class="speech-bubble">
+          <path class="f" d="M21 47 H120 Q126 47 126 53 V78 Q126 84 120 84 H12 l4 -6 V53 Q16 47 21 47 Z" />
+          <text class="regular" x="25" y="62">Hey dogbot,</text>
+          <text class="regular" x="25" y="77">join my game!</text>
+        </g>
         <rect class="f" x="12" y="93" width="134" height="30" rx="6" />
         <rect class="f" x="176" y="10" width="108" height="124" rx="8" />
         <text class="ink" x="188" y="28">MyGame</text>
@@ -248,14 +253,15 @@ defineProps<{ name: Diagram }>()
         <path class="s" d="M88 53 l4 4 -4 4" />
         <g v-for="x in [138, 248]" :key="x" :transform="`translate(${x} 57)`">
           <rect class="f" x="-26" y="-19" width="52" height="38" rx="4" />
-          <path class="c-scene d" :d="pup" transform="translate(-18 -12) scale(2)" />
+          <image :href="dogIcon" x="-15" y="-15" width="30" height="30" />
         </g>
       </g>
       <g v-if="name === 'zero-copy'" class="c-hot">
         <path class="s flow" d="M184 57 H206" />
         <path class="s" d="M202 53 l4 4 -4 4" />
         <path class="s fine" d="M138 96 v6 H248 v-6" />
-        <text x="193" y="121" text-anchor="middle">shared texture</text>
+        <text x="193" y="118" text-anchor="middle">shared texture</text>
+        <text x="193" y="134" text-anchor="middle">or DMA</text>
       </g>
       <g v-else>
         <g class="c-mute">
@@ -281,10 +287,10 @@ defineProps<{ name: Diagram }>()
         <rect :class="i === 0 ? 's dash' : 'f'" x="-59" y="27" width="118" height="74" rx="7" />
         <path class="s fine" d="M-59 49 H59" />
         <text y="42" text-anchor="middle">{{ i === 0 ? 'Off-screen' : 'MyGame' }}</text>
-        <g :opacity="i === 0 ? 0.6 : 1">
+        <g :opacity="i === 0 ? 0.4 : 1">
           <g class="hop">
-            <path class="d" :d="pup" transform="translate(-22 59) scale(2.5)" />
-            <path class="s fine" d="M-41 73 h10 M-37 79 h8" />
+            <image :href="dogIcon" x="-17" y="56" width="34" height="34" />
+            <path class="s fine" d="M-36 73 h10 M-32 79 h8" />
           </g>
           <path class="s fine" d="M-29 92 h48" />
           <path class="d c-scene" d="M34 59 l2 6 5 2 -5 2 -2 6 -2 -6 -5 -2 5 -2 Z" />
@@ -306,7 +312,7 @@ defineProps<{ name: Diagram }>()
       <g class="c-hot">
         <path class="f" d="M184 12 H258 l18 18 V132 H184 Z" />
         <path class="s" d="M258 12 V30 H276" />
-        <path class="d" :d="pup" transform="translate(214 21) scale(1.75)" />
+        <image :href="dogIcon" x="216" y="18" width="28" height="28" />
         <text class="mono" x="230" y="60" text-anchor="middle">Game.exe</text>
       </g>
       <g v-for="(file, i) in singleFiles" :key="file.label" :class="file.tone">
@@ -357,6 +363,9 @@ defineProps<{ name: Diagram }>()
 .trick-svg .tooltip {
   filter: drop-shadow(0 2px 2px rgb(0 0 0 / 24%));
 }
+
+.trick-svg .speech-bubble .f { fill: rgb(32 98 168 / 32%); }
+.trick-svg .speech-bubble text { fill: var(--ed-text-1); }
 
 .trick-svg .z {
   fill: color-mix(in srgb, currentColor 10%, transparent);

@@ -24,6 +24,8 @@ type Trick = {
   code?: string
   how?: string
   on: string[]
+  demos?: { title: string; href: string }[]
+  noteLabel?: string
   note: string
   more: string
   href: string
@@ -41,12 +43,19 @@ const groups: { label: string; icon: string; hue: string; tricks: Trick[] }[] = 
         id: 'webgpu',
         title: 'WebGPU driver',
         summary: 'Forward+ and Mobile in the browser.',
-        text: "Official Godot draws web exports with the Compatibility renderer only. 2dog's WebGPU driver brings Forward+ and Mobile to <code>browser-wasm</code>, and runs on desktop too.",
+        text: "Official Godot draws web exports with the Compatibility renderer only. 2dog's WebGPU driver brings Forward+ and Mobile to <code>browser-wasm</code>. It runs on desktop, too, for convenient testing.",
         tag: 'Experimental',
         file: 'project.godot',
-        code: '<span class="f">renderer/rendering_method.web</span>=<span class="s">"forward_plus"</span>',
+        code: '[<span class="t">rendering</span>]\n\n<span class="f">renderer/rendering_method.web</span>=<span class="s">"forward_plus"</span>',
         on: ['Browser', 'Windows', 'Linux', 'macOS'],
-        note: 'Browsers without WebGPU fall back to Compatibility, so your game must still work there. Bake your shaders to keep the first load short.',
+        demos: [
+          { title: 'Tesseract Demo', href: 'http://tigerblue.itch.io/tesseract' },
+          { title: 'Firedrake Pinball', href: 'http://tigerblue.itch.io/firedrake' },
+          { title: 'grau.exe', href: 'http://tigerblue.itch.io/grau' },
+        ],
+        noteLabel: 'Experimental?',
+        note: `<p><a href="https://github.com/gpuweb/gpuweb/wiki/Implementation-Status" target="_blank" rel="noopener noreferrer">WebGPU Browser Implementation Status</a></p>
+          <p>There are many, many corner cases, but boy is it fun to see Godot run like that!</p>`,
         more: 'Set up WebGPU',
         href: '/configuration/new-tricks/webgpu',
       },
@@ -59,7 +68,11 @@ const groups: { label: string; icon: string; hue: string; tricks: Trick[] }[] = 
         file: 'MyGame.web.csproj',
         code: '&lt;<span class="t">WasmEnableThreads</span>&gt;<span class="k">true</span>&lt;/<span class="t">WasmEnableThreads</span>&gt;',
         on: ['Browser'],
-        note: 'The page must be cross-origin isolated, so your server sends COOP and COEP headers. The threaded engine has no WebXR.',
+        noteLabel: 'Experimental?',
+        note: `<p>The web is dark, and full of terrors.</p>
+          <p>Security mitigations in most browsers require that the page must be cross-origin isolated, so your server must send COOP and COEP headers.</p>
+          <p>The threaded engine has no WebXR.</p>
+          <p>The .NET 11 WASM CoreCLR runtime is still single threaded, but the MonoAoT runtime has decent multi threading!</p>`,
         more: 'Set up threads on the web',
         href: '/hosts/web#multithreading',
       },
@@ -78,7 +91,8 @@ const groups: { label: string; icon: string; hue: string; tricks: Trick[] }[] = 
         file: 'Terminal',
         code: '<span class="f">dnx</span> 2dog add <span class="t">--editor</span>\n<span class="f">dotnet</span> run <span class="t">--project</span> MyGame.editor',
         on: ['Windows', 'Linux', 'macOS'],
-        note: 'Only 2dog editor hosts show the docs. The stock Godot editor opens the same project without them. Editor docs are excluded from release builds.',
+        note: `<p>Only 2dog editor hosts show the docs. The stock Godot editor opens the project fine, but of course no tooltips.</p>
+          <p>Editor docs and tooltips are excluded from release builds.</p>`,
         more: 'Document your exports',
         href: '/configuration/new-tricks/inspector-docs',
       },
@@ -105,7 +119,7 @@ const groups: { label: string; icon: string; hue: string; tricks: Trick[] }[] = 
         id: 'double',
         title: 'Double precision',
         summary: '64-bit floats for bigger worlds.',
-        text: 'Vectors and transforms use 64-bit floats, so a large world stays precise far from its origin. Every build variant ships pre-built, and you never compile Godot yourself.',
+        text: 'Vectors and transforms use 64-bit floats, so a large world stays precise far from its origin. 2dog ships with pre-built double precision libgodot binaries!',
         file: 'Terminal',
         code: '<span class="f">dnx</span> 2dog add <span class="t">--double-precision</span>',
         on: ['Windows', 'Linux', 'macOS', 'Browser'],
@@ -121,7 +135,8 @@ const groups: { label: string; icon: string; hue: string; tricks: Trick[] }[] = 
         tag: 'Experimental',
         how: 'Build the <code>twodog.hosting</code> projects from the repository. They are not on NuGet yet.',
         on: ['Windows', 'Linux'],
-        note: 'Each engine loads its own copy of the native library. The working directory, environment variables and signal handlers stay shared.',
+        note: `<p>Each engine loads its own copy of the native <code>libgodot</code> library. The working directory, environment variables and process-wide signal handlers stay shared.</p>
+          <p>"Signal handlers" above means POSIX signal handlers on Linux and OS or C runtime handlers on Windows. Godot signal connections belong to individual objects as usual.</p>`,
         more: 'Read about concurrent engines',
         href: '/known-issues/single-instance#concurrent-engines',
       },
@@ -140,7 +155,10 @@ const groups: { label: string; icon: string; hue: string; tricks: Trick[] }[] = 
         file: 'Program.cs',
         code: 'twodog.<span class="t">Engine</span>.UriOpened += uri =&gt; <span class="f">LoadLevel</span>(uri.AbsolutePath, uri.Query);\n<span class="k">if</span> (!twodog.<span class="t">Engine</span>.<span class="f">PrepareUriStartup</span>(<span class="s">"mygame"</span>, <span class="k">ref</span> args))\n    <span class="k">return</span>;',
         on: ['Windows', 'Linux'],
-        note: 'Reuses the running instance over a per-user named pipe by default (pass <code>UriActivationMode.<wbr>NewInstance</code> to open a new process). Windows registers per user without elevation; Linux uses a desktop entry.',
+        noteLabel: 'OS specifics',
+        note: `<p>Reuses the running instance over a per-user named pipe by default.</p>
+          <p>Pass <code>UriActivationMode.<wbr>NewInstance</code> to open a new process.</p>
+          <p>Windows registers URI schemes per user without elevation. Linux uses a <a href="https://specifications.freedesktop.org" target="_blank" rel="noopener noreferrer">desktop entry</a>.</p>`,
         more: 'Register a URI scheme',
         href: '/configuration/new-tricks/uri-schemas',
       },
@@ -151,7 +169,8 @@ const groups: { label: string; icon: string; hue: string; tricks: Trick[] }[] = 
         text: 'Godot and your UI framework share one GPU texture, so a frame never passes through the CPU. Your own controls draw on top of the running game.',
         how: 'On by default. <code>PresentationMode</code> starts as <code>Auto</code>, which shares the texture where the graphics backend allows it.',
         on: ['Avalonia', 'Qt Quick on Windows', 'MAUI on Windows'],
-        note: 'Set the mode to <code>Gpu</code> to require sharing. Without it, <code>Auto</code> falls back to CPU frame readback.',
+        note: `<p>Set the mode to <code>Gpu</code> to require sharing.</p>
+          <p><code>Auto</code> allows fallback to CPU memcpy.</p>`,
         more: 'See how hosts present frames',
         href: '/hosts/qt#rendering-and-lifecycle',
       },
@@ -163,7 +182,8 @@ const groups: { label: string; icon: string; hue: string; tricks: Trick[] }[] = 
         file: 'Program.cs',
         code: '<span class="k">using var</span> session = <span class="k">new</span> <span class="t">QtGodotSession</span>(<span class="s">"MyGame"</span>, args: args)\n{\n    PresentationMode = <span class="t">QtPresentationMode</span>.Cpu,\n};',
         on: ['Avalonia', 'Qt Quick', 'MAUI on Windows'],
-        note: 'It is the automatic fallback, so you only set it to force it. Readback can lower the frame rate in large windows.',
+        note: `<p>It is the automatic fallback, so you only set it to force it.</p>
+          <p>Readback can lower the frame rate in large windows, but at least you get to render custom UI on top of Godot!</p>`,
         more: 'See the session properties',
         href: '/configuration/qt#session-properties',
       },
@@ -171,9 +191,9 @@ const groups: { label: string; icon: string; hue: string; tricks: Trick[] }[] = 
         id: 'window-visibility',
         title: 'Hidden window & no taskbar',
         summary: 'Render off-screen or discreetly.',
-        text: 'Pass <code>--hidden-window</code> to render on the GPU without showing a window. With <code>--no-taskbar</code>, the window stays visible but has no entry in the taskbar, Dock or switcher.',
+        text: 'Pass <code>--hidden-window</code> to acquire the GPU without showing a window. Perfect for rendering unit tests and shader baking! With <code>--no-taskbar</code>, the window stays visible but has no entry in the taskbar, Dock or switcher.',
         file: 'Program.cs',
-        code: '<span class="k">using var</span> engine = <span class="k">new</span> <span class="t">Engine</span>(<span class="s">"MyGame"</span>, args: [<span class="s">"--hidden-window"</span>]);',
+        code: '<span class="k">using var</span> engine = <span class="k">new</span> <span class="t">Engine</span>(\n    <span class="s">"MyGame"</span>,\n    args: [<span class="s">"--hidden-window"</span>]);',
         on: ['Windows', 'Linux (X11)', 'macOS'],
         note: 'Rendering test fixtures pass <code>--no-taskbar</code> by default; Avalonia and Qt hosts pass <code>--hidden-window</code> automatically.',
         more: 'Read about Hidden Window',
@@ -186,7 +206,7 @@ const groups: { label: string; icon: string; hue: string; tricks: Trick[] }[] = 
         text: 'Pack the .NET runtime, your C# code, the game pack, the engine and your GDExtensions into one executable.',
         file: 'Terminal',
         code: '<span class="f">dotnet</span> publish MyGame.2dog <span class="t">-c</span> Release <span class="t">-r</span> win-x64 \\\n  <span class="t">-p:PublishSingleFile</span>=<span class="k">true</span> <span class="t">-p:TwoDogEmbedPack</span>=<span class="k">true</span> \\\n  <span class="t">-p:IncludeNativeLibrariesForSelfExtract</span>=<span class="k">true</span>',
-        on: ['2dog', 'Avalonia', 'WinForms', 'WinUI 3'],
+        on: ['Desktop', 'Avalonia', 'WinForms', 'WinUI 3'],
         note: 'With the last switch, .NET unpacks the engine libraries on first start, about 110 MB on Windows. macOS publishes an app bundle.',
         more: 'Publish a single file',
         href: '/configuration#single-file',
@@ -274,7 +294,17 @@ async function copyTrick(trick: Trick, e: MouseEvent) {
                       <li v-for="o in t.on" :key="o">{{ o }}</li>
                     </ul>
                   </dd>
-                  <dt>Keep in mind</dt>
+                  <template v-if="t.demos">
+                    <dt>Demos</dt>
+                    <dd>
+                      <ul class="trick-demos">
+                        <li v-for="demo in t.demos" :key="demo.href">
+                          <a :href="demo.href" target="_blank" rel="noopener noreferrer">{{ demo.title }}</a>
+                        </li>
+                      </ul>
+                    </dd>
+                  </template>
+                  <dt>{{ t.noteLabel ?? 'Keep in mind' }}</dt>
                   <dd v-html="t.note"></dd>
                 </dl>
                 <a class="hosts-more" :href="withBase(t.href)">{{ t.more }} <span aria-hidden="true">→</span></a>
@@ -283,7 +313,7 @@ async function copyTrick(trick: Trick, e: MouseEvent) {
           </div>
         </template>
         <p class="trick-pick soon">
-          <span class="trick-name">Coming soon</span>
+          <span class="trick-name">Game Consoles (coming soon)</span>
           <span class="trick-summary"><i>Teaching an old robot new tricks.</i></span>
         </p>
       </div>
@@ -471,6 +501,29 @@ async function copyTrick(trick: Trick, e: MouseEvent) {
   margin: 0;
   padding: 4px 0 12px;
   color: var(--ed-text-2);
+}
+
+.trick-facts dd p {
+  margin: 0;
+}
+
+.trick-facts dd p + p {
+  margin-top: 0.6em;
+}
+
+.trick-demos {
+  margin: 0;
+  padding-left: 1.25em;
+  list-style: disc;
+}
+
+.trick-facts a {
+  color: var(--ed-accent);
+  font-weight: 600;
+}
+
+.trick-facts a:hover {
+  text-decoration: underline;
 }
 
 .trick-file {
