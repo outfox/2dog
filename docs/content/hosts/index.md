@@ -6,30 +6,29 @@ tagline: "A host is the .NET app that runs your Godot game, its tests, or your t
 
 # What's a Host?
 
-A host is a .NET application that starts Godot for your game or its tests. Each
-host has its own entry point and references your base game project. You can have
-multiple hosts of the same type, each in its own project.
-
-The host is what runs your game...
+A host is the .NET app that runs your Godot project. You can play the
+same game in a desktop window, publish it as a website and run tests in
+your IDE. Give each of those jobs a host of its own.
 
 ![Illus. Diego Rago: a white anthro dog in a hacker hoodie getting pulled on the leash by their blue robot dog](../img/2dog-squirrel.png)
-*(but no worries, you can be totally in charge!)*
 
-## Add a Host
+## Add a host
 
-Run this command from your Godot project directory (the one containing
-`project.godot`):
+Run this command in the directory containing `project.godot` and choose
+one or more hosts.
 
 ```bash
 dnx 2dog add
 ```
 
-Choose hosts interactively, or pass the flags below. For a new project, use
-`dnx 2dog new MyGame`. With `-y` and no host flags, 2dog adds the generic .NET
-and Web hosts; all other hosts are opt-in.
+To skip the picker, use a flag from the tables below. For instance,
+`dnx 2dog add --web` adds a Web host. To start a new project, use
+[`dnx 2dog new MyGame`](/cli/new).
 
-See [Project Layout](/project-layout) for generated files and
-[MSBuild Configuration](/configuration) for shared settings.
+With `-y` and no host flags, you get a generic .NET host and a Web host.
+Run [`add`](/cli/add) again to add more, even another host of the same kind.
+Each has its own [project folder](/project-layout) and entry point.
+See [MSBuild Configuration](/configuration) for shared settings.
 
 ### Console
 

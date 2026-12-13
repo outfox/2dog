@@ -6,23 +6,13 @@ tagline: "Test host crashing during discovery? Learn how to fix it."
 
 # xUnit Test Discovery Crash with Godot Types
 
-Returning Godot values from xUnit `[MemberData]` can crash the test host during discovery ([issue #16](https://github.com/outfox/2dog/issues/16)):
+If xUnit crashes while listing tests, check your `[MemberData]` sources.
+Pass plain C# values such as strings or numbers and create Godot objects
+inside the test, after the fixture starts the engine.
 
-```csharp
-public static IEnumerable<object[]> Paths = [[new NodePath("/root")]];
+## Pass a path as a string {#workarounds}
 
-[Theory]
-[MemberData(nameof(Paths))]
-public void CanLogNodePath(NodePath path) => GD.Print(path);
-```
-
-xUnit enumerates member data before fixtures run, so `libgodot` has not started yet and constructors that call native code fail.
-
-## Workarounds
-
-### 1. Pass Primitive Values (Recommended)
-
-Pass primitive C# values in `[MemberData]` and construct the Godot type inside the test body after the fixture has started. This preserves one test explorer entry per data row:
+This keeps a separate Test Explorer entry for each row.
 
 ```csharp
 public static IEnumerable<object[]> Paths = [["/root"], ["/root/Main"]];
@@ -36,11 +26,21 @@ public void CanLogNodePath(string value)
 }
 ```
 
-### 2. Disable Discovery Enumeration
+## Defer enumeration until the test runs {#_2-disable-discovery-enumeration}
 
-If you must yield Godot values directly, defer enumeration until execution time:
+xUnit normally reads the rows before it starts fixtures. Constructing a
+`NodePath` at that point can call native code before Godot is ready and
+[crash discovery](https://github.com/outfox/2dog/issues/16).
+
+If your data source has to return Godot objects, create them lazily and
+defer enumeration until execution.
 
 ```csharp
+public static IEnumerable<object[]> Paths()
+{
+    yield return [new NodePath("/root")];
+}
+
 [Theory]
 [MemberData(nameof(Paths), DisableDiscoveryEnumeration = true)]
 public void CanLogNodePath(NodePath path) => GD.Print(path);
@@ -50,4 +50,8 @@ The test explorer then shows a single theory entry instead of individual rows.
 
 ## Affected Types
 
-Any GodotSharp type whose constructor calls native code – including `NodePath`, `StringName`, `Rid`, `GodotObject` subclasses, and some math types. Primitive C# types (strings, numbers, booleans, and their arrays) are safe during discovery.
+Avoid constructors that call native code during discovery. Examples
+include `NodePath`, `StringName` and subclasses of `GodotObject`.
+Check any `Rid` or math type you construct for native calls too.
+
+Strings, numbers, booleans and arrays of those values are safe to pass.

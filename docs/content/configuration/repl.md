@@ -6,33 +6,60 @@ tagline: "Learn how to configure the C# REPL for headless runs and publishing."
 
 # REPL Configuration
 
-Set properties in `MyGame.repl/MyGame.repl.csproj`, which references your game, `2dog.repl`, and `2dog.engine` (or `2dog.engine.double`). Submissions compile against the bindings loaded by the host.
-[Global settings](/configuration#properties) control the game directory, resource import, analyzers, and [native variant](/build-variants) (`Debug`, `Editor`, or `Release`):
+To use editor APIs at the C# prompt, run the REPL host in `Editor`.
+This loads the editor engine without opening the Godot editor.
+To run without a game window, pass `--headless` after `--`.
 
 ```bash
 dotnet run --project MyGame.repl -c Editor
 dotnet run --project MyGame.repl -- --headless
 ```
 
-The `Editor` configuration loads editor natives without opening the Godot editor. Arguments after `--` pass to Godot, except the connection flags below.
+Set defaults in `MyGame.repl/MyGame.repl.csproj`. The project references
+your game, `2dog.repl` and the regular or double-precision engine package.
+Submissions use the bindings already loaded by the host. See
+[global settings](/configuration#properties) for imports, analyzers and
+the [engine variant](/build-variants).
 
 ## Local connections
 
-Listen on a local named pipe and attach with [`2dog repl`](/cli/repl):
+A connected client can run arbitrary code in your game. Pipes are
+restricted to the current OS user. Connect trusted clients only.
+
+Start the host in one terminal.
 
 ```bash
 dotnet run --project MyGame.repl -- --repl-listen mygame
-2dog repl --pipe mygame
 ```
+
+In a second terminal, attach to the same pipe with
+[`dnx 2dog repl --pipe mygame`](/cli/repl).
+
+Pass at most one connection option. Other arguments after `--` go to Godot
+when starting an engine.
 
 | Host option | Behavior |
 | --- | --- |
 | `--repl-listen NAME` | Accept sessions over a local named pipe; stay alive after stdin closes |
 | `--repl-connect NAME` | Connect to a listening host without starting another engine (5s timeout; no Godot args) |
 
-Pass at most one option. Custom hosts can call `ReplHost.Run(args, createEngine, references)`. Each connection gets isolated variables, node selection, queue, and scratch world while sharing the engine thread and scene tree. Pipes restrict access to the current OS user, and connected clients can run arbitrary code in the host.
+### What a session shares
 
-Interactive clients support completion and multiline editing; redirected I/O uses plain UTF-8 text and respects `NO_COLOR`. `:cancel` aborts queued/running work; EOF or `:exit` drains and disconnects (abrupt disconnect cancels work and closes scratch worlds). Local `:exit` or `tree.Quit()` stops the listening host.
+Each connection has its own variables, node selection, queue and scratch
+world. All clients share the engine thread and game scene tree. A custom
+host can start the prompt with `ReplHost.Run(args, createEngine, references)`.
+
+Interactive clients support completion and multiline editing. Redirected
+input and output use plain UTF-8 text and respect `NO_COLOR`.
+
+### Disconnect a client
+
+Enter `:cancel` to cancel pending work. End the input stream or type
+`:exit` in the client to finish queued work before disconnecting. A lost
+connection cancels work and closes scratch worlds.
+
+Typing `:exit` at the host's own prompt or calling `tree.Quit()` stops
+the listening host for all clients.
 
 ## Publishing
 

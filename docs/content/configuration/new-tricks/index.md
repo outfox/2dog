@@ -7,28 +7,30 @@ keywords: "Godot WebGPU, Godot Forward+ web, Godot fork features, Godot URI sche
 
 # New Tricks
 
-Want a little extra? New Tricks are features that 2dog adds on top of official Godot.
-They span [2dog's Godot fork](https://github.com/outfox/godot) (along with most of 2dog's own tweaks and fixes) and 2dog's host APIs, and are unlikely to land in upstream Godot.
-
-![A white anthro dog in a hacker hoodie pouring syrup on a stack of pancakes, next to their blue robot dog balancing its own stack](../../img/2dog-pancakes.png)
-*(the regular serving is already pretty good, though)*
+2dog adds a few tricks to Godot, from C# tooltips in the Inspector to
+Forward+ rendering in the browser.
 
 ## Available tricks
 
-- [Agile Event Flushing](/configuration/new-tricks/agile-event-flushing) – flush platform input and joypads before every physics and idle step on every platform, not just Android.
-- [C# Docs in the Inspector](/configuration/new-tricks/inspector-docs) – show XML doc comments and `[Description]` attributes of C# exports as inspector tooltips and help pages in 2dog editor hosts.
-- [Forward+ & Mobile (Web)](/configuration/new-tricks/web-renderers) – run Godot's Forward+ and Mobile renderers in the browser and bake shaders ahead of time.
-- [Hidden Window](/configuration/new-tricks/hidden-window) – render on the GPU without showing Godot's window.
-- [No Taskbar](/configuration/new-tricks/no-taskbar) – keep a window visible without a taskbar button or Dock icon.
-- [WebGPU](/configuration/new-tricks/webgpu) – opt-in WebGPU driver for Forward+ and Mobile on desktop and web, with fallback and adapter limit details.
-- [URI Schemes](/configuration/new-tricks/uri-schemas) – register custom desktop URI schemes and handle deep links in your host.
+| Task | Guide |
+| --- | --- |
+| Show C# export comments as tooltips | [C# Docs in the Inspector](./inspector-docs) |
+| Read new input between physics ticks | [Agile Event Flushing](./agile-event-flushing) |
+| Open a level from a link | [URI Schemes](./uri-schemas) |
+| Render off-screen with the GPU | [Hidden Window](./hidden-window) |
+| Show a window without a taskbar button or Dock icon | [No Taskbar](./no-taskbar) |
+| Use Forward+ or Mobile in a browser | [Web Renderers](./web-renderers) |
+| Try a different graphics driver on desktop or web | [WebGPU](./webgpu) |
 
-## A word of caution...
+![A white anthro dog in a hacker hoodie pouring syrup on a stack of pancakes, next to their blue robot dog balancing its own stack](../../img/2dog-pancakes.png)
+*(The regular serving is already pretty good, though.)*
 
-::: warning
-New Tricks may deviate from official Godot. Some are experimental and may break compatibility on certain platforms.
-:::
+## Shipping with official Godot {#a-word-of-caution}
 
-- A trick may support only specific platforms or [build variants](/build-variants).
-- A project that depends on a trick may not run on official Godot builds.
-- Behavior may change between 2dog releases while a trick matures.
+If you also export from the official Godot editor, test that build separately.
+For example, the same C# scripts work there, but the Inspector won't show
+their tooltips.
+
+Some features need a particular platform or [build variant](/build-variants)
+of [2dog's Godot fork](https://github.com/outfox/godot). Experimental features
+can change between releases.

@@ -6,8 +6,14 @@ tagline: "Learn how to configure, sign and slim down your Android builds."
 
 # Android Configuration
 
-Set properties in `MyGame.android.csproj`, which references `2dog.engine`, `2dog.android`, and the native meta package for `android-arm64` or `android-x64`.
-See [global settings](/configuration#properties) for `GodotProjectDir`, import controls, and `TwoDogVariant` (Android supports `debug` and `release` only).
+To change how the game is packaged, edit `MyGame.android.csproj`.
+The [Android host](/hosts/android) builds for `android-arm64` or
+`android-x64` and includes the game pack in the APK or app bundle.
+`TwoDogExportPack` has no effect.
+
+The project references `2dog.engine`, `2dog.android` and the native package
+for your target. Choose `debug` or `release` for
+[`TwoDogVariant`](/configuration#properties).
 
 ## Properties
 
@@ -21,20 +27,26 @@ See [global settings](/configuration#properties) for `GodotProjectDir`, import c
 | `TwoDogAndroidSigning` | `true` | Sign using .NET properties, Godot keystore env vars, or the debug keystore |
 | `AndroidPackageFormats` | `apk` in generated host | `apk` for sideloading, `aab` for app stores |
 
-Android exports and bundles the pack inside the APK/AAB during build; `TwoDogExportPack` does not apply.
-
 ## Signing
 
-Publish signs with the first available keystore:
+If the wrong key signs your build, check these sources in order.
+Publishing uses the first available keystore.
 
-1. .NET `AndroidKeyStore` and `AndroidSigning*` MSBuild properties.
-2. Godot's `GODOT_ANDROID_KEYSTORE_RELEASE_*` [environment variables](/configuration/environment-variables#net-and-android-tooling) (`DEBUG` variants for Debug builds); set `_PATH`, `_USER`, and `_PASSWORD` together.
-3. Android's debug keystore (`~/.android/debug.keystore`).
+1. The .NET `AndroidKeyStore` and `AndroidSigning*` project properties.
+2. Godot's [keystore environment variables](/configuration/environment-variables#net-and-android-tooling).
+3. The Android debug keystore in your home directory (`.android/debug.keystore`).
 4. The .NET debug keystore.
+
+For Godot's release key, set all three variables with the prefix
+`GODOT_ANDROID_KEYSTORE_RELEASE_` and the endings `PATH`, `USER` and
+`PASSWORD`. For Debug builds, substitute `DEBUG` for `RELEASE`.
 
 ## Trimming and Mono AOT
 
-Release builds use .NET for Android's default trimming and Mono AOT (`RunAOTCompilation`); see [.NET for Android build properties](https://learn.microsoft.com/dotnet/android/building-apps/build-properties). 2dog roots `GodotSharp`, `GodotPlugins`, `twodog`, and the game assembly; root additional reflection-only assemblies with `RootMode="All"`:
+Release builds use [Android's default trimming and Mono AOT](https://learn.microsoft.com/dotnet/android/building-apps/build-properties).
+The build preserves the game assembly, `GodotSharp`, `GodotPlugins` and
+`twodog`. If your game loads another library through reflection, preserve
+it explicitly.
 
 ```xml
 <ItemGroup>

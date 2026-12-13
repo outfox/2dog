@@ -6,37 +6,96 @@ tagline: "Open your game from a link and handle the request in Program.cs."
 
 # URI Schemes
 
-A custom URI scheme maps links with your prefix (such as `mygame://level/2?mode=coop#spawn`) to your executable, similar to `mailto:`. Clicking a matching link in a browser, chat app, or launcher starts your host (or hands the link to an already-running instance) and passes the full URI to it.
+A link like `twodog-mygame-2dog://level/2?mode=coop#spawn` can open your
+game at level 2. Like `mailto:`, the part before the colon tells the
+operating system which app to start. Your game decides what the rest means.
 
-The generic, Avalonia, Qt, REPL, WinForms, and WinUI 3 templates wire up `PrepareUriStartup` and `Engine.UriOpened` in `Program.cs`. Replace the generated console handler with your own, and call `TryRegisterUriScheme` from the installed host on Windows:
+## Try a link before registering it
+
+Open `Program.cs` in your host and find the scheme passed to
+`PrepareUriStartup`. Use that exact name in the links below. The generic,
+Avalonia, Qt, REPL, WinForms and WinUI 3 templates already include a handler
+that prints the link.
+
+Run the generic host from your project directory with a sample link.
+
+```bash
+dotnet run --project MyGame.2dog -- \
+  --open-uri "twodog-mygame-2dog://level/2?mode=coop#spawn"
+```
+
+Check the console for the complete link. Here, `uri.Host` is `level` and
+`uri.AbsolutePath` is `/2`. Replace the console handler with code that
+validates the destination and queues it for your game to open.
+
+## Open links from other apps on Windows
+
+Run the installed executable once with `--register-uri`. Windows saves the
+association for the current user without requiring administrator access.
+
+```powershell
+.\MyGame.2dog.exe --register-uri
+```
+
+Press **Win+R**, paste the sample link and press **Enter**. Windows should
+open your game. Try the link again while the game is running.
+
+For registration from inside your app, use the same scheme as in
+`PrepareUriStartup`.
 
 ```csharp
 if (OperatingSystem.IsWindows() &&
-    !twodog.Engine.TryRegisterUriScheme("twodog-mygame"))
+    !twodog.Engine.TryRegisterUriScheme("twodog-mygame-2dog"))
     Console.Error.WriteLine("Links to MyGame are unavailable for this user.");
 ```
 
-Registration persists per user without elevation and is idempotent, but returns `false` under `dotnet.exe` or if another app owns the scheme. Register from the installed executable (not a debug run), then test via `Win+R` with `twodog-mygame://level/2?mode=coop#spawn`. To handle links before first launch, register in your installer or declare the protocol in an [MSIX manifest](/configuration#msix-packages) ([Windows protocol activation](https://learn.microsoft.com/en-us/windows/apps/develop/launch/handle-uri-activation-dotnet)).
+Repeating registration for the same executable is safe. Registration can
+fail if another application owns the scheme or if the executable is
+`dotnet.exe`. Use the installed app so Windows records a lasting path.
 
-## Single-instance handoff vs. new instance
+To accept links before the first launch, register the executable in your
+installer or declare the protocol in the [MSIX manifest](/configuration#msix-packages).
+See [Windows protocol activation](https://learn.microsoft.com/en-us/windows/apps/develop/launch/handle-uri-activation-dotnet).
 
-By default (`UriActivationMode.ReuseRunningInstance`), `PrepareUriStartup` listens on a per-user named pipe for your scheme (skipped on headless launches). Clicking another matching link while the game is running forwards the URI to that instance, raises `Engine.UriOpened`, brings its window to the foreground, and exits the second launch immediately.
+## Reuse the running game or start another {#single-instance-handoff-vs-new-instance}
 
-Pass `UriActivationMode.NewInstance` to open a separate process for every link instead:
+By default, the second launch forwards the link to the running game and
+exits. The first instance receives `UriOpened` and its window comes forward.
+This uses a per-user named pipe. Headless launches skip the listener.
+
+If each link should open a separate game, change the existing startup call
+in `Program.cs`.
 
 ```csharp
-if (!twodog.Engine.PrepareUriStartup("mygame", ref args, twodog.UriActivationMode.NewInstance))
+if (!twodog.Engine.PrepareUriStartup("twodog-mygame-2dog", ref args,
+        twodog.UriActivationMode.NewInstance))
     return;
 ```
 
 ## Custom hosts
 
-Register from an installer with `twodog.Engine.RegisterUriScheme("mygame", absoluteExePath)` on Windows, or a `.desktop` entry on Linux with `MimeType=x-scheme-handler/mygame;` and `Exec=/path/to/MyGame --open-uri %u`. Subscribe before calling `PrepareUriStartup` in `Program.cs` so activation arguments are consumed before Godot parses `args`:
+Subscribe before processing startup arguments. A link can arrive before
+the scene loads, and later links can arrive on the pipe listener thread.
+Queue them for the game thread and validate them before changing scenes.
 
 ```csharp
-twodog.Engine.UriOpened += uri => LoadLevel(uri.AbsolutePath, uri.Query);
-if (!twodog.Engine.PrepareUriStartup("mygame", ref args))
+var links = new System.Collections.Concurrent.ConcurrentQueue<Uri>();
+twodog.Engine.UriOpened += links.Enqueue;
+if (!twodog.Engine.PrepareUriStartup("twodog-mygame-2dog", ref args))
     return;
 ```
 
-`UriOpened` runs synchronously with a `System.Uri` (on the pipe listener thread for links handed off from later launches). Validate external input, keep the handler thread-safe, and buffer the URI until your scene is ready if needed. On other platforms, forward native URL callbacks through `Engine.DispatchUri`; see [Engine URI schemes](/api/engine#uri-schemes) for full API details.
+Pass the remaining `args` to Godot. A `false` result means the host should
+exit without starting the engine.
+
+On Windows, an installer can call
+`twodog.Engine.RegisterUriScheme("twodog-mygame-2dog", absoluteExePath)`.
+On Linux, add these entries to your application's `.desktop` file.
+
+```ini
+MimeType=x-scheme-handler/twodog-mygame-2dog;
+Exec=/path/to/MyGame --open-uri %u
+```
+
+On platforms that provide a native URL callback, pass the link to
+[Engine.DispatchUri](/api/engine#uri-schemes).

@@ -7,13 +7,9 @@ keywords: "Godot xUnit, Godot C# unit testing"
 
 # xUnit
 
-The xUnit host is a .NET test project that runs your game in a real Godot
-engine. It defaults to a headless fixture; rendering fixtures are also
-available.
-
-::: info It's what we use!
-**⤜outfox⤏** tests primarily on xUnit in production. *It slaps*!
-:::
+Use xUnit to run C# tests against Godot. A collection shares one engine
+across test classes. The generated tests run without a window. Choose a
+rendering fixture for tests that need a display, including on macOS.
 
 ![Illus. Moritz Voss: a white anthro dog in a hacker hoodie and their robot dog sniffing the ground](../img/2dog-investigation.png)
 

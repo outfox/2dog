@@ -7,26 +7,32 @@ keywords: "Godot hidden window, Godot off-screen rendering, 2dog embedding"
 
 # Hidden Window
 
-Use `--hidden-window` when you need rendered frames but want to keep Godot's
-own window hidden. For example, a desktop app can display the game's viewport
-texture inside its own window.
+To show a Godot viewport inside your own app, keep the GPU running and
+hide Godot's window with `--hidden-window`. The [Avalonia](/hosts/avalonia)
+and [Qt](/hosts/qt) hosts already do this in `GodotSession` and
+`QtGodotSession`.
 
-Godot keeps its GPU rendering pipeline active. If you only need to run game
-logic, `--headless` uses dummy display and rendering drivers instead.
+If you only need game logic, use `--headless`. It replaces the display
+and rendering drivers with dummy drivers, so you won't get rendered frames.
 
-## Usage
+## Render without showing a window {#usage}
 
-Pass `--hidden-window` on your host's command line or in the arguments to
-`twodog.Engine`.
+To try it with the generic host, run the game for 300 iterations and quit.
+The process runs without opening a game window.
+
+```bash
+dotnet run --project MyGame.2dog -- --hidden-window --quit-after 300
+```
+
+In your own host, pass the flag when you create the engine.
 
 ```csharp
 using var engine = new twodog.Engine("MyGame", args: ["--hidden-window"]);
 ```
 
-The [Avalonia](/hosts/avalonia) and [Qt](/hosts/qt) hosts already pass this
-flag in `GodotSession` and `QtGodotSession`. For off-screen rendering tests,
-derive from [`twodog.Testing.FixtureBase`](/api/fixture-base#fixturebase)
-and pass `--hidden-window` to its constructor.
+For an off-screen rendering test, derive from
+[`twodog.Testing.FixtureBase`](/api/fixture-base#fixturebase) and pass
+`--hidden-window` to its constructor.
 
 ## Platform behavior
 

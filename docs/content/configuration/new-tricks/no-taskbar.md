@@ -7,26 +7,31 @@ keywords: "Godot no taskbar, Godot hide Dock icon, Godot overlay windows"
 
 # No Taskbar
 
-Use `--no-taskbar` for a visible overlay, companion window, or rendering
-test that doesn't need its own taskbar button or Dock icon. The window
-keeps rendering normally.
+Use `--no-taskbar` to keep an overlay or companion window visible without
+giving it a taskbar button or Dock icon. On Wayland the flag has no effect.
 
-To render off-screen, use [Hidden Window](/configuration/new-tricks/hidden-window).
+To hide the window itself while keeping GPU rendering active, use
+[Hidden Window](./hidden-window).
 
-## Usage
+## Try it with a desktop host {#usage}
 
-Pass `--no-taskbar` on your host's command line or in the arguments to
-`twodog.Engine`.
+```bash
+dotnet run --project MyGame.2dog -- --no-taskbar
+```
+
+In your own host, pass the flag when you create the engine.
 
 ```csharp
 using var engine = new twodog.Engine("MyGame", args: ["--no-taskbar"]);
 ```
 
-The [rendering fixtures](/api/fixture-base#fixture) pass this flag automatically.
-That includes `twodog.Testing.Fixture`, xUnit's `RenderingCollection`, and
-NUnit's `GodotRenderingTestFixture`. If a test needs a standard taskbar button,
-derive from [`twodog.Testing.FixtureBase`](/api/fixture-base#fixturebase)
-and omit the flag.
+### Rendering tests
+
+The [rendering fixtures](/api/fixture-base#fixture) already hide the button.
+This includes `twodog.Testing.Fixture`, xUnit's `RenderingCollection` and
+NUnit's `GodotRenderingTestFixture`. If your test needs a standard taskbar
+button, derive from [`FixtureBase`](/api/fixture-base#fixturebase) and omit
+the flag.
 
 ## Platform behavior
 

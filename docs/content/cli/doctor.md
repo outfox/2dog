@@ -6,7 +6,25 @@ tagline: "Learn how to check your project and let 2dog fix what it finds."
 
 # `2dog doctor`
 
-Checks the project and machine without building, applies fixes, and explains build, restore, or runtime logs. Use `--fix` for safe repairs, or `--fix-all` (or the interactive checklist) for announced fixes.
+Run `dnx 2dog doctor` from your game directory to check the project and
+your machine without building. In a terminal, you can review the findings
+and choose which fixes to apply.
+
+If you have a build log, skip the checks and ask the tool to explain the
+failure. It prints the matching line and a suggested fix for errors it
+recognizes.
+
+```bash
+dnx 2dog doctor --log build.log
+```
+
+To reproduce an error in a particular host, build just that project.
+
+```bash
+dnx 2dog doctor --build MyGame.web -c Release
+```
+
+## Command syntax
 
 ```bash
 2dog doctor [path] [options]
@@ -34,7 +52,19 @@ Checks the project and machine without building, applies fixes, and explains bui
 
 Also accepts the [global and output options](/dnx-2dog#global-options). `-v` includes passed checks.
 
-Missing host workloads and toolchains (`wasm-tools`, `android`, MAUI workloads, `ios`, Qt) are informational until `--build` selects a host that needs them; hosts excluded from plain solution builds do not require them. Installing a workload is an announced fix (interactive checklist or `--fix-all`, never `--fix` alone); `--install-wasm-tools` and `--install-android-workload` install without a build. Variant checks evaluate literal values and simple `Configuration` conditions; use `--build` for complex MSBuild conditions. Migrating `.sln` to `.slnx` keeps a numbered `.sln.old` backup.
+### Choose which fixes to apply
+
+Use `--fix` for safe repairs. To include changes such as installing required
+workloads, select them in the interactive checklist or pass `--fix-all`.
+Migrating a solution to `.slnx` keeps a numbered `.sln.old` backup.
+
+A missing toolchain is informational until you build a host that needs it.
+For example, a solution build can skip a mobile host, but an explicit build
+of that host checks its workload. Use `--install-wasm-tools` or
+`--install-android-workload` to install a workload without building.
+
+For complex MSBuild conditions, use `--build`. Without a build the tool
+can check literal values and simple conditions on `Configuration`.
 
 ## Exit codes
 

@@ -6,12 +6,14 @@ tagline: "Learn how to configure Godot in your Qt Quick app, from Qt to GPU shar
 
 # Qt Quick Configuration
 
-Set properties in `MyGame.qt.csproj`, which references `2dog.qt`, `2dog.engine` (or `2dog.engine.double`), and the platform's [Qt Bridge for C#](https://github.com/qt/qtbridge-csharp) package (`QtGroup.Qt.Bridge.CSharp.<rid>`).
-[Global settings](/configuration#properties) control the game directory, resource import, analyzers, and native variant.
+If the build can't find Qt, check the directory that contains
+`lib/cmake/Qt6/Qt6Config.cmake`. Use the Qt installation root as `QtDir`.
 
 ## Qt location
 
-`QtDir` points to the Qt 6 prefix containing `lib/cmake/Qt6/Qt6Config.cmake`. The `win-x64` Qt Bridge package sets it to its bundled Qt; on Linux and macOS, pass it on every build:
+The Windows x64 [Qt Bridge package](https://github.com/qt/qtbridge-csharp)
+sets `QtDir` to the bundled Qt installation. On Linux and macOS, supply
+the path on each build.
 
 ```bash
 dotnet build MyGame.qt -p:QtDir=/path/to/qt6
@@ -21,7 +23,19 @@ See the [Qt Bridge documentation](https://github.com/qt/qtbridge-csharp) for Qt 
 
 ## The TwoDog QML module
 
-`2dog.qt` ships the `TwoDog` QML module (`GodotView`) as C++ source and builds it with CMake and Ninja against `QtDir` in `obj/`, then copies it to `TwoDog/` beside the output. It rebuilds when its sources or `QtDir` change. On Windows, MSBuild uses the newest Visual Studio C++ toolchain; keep the NuGet packages folder short (the default `%USERPROFILE%\.nuget\packages` is fine) so Qt's CMake paths stay under Windows' 260-character limit.
+The `TwoDog` module provides `GodotView` in QML. When you build
+`MyGame.qt.csproj`, CMake and Ninja compile the module from the C++ source
+in `2dog.qt`. Look for the result in `TwoDog/` beside the application.
+Changes to the source or `QtDir` trigger a rebuild in `obj/`.
+
+On Windows, MSBuild selects the newest Visual Studio C++ toolchain.
+If CMake reports a path longer than 260 characters, use a short NuGet
+cache path such as `%USERPROFILE%\.nuget\packages`.
+
+The host references the engine package for your precision and the
+platform's `QtGroup.Qt.Bridge.CSharp.<rid>` package. See
+[global settings](/configuration#properties) for the game directory
+and engine variant.
 
 ## Session properties
 

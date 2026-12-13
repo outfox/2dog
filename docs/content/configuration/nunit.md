@@ -6,22 +6,35 @@ tagline: "Learn how to configure NUnit hosts, engine variants, and Editor bindin
 
 # NUnit Configuration
 
-Set properties in `MyGame.nunit/MyGame.nunit.csproj`, which references `2dog.nunit`, `2dog.engine` (or `2dog.engine.double`), `NUnit`, `NUnit3TestAdapter`, and `Microsoft.Testing.Extensions.CodeCoverage`.
-[Global settings](/configuration#properties) control `GodotProjectDir`, resource import, analyzers, and [native variant](/build-variants).
+To run the [NUnit host](/hosts/nunit) with coverage, start in the directory
+containing `project.godot`. The second command writes results to
+`TestResults/`.
+
+```bash
+dotnet test --project MyGame.nunit
+dotnet test --project MyGame.nunit --coverage
+```
+
+If the runner doesn't recognize `--project`, check the
+[test runner setting](/testing/#test-runners) in your root `global.json`.
 
 ## Editor API tests
 
-Run Editor-variant tests with:
+Use the `Editor` configuration for tests that call Godot editor APIs.
 
 ```bash
-dotnet test MyGame.nunit -c Editor
+dotnet test --project MyGame.nunit -c Editor
 ```
 
-Generated hosts define `EDITOR` and reference `2dog.godotsharp.editor` in the `Editor` configuration. Manual test projects must add that reference explicitly – the editor native variant alone does not provide managed Editor bindings.
+Generated hosts define `EDITOR` and reference `2dog.godotsharp.editor` in
+this configuration. For a custom test project, add the reference yourself.
+The native editor engine alone doesn't provide the C# bindings.
 
 ## Microsoft.Testing.Platform
 
-Generated hosts use NUnit's MTP v2 adapter bridge (`NUnit3TestAdapter` 6.x):
+For an older VSTest project, upgrade `NUnit3TestAdapter` to 6.x.
+Set these properties in `MyGame.nunit.csproj` for the Microsoft.Testing.Platform
+v2 runner.
 
 ```xml
 <PropertyGroup>
@@ -30,15 +43,18 @@ Generated hosts use NUnit's MTP v2 adapter bridge (`NUnit3TestAdapter` 6.x):
 </PropertyGroup>
 ```
 
-Run from the project root (see [Test runners](/testing/#test-runners) for `global.json`):
+Keep `Microsoft.Testing.Extensions.CodeCoverage` for coverage. The host
+also needs `2dog.nunit`, `NUnit` and the `2dog.engine` package matching your game's
+precision. See [global settings](/configuration#properties) for imports
+and engine selection.
 
-```bash
-dotnet test MyGame.nunit
-dotnet test --project MyGame.nunit --coverage
-```
+Follow [Microsoft's migration guide](https://learn.microsoft.com/dotnet/core/testing/migrating-vstest-microsoft-testing-platform)
+for the remaining changes. See [NUnit runner options](https://docs.nunit.org/articles/vs-test-adapter/NUnit-And-Microsoft-Test-Platform.html)
+and [Testing with NUnit](/testing/nunit) for fixture examples.
 
-Coverage writes to `TestResults/`. To migrate a VSTest host to MTP, add the properties above, upgrade `NUnit3TestAdapter` to 6.x, and follow Microsoft's [MTP migration guide](https://learn.microsoft.com/dotnet/core/testing/migrating-vstest-microsoft-testing-platform). See [NUnit's MTP docs](https://docs.nunit.org/articles/vs-test-adapter/NUnit-And-Microsoft-Test-Platform.html) for runner options.
+### Allow time for cleanup in CI
 
-Note: NUnit's adapter does not forward session cancellation to test tokens and skips fixture teardown on forced stop – use [`[CancelAfter]`](https://docs.nunit.org/articles/nunit/writing-tests/attributes/cancelafter.html) below any outer CI timeout and observe its token (see [Testing with NUnit](/testing/nunit)).
-
-See the [NUnit host guide](/hosts/nunit) for scaffolding and [Testing with NUnit](/testing/nunit) for fixtures and runner rules.
+Set [`[CancelAfter]`](https://docs.nunit.org/articles/nunit/writing-tests/attributes/cancelafter.html)
+below the CI timeout and observe its cancellation token. The adapter
+doesn't forward session cancellation to the test token. A forced stop
+can skip fixture teardown.

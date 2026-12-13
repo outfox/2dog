@@ -6,7 +6,66 @@ tagline: "Learn how to add .NET hosts to the Godot project you already have."
 
 # `2dog add`
 
-Adds .NET hosts to an existing Godot project in place. Re-run it to add more hosts, including another host of the same kind; existing hosts are skipped.
+Run `dnx 2dog add` in the folder containing `project.godot` and choose
+how to run your game. It works with C# and GDScript projects.
+
+If you already know which [host](/hosts/) you want, pass its flag. For
+example, to run your game in a desktop window, add a generic host.
+
+```bash
+dnx 2dog add --generic
+dotnet run --project MyGame.2dog
+```
+
+Replace `MyGame.2dog` with the folder name printed by the tool. For a
+browser build, [add and publish a Web host](/hosts/web) instead.
+
+## Hosts
+
+Run `add` again to add more hosts. The tool skips existing hosts. To
+create another of the same kind, give it a new folder name.
+
+```bash
+dnx 2dog add --generic MyGame.server
+```
+
+With no [host flags](/dnx-2dog#host-flags), the terminal shows a picker.
+In an unattended run, `-y` selects the generic and Web hosts by default.
+Use `--no-<host>` to exclude one. Test hosts are opt-in.
+
+### Before adding a test or mobile host
+
+Adding `--xunit`, `--gdunit` or `--nunit` creates a root `global.json` that
+selects [Microsoft.Testing.Platform](/testing/#test-runners). If the file
+already exists, 2dog leaves it alone and warns if it selects another runner.
+
+For `--ios [folder]`, use a Mac with Xcode and the `ios` workload. For
+`--maui [folder]`, install the workload for your target.
+
+| Target | Workload |
+| --- | --- |
+| Windows | `maui-windows` |
+| Android | `maui-android` |
+| iOS on a Mac | `maui-ios` |
+
+Build iOS and MAUI projects explicitly. A plain solution build skips them.
+
+## Check what will change
+
+```bash
+dnx 2dog add --web --dry-run
+```
+
+New hosts use the running tool's versions. The tool can raise the game's
+`Godot.NET.Sdk` version and the version block in `Directory.Build.props`.
+It won't lower them. If the Godot version line changes, open the game once
+in the matching editor.
+
+Migrating a `.sln` to `.slnx` keeps a numbered `.sln.old` backup. If your
+.NET project name has spaces, [rename it](/known-issues/spaced-project-names)
+before creating your first host.
+
+## Command syntax
 
 ```bash
 2dog add [path] [hosts] [options]
@@ -15,15 +74,6 @@ Adds .NET hosts to an existing Godot project in place. Re-run it to add more hos
 | Argument | Description |
 |----------|-------------|
 | `[path]` | Directory containing `project.godot`; defaults to the current directory |
-
-## Hosts
-
-Pass any [host flag](/dnx-2dog#host-flags); without host flags, an interactive run launches the host picker and an unattended run (`-y`) adds `--generic` and `--web` minus any `--no-<host>` flags. Test hosts (`--xunit`, `--gdunit`, `--nunit`) are always opt-in.
-
-- `--maui [folder]` requires `maui-windows` (Windows), `maui-android` (Android), or `maui-ios` (macOS); `--ios [folder]` requires macOS with Xcode and the `ios` workload. Both are excluded from plain solution builds.
-- Adding a test host creates a root `global.json` selecting [`Microsoft.Testing.Platform`](/testing/#test-runners) if none exists. Existing `global.json` files are never modified, though 2dog warns if they do not select `Microsoft.Testing.Platform`.
-- New hosts use the running tool's versions. `2dog add` also raises the game project's `Godot.NET.Sdk` and an existing `Directory.Build.props` version block to match (it never lowers them). If the Godot line changes, open the project once in the matching Godot editor.
-- Migrating an existing `.sln` to `.slnx` keeps a numbered `.sln.old` backup.
 
 ## Options
 
@@ -54,4 +104,5 @@ dnx 2dog add path/to/project --no-web  # default hosts except Web
 dnx 2dog add --rename MyGame           # fix a spaced .NET project name first
 ```
 
-Then run the host with `dotnet run --project MyGame.2dog` (GDScript-only projects work too). See [Hosts](/hosts/) and [Project Layout](/project-layout), or use [`2dog new`](/cli/new) for a new project.
+See [Project Layout](/project-layout) to find the generated files.
+For a new game, use [`2dog new`](/cli/new).

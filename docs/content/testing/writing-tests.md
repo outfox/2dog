@@ -7,11 +7,12 @@ keywords: "Godot C# unit testing, Godot signals"
 
 # Writing engine tests
 
-Timers need frames, signals need listeners, and queued deletions need time to finish. 2dog's testing helpers run these operations on the engine's owner thread.
+To test a scene in Godot, load it yourself and advance the engine until
+the behavior you want to check has happened. The fixture starts your
+autoloads but skips the project's main scene.
 
-Fixtures skip the configured main scene while still initializing project autoloads. Load scenes explicitly and restore shared state (such as `SceneTree.Paused`) before the test finishes.
-
-The examples below use `godot` for the fixture:
+The examples use `godot` for the fixture. Here's how to get it in each
+framework.
 
 | Framework | Fixture | Helpers namespace |
 |-----------|---------|-------------------|
@@ -20,7 +21,23 @@ The examples below use `godot` for the fixture:
 
 ## Wait for frames
 
-`await Task.Delay(...)` does not advance Godot. Use a helper whenever work needs the main loop:
+When a node needs a frame to become ready, use `WaitUntilAsync`.
+`Task.Delay` lets time pass without running the Godot loop.
+
+```csharp
+await godot.WaitUntilAsync(
+    () => node.IsNodeReady(), timeout: TimeSpan.FromSeconds(2));
+```
+
+If you're waiting for a particular frame rather than a condition, pass
+the task to `AwaitAsync`.
+
+```csharp
+async Task NextFrame() =>
+    await godot.Tree.ToSignal(godot.Tree, SceneTree.SignalName.ProcessFrame);
+
+await godot.AwaitAsync(NextFrame());
+```
 
 | Helper | Waits for |
 |--------|-----------|
@@ -29,23 +46,24 @@ The examples below use `godot` for the fixture:
 | `signal.WaitAsync(godot)` | A recorded signal emission |
 | `GodotAssert.FreedAsync(godot, node)` | A native object to be deleted |
 
-```csharp
-async Task NextFrame() =>
-    await godot.Tree.ToSignal(godot.Tree, SceneTree.SignalName.ProcessFrame);
+Wait for one operation at a time. Keep Godot calls on the engine thread
+after `await`. Avoid `Task.Run` and `ConfigureAwait(false)` here.
 
-await godot.AwaitAsync(NextFrame());
-await godot.WaitUntilAsync(() => node.IsNodeReady(), timeout: TimeSpan.FromSeconds(2));
-```
+### Timeouts and cancellation
 
-::: info Timeouts and cancellation
-Waits time out after five seconds by default; pass `timeout:` or `cancellationToken:` to override. In xUnit, session cancellation cancels active waits automatically. In NUnit, the adapter does not signal the test's token on session cancellation, so use `[CancelAfter]` instead; see [NUnit configuration](/configuration/nunit#microsoft-testing-platform). A timeout fails the test without canceling a task you supplied, so clean up that work yourself.
-:::
+Waits time out after five seconds by default. Pass `timeout:` to change
+that limit or `cancellationToken:` to stop waiting early. A timeout fails
+the test, but a task you supplied can keep running. Clean it up yourself.
 
-Await only one wait helper at a time. Keep Godot access on the engine's owner thread across `await` boundaries; avoid `Task.Run` and `ConfigureAwait(false)`.
+Canceling an xUnit session also cancels active waits. The NUnit adapter
+doesn't signal the test's token when a session is canceled. Use
+[`[CancelAfter]`](/configuration/nunit#microsoft-testing-platform) instead.
 
 ## Check a signal
 
-Create the expectation before triggering behavior so synchronous emissions are captured. Wait if the signal arrives on a later frame, then assert the count:
+Listen before triggering the action so you catch signals that fire
+immediately. For a timer, start listening, start the timer and wait for
+the timeout before checking the count.
 
 ```csharp
 using var timeout = GodotAssert.ExpectSignal(timer, global::Godot.Timer.SignalName.Timeout);
@@ -70,7 +88,13 @@ entered.AssertEmitted();
 var receivedChild = entered.Values[0];
 ```
 
-Expectations disconnect on disposal, timeout, or cancellation; disposal does not assert the count. A wait fails if the source is freed before the signal arrives. For multi-argument signals, connect a typed callable and wait with `WaitUntilAsync`.
+Check the count explicitly. Disposing an expectation disconnects the
+listener without checking the count. Timeout and cancellation also
+disconnect it. If the source is freed before the signal arrives, the
+wait fails.
+
+For a signal with multiple arguments, connect a typed callable and use
+`WaitUntilAsync` to wait for the result.
 
 ## Clean up native objects
 
@@ -89,14 +113,23 @@ await GodotAssert.FreedAsync(godot, node);
 
 ## Expect Godot errors
 
-Engine tests fail if any native Godot error, warning, or C# callback exception remains unconsumed in [`FixtureBase.Errors`](/api/fixture-base#errors). When a test triggers an error intentionally, consume and assert it with `Expect` (drains all pending reports and verifies every report contains the text):
+If a test deliberately triggers a Godot error, check the message as
+part of the test.
 
 ```csharp
 player.Health = -1;
 godot.Errors.Expect("Health must not be negative");
 ```
 
-Startup or deferred errors between tests fail the next test on that fixture, and teardown checks remaining reports after engine shutdown (xUnit reports late cleanup errors as collection failures).
+`Expect` reads all pending reports from
+[`FixtureBase.Errors`](/api/fixture-base#errors). Each one must contain
+the expected text. Unchecked native errors, warnings and exceptions from
+C# callbacks fail the test.
+
+If an error appears in the next test, check startup and deferred work
+from the previous test. Restore shared state such as `SceneTree.Paused`
+before leaving each test. The fixture checks again after shutdown.
+xUnit reports late cleanup errors as collection failures.
 
 ::: details Opting out of automatic error checks
 Prefer `Errors.Expect(...)` so unrelated errors still fail the test. To opt out:
@@ -118,9 +151,12 @@ dotnet test --project MyGame.xunit --filter-class "*SceneTests"
 dotnet test --project MyGame.nunit --output Detailed
 ```
 
-Run plain `dotnet test` from the root to run every host (see [Test runners](/testing/#test-runners)). Resource import runs automatically on build; add `-c Editor` for Editor API tests (see [xUnit](/configuration/xunit) or [NUnit](/configuration/nunit)). For runner flags, see [xUnit's](https://xunit.net/docs/getting-started/v3/microsoft-testing-platform) and [NUnit's](https://docs.nunit.org/articles/vs-test-adapter/NUnit-And-Microsoft-Test-Platform.html) MTP docs.
+To run all test hosts, use `dotnet test` from the [solution root](/testing/#test-runners).
+The build imports resources automatically. For editor API tests, add
+`-c Editor`. See the [xUnit](/configuration/xunit) and
+[NUnit](/configuration/nunit) runner settings.
 
-In CI, run headless fixtures; no display or audio device is required:
+In CI, a headless fixture runs without a display or audio device.
 
 ```yaml
 - name: Run tests

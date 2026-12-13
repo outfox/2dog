@@ -6,12 +6,18 @@ tagline: "Learn how to configure Godot in Blazor, from game packs to compression
 
 # Blazor Configuration
 
-Set 2dog properties in `MyGame.blazor/Client/MyGame.blazor.Client.csproj`, which references `2dog.engine`, `2dog.blazor`, and `2dog.browser-wasm` (or `2dog.browser-wasm.threads` when `WasmEnableThreads=true`).
-See [global settings](/configuration#properties) (`GodotProjectDir` is typically `../..` because the client sits two levels deep) and [Web properties](/configuration/web#properties) for shared browser settings (`TwoDogWebVariant`, `TwoDogWebExportPreset`, `TwoDogBakeShaders`, `TwoDogWebSideModuleExports`, `WasmEnableThreads`, `WasmEmitSymbolMap`, `WasmInitialHeapSize`).
+Change the game settings in `MyGame.blazor/Client/MyGame.blazor.Client.csproj`.
+Publish the server project to deploy both projects together.
+
+The client sits two folders below your game, so `GodotProjectDir` usually
+points to `../..`. See [global settings](/configuration#properties) for
+other layouts.
 
 ## Client properties
 
-Blazor-specific differences from [Web Configuration](/configuration/web#properties):
+The client uses [Web settings](/configuration/web#properties) for the
+engine variant, export preset, shader baking, native symbols and memory.
+The following settings affect how Blazor serves the game.
 
 | Property | Behavior in Blazor |
 | --- | --- |
@@ -19,9 +25,31 @@ Blazor-specific differences from [Web Configuration](/configuration/web#properti
 | `TwoDogWebPackName` | Default `godot.pck`; update `GodotView.PackUrl` to match if changed |
 | `WasmEnableThreads` | Generated templates swap to `2dog.browser-wasm.threads` automatically; older projects upgrading to split packages must update the reference (keeping `.double` if used) |
 
-The Blazor SDK manages bundling, progress, source maps, and compression directly: `WasmAppDir`, `TwoDogWebSizeManifest`, `TwoDogWebStripMaps`, and `TwoDogWebPrecompress*` apply only to Web and WebXR hosts.
+::: details Shared Web settings
+| To change | Property |
+| --- | --- |
+| Engine build | `TwoDogWebVariant` |
+| Godot export preset | `TwoDogWebExportPreset` |
+| Shader baking | `TwoDogBakeShaders` |
+| Symbols for GDExtensions | `TwoDogWebSideModuleExports` |
+| Stack trace symbols | `WasmEmitSymbolMap` |
+| Initial memory allocation | `WasmInitialHeapSize` |
+:::
 
-Keep the generated package attributes in the client `.csproj`: `PrivateAssets="all"` on `2dog.engine`, `2dog.browser-wasm*`, and the game project prevents Godot build targets from leaking into the server project, while `Publish="true"` on `2dog.engine` keeps `GodotSharp.dll` and `twodog.dll` in the published client.
+### Let Blazor manage the bundle
+
+The Blazor SDK handles loading progress, source maps and compression.
+`WasmAppDir`, `TwoDogWebSizeManifest`, `TwoDogWebStripMaps` and
+`TwoDogWebPrecompress*` apply to Web and WebXR hosts only.
+
+### Keep the game out of the server build
+
+The client references `2dog.engine`, `2dog.blazor` and the browser runtime.
+Keep `PrivateAssets="all"` on the engine, the browser runtime and the
+game project. Otherwise the server can inherit Godot build targets.
+
+If `GodotSharp.dll` or `twodog.dll` is missing after publishing, check that
+the client reference to `2dog.engine` still has `Publish="true"`.
 
 ## Publishing, trimming, and AOT
 

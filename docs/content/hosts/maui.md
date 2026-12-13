@@ -7,25 +7,36 @@ keywords: "embed Godot in .NET MAUI, MAUI"
 
 # MAUI
 
-The MAUI host embeds Godot in a .NET MAUI page with controls beside or over the view across Windows, Android, and iOS (experimental, requires a Mac with Xcode).
+Put a Godot view on a .NET MAUI page and place controls beside it or over
+the game. The host supports Windows, Android and experimental iOS builds.
 
-## Use It
+## Add the host {#use-it}
 
-Install workloads for your target platforms, add the host from your Godot project directory, and build directly (solution builds skip MAUI projects):
+Run `dnx 2dog add --maui` from your game directory. Build the host directly
+for the platform you want to test. Solution builds skip MAUI projects.
+
+### Windows
 
 ```bash
-dotnet workload install maui-windows maui-android
-dnx 2dog add --maui
+dotnet workload install maui-windows
 dotnet run --project MyGame.maui -f net10.0-windows10.0.19041.0
 ```
 
-For Android (requires [Android SDK and JDK](/hosts/android#requirements)):
+### Android
+
+Install the [Android SDK and JDK](/hosts/android#requirements), then
+build for an x64 emulator.
 
 ```bash
+dotnet workload install maui-android
 dotnet build MyGame.maui -f net10.0-android -r android-x64
 ```
 
-On macOS for iOS Simulator (experimental; install and launch the `.app` as in the [iOS host guide](/hosts/ios#use-it)):
+### iOS Simulator
+
+Use a Mac with Xcode. After building, follow the
+[iOS Simulator instructions](/hosts/ios#use-it) to install and launch
+the generated `.app`.
 
 ```bash
 cd MyGame.maui
@@ -35,7 +46,8 @@ dotnet build -f net10.0-ios -r iossimulator-arm64
 
 ## Customize It
 
-`MauiProgram` registers `GodotView` via `UseTwoDog()`. Add it in C# (or XAML with `clr-namespace:twodog.Maui;assembly=twodog.maui`):
+To pause the game from a MAUI button, enable the button when the game
+starts. Send the change to the engine thread with `Dispatch`.
 
 ```csharp
 var game = new GodotView { Project = "MyGame" };
@@ -44,7 +56,12 @@ game.Started += (_, _) => pause.IsEnabled = true;
 pause.Clicked += (_, _) => game.Dispatch(tree => tree.Paused = true);
 ```
 
-`Started`, `QuitRequested`, and `Failed` run on the MAUI UI thread; `Dispatch` runs on the engine thread. Do not call `Engine.Start()` on Android or iOS – the platform starts the engine.
+`Started`, `QuitRequested` and `Failed` run on the MAUI UI thread.
+On Android and iOS, the platform starts the engine. Don't call
+`Engine.Start()` yourself.
+
+`MauiProgram` registers `GodotView` through `UseTwoDog()`. For XAML,
+use the namespace `clr-namespace:twodog.Maui;assembly=twodog.maui`.
 
 ## Publish It
 
@@ -58,8 +75,11 @@ See [MAUI Publish](/configuration/maui#publish) for Android and iOS commands, si
 
 ## Limitations
 
-- One active `GodotView` per process. Windows stops the engine on unload; Android and iOS keep it alive across detach (cannot restart in the same process).
-- Mac Catalyst and Native AOT are unsupported.
-- Windows IME composition and captured mouse input are not supported yet.
+Keep one active `GodotView` per process. Windows stops the engine when
+the view unloads. Android and iOS keep it running when you detach the
+view and can't restart it in the same process.
+
+Mac Catalyst and Native AOT are unsupported. On Windows, IME composition
+and captured mouse input aren't available yet.
 
 See [MAUI Configuration](/configuration/maui).

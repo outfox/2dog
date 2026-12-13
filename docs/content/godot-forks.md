@@ -9,13 +9,22 @@ keywords: "Godot fork, custom Godot engine, libgodot, local NuGet packages"
 
 If your game uses a custom Godot fork, you can still use 2dog – you just need to fork 2dog, too.
 
-2dog hosts load the engine from native NuGet packages, so installing your fork's editor or export templates does not change the runtime engine. Instead, merge your fork into 2dog's `godot/` submodule, build the native libraries and C# bindings, and point your game's NuGet configuration at the local feeds.
+The doggo will happily build your custom binaries!
 
-## Prerequisites & Checkout
+## Prerequisites and checkout {#prerequisites-checkout}
 
-Install [uv](https://docs.astral.sh/uv/getting-started/installation/), [Nushell](https://www.nushell.sh/), Git LFS, the .NET SDK pinned in [`global.json`](https://github.com/outfox/2dog/tree/HEAD/global.json), and your platform's [Godot build prerequisites](https://docs.godotengine.org/en/stable/engine_details/development/compiling/index.html). Desktop builds target Windows x64, Linux x64, and macOS ARM64.
+Install your platform's [Godot build tools](https://docs.godotengine.org/en/stable/engine_details/development/compiling/index.html)
+and the .NET SDK pinned in [`global.json`](https://github.com/outfox/2dog/tree/HEAD/global.json).
+The build scripts use [uv](https://docs.astral.sh/uv/getting-started/installation/),
+[Nushell](https://www.nushell.sh/) and Git LFS. Desktop builds target
+Windows x64, Linux x64 and macOS ARM64.
 
-On Windows, enable Developer Mode and `git config --global core.symlinks true` before cloning. Then clone with submodules (see the [2dog README](https://github.com/outfox/2dog#readme) for full source-build details):
+On Windows, enable Developer Mode and also enable Git symlinks before cloning.
+The command `git config --global core.symlinks true` changes that default
+for your user account.
+
+Clone 2dog with its submodules so you get the engine patches that allow
+.NET to host Godot.
 
 ```bash
 git clone --recursive https://github.com/outfox/2dog
@@ -25,7 +34,9 @@ git lfs pull
 
 ## Merge Your Engine Changes
 
-Start from the `godot/` submodule commit pinned by 2dog – it carries the `libgodot` patches that let .NET host the engine. Branch from it and merge your fork rather than replacing the submodule:
+Create a branch at the pinned `godot/` commit and merge your engine
+changes into it. Replacing the whole submodule would lose the hosting
+patches. Substitute your fork's URL and branch in the commands below.
 
 ```bash
 git -C godot switch -c my-2dog-fork
@@ -34,19 +45,35 @@ git -C godot fetch my-fork
 git -C godot merge my-fork/my-fork-branch
 ```
 
-Keep `GodotVersion` in the outer [`Directory.Build.props`](https://github.com/outfox/2dog/tree/HEAD/Directory.Build.props) aligned with `godot/version.py` (run `uv run --locked poe sync-versions` if needed). When sharing the fork, push the merged engine branch to your Godot fork and update `.gitmodules` and the submodule pointer in your 2dog fork.
+Compare `godot/version.py` with `GodotVersion` in the outer
+[`Directory.Build.props`](https://github.com/outfox/2dog/tree/HEAD/Directory.Build.props).
+If they differ, run `uv run --locked poe sync-versions`.
 
-## Version & Build Packages
+To share the result, push the merged branch to your engine fork. In
+your 2dog fork, update `.gitmodules` and the submodule pointer.
 
-By default, a local 2dog checkout builds at `TwoDogLocalRevision` (`950`, never published). To give fork packages distinct, named versions instead, set `TwoDogBuildSuffix` in the outer `Directory.Build.props` (or pass `-p:TwoDogBuildSuffix=myfork.1`):
+## Give the packages a distinct version {#version-build-packages}
+
+A local build uses the unpublished revision `950` by default. To recognize
+your packages in a restore log, set `TwoDogBuildSuffix` in the outer
+`Directory.Build.props`.
 
 ```xml
 <TwoDogBuildSuffix>myfork.1</TwoDogBuildSuffix>
 ```
 
-Setting `TwoDogBuildSuffix` opts out of revision `950` and appends the suffix to both `TwoDogVersion` and `NativesVersion` (leaving `GodotVersion` at the engine SDK version). Alternatively, keep local revisions and bump `TwoDogLocalRevision` (for example, `-p:TwoDogLocalRevision=951`) between rebuilds.
+This replaces the local revision with a suffix on `TwoDogVersion` and
+`NativesVersion`. `GodotVersion` stays at the engine SDK version. For a
+single build you can also pass `-p:TwoDogBuildSuffix=myfork.1`.
 
-Run a full build from `2dog/`:
+If you prefer numbered builds, leave the suffix unset and increase
+`TwoDogLocalRevision` each time, for example to `951`.
+
+### Build the engine and bindings
+
+Run this in the 2dog checkout. Build on each operating system you plan
+to ship. Packages for other desktop systems are empty placeholders so
+that a local restore can succeed.
 
 ```bash
 uv run --locked poe build-all
@@ -59,13 +86,16 @@ This builds the editor, Mono glue, C# assemblies, `libgodot` (`editor`/`debug`/`
 | `2dog/packages/` | `2dog`, `2dog.engine`, bindings, integrations, and native packages |
 | `2dog/godot/bin/GodotSharp/Tools/nupkgs/` | `Godot.NET.Sdk`, `Godot.SourceGenerators`, and GodotSharp packages |
 
-::: warning Unbuilt platforms get empty stubs
-`build-all` builds native libraries only for the current OS and packs empty stubs for other desktop platforms so local restore succeeds. Build matching natives on every OS you intend to ship.
-:::
+
 
 ## Configure Local Feeds in Your Game
 
-Use [package source mapping](https://learn.microsoft.com/en-us/nuget/consume-packages/package-source-mapping) and a dedicated `globalPackagesFolder` in your **game's root** `nuget.config` so NuGet cannot fall back to nuget.org or reuse cached public packages:
+In the game directory, create or update `nuget.config`. Replace the
+example paths with your local feeds.
+
+[Package source mapping](https://learn.microsoft.com/en-us/nuget/consume-packages/package-source-mapping)
+selects the feeds for your fork. A separate `globalPackagesFolder` keeps
+NuGet from reusing public packages already in its cache.
 
 ```xml
 <?xml version="1.0" encoding="utf-8"?>
@@ -100,7 +130,9 @@ Add `.packages-local-fork/` to `.gitignore`, and check for `NUGET_PACKAGES` or `
 
 ## Add Hosts & Pin Exact Versions
 
-To scaffold hosts carrying your checkout's package versions, run the CLI from your 2dog checkout inside the **game's root** (rather than `dnx 2dog`, which runs a published tool; see [version pinning](/cli/pinning)):
+For a new host, run the tool from your 2dog checkout with the game
+directory as your working directory. This uses the versions you just
+built. The ordinary `dnx 2dog` command runs a [published tool](/cli/pinning).
 
 ```bash
 dotnet run --project /absolute/path/to/2dog/twodog -- add --generic
@@ -116,7 +148,12 @@ Use `--gdunit`, `--xunit`, or other [host flags](/dnx-2dog#host-flags) as needed
 </PropertyGroup>
 ```
 
-Pin every `2dog.*` `PackageReference` across the game, hosts, and Godot libraries with exact `[$(TwoDogVersion)]` brackets (and `[$(TwoDogNativesVersion)]` for explicit native references), and keep `Sdk="Godot.NET.Sdk/:godot-version:"` in `MyGame.csproj` aligned with the local Godot feed.
+Use exact version ranges in the game, its hosts and any libraries that
+reference Godot. Put `[$(TwoDogVersion)]` on each managed `2dog.*` package
+and `[$(TwoDogNativesVersion)]` on explicit native references.
+
+In `MyGame.csproj`, match `Sdk="Godot.NET.Sdk/:godot-version:"` to the
+version in your local Godot feed.
 
 ## Verify & Iterate
 
@@ -128,19 +165,52 @@ dotnet list MyGame.2dog package --include-transitive
 dotnet run --project MyGame.2dog --no-restore -- --verbose
 ```
 
-Confirm `.nupkg.metadata` under `.packages-local-fork/<id>/<version>/` points to your local feed, and match the startup banner's Godot commit hash against `git -C /absolute/path/to/2dog/godot rev-parse --short HEAD`.
-
-For incremental C++ changes that do not alter exposed APIs or bindings, rebuild from `2dog/` with:
+Check the source in `.packages-local-fork/<id>/<version>/.nupkg.metadata`.
+It should point to the local feed. Compare the startup banner's Godot
+commit with the output of this command.
 
 ```bash
-uv run --locked poe build-local
+git -C /absolute/path/to/2dog/godot rev-parse --short HEAD
 ```
 
-Run `uv run --locked poe build-all` whenever exposed classes, methods, or C# bindings change, or `uv run --locked poe build` to repack existing native outputs. Bump `TwoDogBuildSuffix` or `TwoDogLocalRevision` before rebuilding; if you reuse a version, delete the affected package directories from both `2dog/.packages/` and `.packages-local-fork/` before restoring (`--force-evaluate` does not evict extracted packages).
+### Rebuild after a change
 
-## Troubleshooting Fork Builds
+Bump the suffix or local revision before rebuilding so NuGet sees the new
+package. In the 2dog checkout, choose the build that fits your change.
 
-- **Missing custom GDScript or GDExtension APIs:** verify the resolved packages and startup commit hash. Errors like `Attempt to get non-existent interface function` mean the extension loaded, but the running engine lacks that API – check the merge and rebuild extensions for the same fork and precision.
-- **Missing native method binds (including editor methods):** ensure natives and managed bindings came from the same `build-all`. Editor APIs also require the [Editor variant](/build-variants#editor-variants) (`dotnet run --project MyGame.2dog -c Editor -- --editor`).
-- **Stale behavior after restore:** check effective `nuget.config` paths and evict extracted cache entries before restoring; `--no-restore` will not fix wrong packages.
-- **GDExtension fails to load:** check `.gdextension` paths, target architecture, and bundled native dependencies. If an error already reached the extension's initialization function, the binary loaded fine – debug the API mismatch instead of loader/framework paths.
+| Change | Command |
+| --- | --- |
+| C++ implementation with no exposed API changes | `uv run --locked poe build-local` |
+| Exposed classes, methods or C# bindings | `uv run --locked poe build-all` |
+| Repackage existing native outputs | `uv run --locked poe build` |
+
+## Troubleshooting fork builds
+
+### The game still uses an older engine
+
+Check the feed paths and package metadata first. If you reused a version,
+remove the affected package directories from both `2dog/.packages/` and
+the game's `.packages-local-fork/`, then restore. `--force-evaluate`
+doesn't remove extracted packages. `--no-restore` skips resolution.
+
+### A custom method is missing
+
+Compare the startup hash with your fork's commit. For missing native
+method bindings, rebuild the native and managed packages together with
+`build-all`. Editor methods also need the [editor variant](/build-variants#editor-variants).
+
+```bash
+dotnet run --project MyGame.2dog -c Editor -- --editor
+```
+
+### A GDExtension fails to load
+
+Check library paths in `.gdextension`, the target architecture and the
+native dependencies that shipped with the extension.
+
+If the log says `Attempt to get non-existent interface function`, Godot
+already loaded the extension. Check that the merge includes the required
+API and rebuild the extension for the same fork and precision.
+
+See the [2dog README](https://github.com/outfox/2dog#readme) for additional
+source build instructions.

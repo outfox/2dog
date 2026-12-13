@@ -6,7 +6,18 @@ tagline: "Learn how to teach your coding agent to work with a live Godot game."
 
 # `2dog skill`
 
-Writes the REPL working guide for coding agents (covering [`2dog repl exec`](/cli/repl), globals, `$` paths, engine-thread timing, per-frame handlers, and multi-agent sessions). Re-run after updating `2dog` to refresh; unchanged files are not rewritten. `2dog new --repl` and `2dog add --repl` write the Claude skill automatically, and `:help agents` prints the same text inside a REPL.
+To give a coding agent instructions for working with a running game,
+run `dnx 2dog skill --codex` for Codex or `dnx 2dog skill` for Claude Code.
+To read the guide yourself, enter `:help agents` at the REPL prompt.
+
+The guide covers [running code](/cli/repl), selecting nodes, timing work
+between frames and sharing a host across agent sessions.
+
+`2dog new --repl` and `2dog add --repl` already write the Claude skill.
+Run the command again after updating the tool to refresh the guide.
+Unchanged files stay untouched.
+
+## Command syntax
 
 ```bash
 2dog skill [path] [options]

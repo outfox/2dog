@@ -6,21 +6,38 @@ tagline: "Learn why spaces in project names break publishing, and how to avoid i
 
 # Project Names With Spaces Break Publish
 
-An upstream .NET SDK bug causes `dotnet publish` to silently drop a *referenced* project's NuGet packages when that project's name (`PackageId`, `AssemblyName`, or `.csproj` filename) contains a space. Every 2dog web publish hits this.
+If `2dog add` stops because the game project name contains spaces, rename
+the .NET project before adding hosts. Your game can still appear as
+"Fast Dragon" in Godot.
 
-The publish output includes the game's DLL, but omits its NuGet dependencies from `_framework`, causing a startup crash:
+## Rename the .NET project {#what-2dog-does}
+
+Close Godot and run this command in the game directory if you haven't
+added any hosts yet.
+
+```bash
+dnx 2dog add --rename FastDragon
+```
+
+The tool renames `Fast Dragon.csproj` to `FastDragon.csproj` and updates the
+solution and `project/assembly_name` in `project.godot`. It leaves the
+display name (`config/name`) alone. For new games, `dnx 2dog new` drops the
+spaces automatically.
+
+## Why the game builds but fails after publishing
+
+If the game DLL is present but one of its dependencies is missing from
+`_framework`, you may see this at startup.
 
 ```text
 System.IO.FileNotFoundException: Could not load file or assembly
 'Newtonsoft.Json, Version=13.0.0.0, ...'
 ```
 
-Godot often generates spaced names (for example, `Fast Dragon.csproj` for "Fast Dragon"). Stock Godot exports avoid the bug because the game is published as the *root* project, whereas 2dog hosts reference the game project.
-
-## What 2dog Does
-
-- `dnx 2dog add` refuses to scaffold hosts for a spaced .NET name and offers to rename it interactively or via `dnx 2dog add --rename NewName`. Only the .NET identity changes (the `.csproj` filename, `[dotnet] project/assembly_name` in `project.godot`, and the solution reference); Godot's display name (`config/name`) keeps its spaces.
-- `dnx 2dog new` strips spaces automatically and prints a notice.
+A .NET SDK bug can leave out a referenced project's NuGet dependencies
+when its `PackageId`, `AssemblyName` or project filename contains whitespace.
+A 2dog host references the game this way. Stock Godot publishes the game
+as the root project, so the same project can export successfully there.
 
 ## Fixing an Affected Project by Hand
 

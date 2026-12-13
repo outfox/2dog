@@ -7,7 +7,9 @@ keywords: "Godot double precision C#, 2dog build variants, TwoDogVariant, Godot 
 
 # Build Variants
 
-2dog selects the native Godot variant from your .NET build configuration:
+Use Debug while developing and Release when publishing. For desktop
+tests or tools that call the Godot editor API, choose Editor. 2dog picks
+the native engine build to match your .NET configuration.
 
 | .NET configuration | `TwoDogVariant` | Use |
 |--------------------|-----------------|-----|
@@ -15,11 +17,23 @@ keywords: "Godot double precision C#, 2dog build variants, TwoDogVariant, Godot 
 | **Release** | `release` | Optimized production runtime |
 | **Editor** | `editor` | `TOOLS_ENABLED`: editor APIs, import plugins, and `[Tool]` scripts |
 
-Every variant also comes in [double precision](#double-precision); `TwoDogVariant` stays the same.
+## Selecting a variant
 
-## Selecting a Variant
+From a desktop host directory, choose the configuration on the command
+line. You don't need extra packages for a different desktop variant.
 
-`TwoDogVariant` defaults to `debug` in Debug, `editor` in Editor, and `release` in Release and other configurations. Override it explicitly in your host `.csproj` when needed:
+```bash
+dotnet run -c Debug
+dotnet publish -c Release
+```
+
+For a test project that uses the editor API, run `dotnet test -c Editor`.
+
+### Override the default
+
+If a custom configuration needs the debug engine, set `TwoDogVariant`
+in the host project. An explicit setting wins over the configuration.
+Unrecognized configurations otherwise use `release`.
 
 ```xml
 <Project Sdk="Microsoft.NET.Sdk">
@@ -35,46 +49,73 @@ Every variant also comes in [double precision](#double-precision); `TwoDogVarian
 </Project>
 ```
 
-Desktop platform meta-packages include all three variants, so no extra package references are required. Without an explicit override, select the variant through the build configuration:
+Web hosts use `TwoDogWebVariant`. The `2dog.browser-wasm` package restores
+both debug and release builds and requires both at build time.
+Web, Android, iOS and mobile MAUI targets support Debug and Release.
+They can't load the editor engine.
 
-```bash
-dotnet run -c Debug
-dotnet publish -c Release
-dotnet test -c Editor
-```
+## Double precision
 
-Web hosts use `TwoDogWebVariant` with the same configuration mapping (`2dog.browser-wasm` restores both `debug` and `release` natives; missing payloads fail the build). Web, Android, iOS, and mobile MAUI targets do not support the `editor` variant – use `Debug` or `Release`, or explicitly set a supported variant.
+For large worlds, choose double precision across the game and its hosts.
+You can still use the same build configurations.
 
-See [Configuration](/configuration) for full property and package details.
-
-## Double Precision
-
-Reference `2dog.engine.double` in the host and `2dog.godotsharp.double` in every game or library using Godot APIs (plus `2dog.godotsharp.editor.double` for Editor builds). Rebuild all Godot-dependent projects against the matching bindings – single- and double-precision types cannot be mixed.
-
-```xml
-<PackageReference Include="2dog.engine.double" Version=":2dog-version:" />
-```
-
-Integration packages that do not expose precision-dependent ABIs keep their ordinary names: `2dog.avalonia`, `2dog.blazor`, `2dog.qt`, `2dog.xunit`, `2dog.nunit`, `2dog.repl`, `2dog.android`, `2dog.ios`, and `2dog.maui`. `2dog.gdunit` becomes `2dog.gdunit.double`. Native dependencies are selected automatically; if referenced explicitly, append `.double` to the full package ID (for example, `2dog.win-x64.release.double`).
-
-::: danger GDExtensions + Double Precision
-Use only GDExtensions compiled for the same precision as the engine. In double precision, vectors and other math types use 64-bit floats, so mismatched extensions corrupt data.
+::: warning Match your editor and extensions
+Use a double-precision editor and rebuild your GDExtensions for double
+precision. A mismatched extension can corrupt data because the engine
+uses 64-bit components in vectors and other math types.
 :::
 
-## Editor Variants
+For a new desktop project, select the precision when creating it.
 
-The `editor` variant enables editor APIs in desktop hosts. To launch the interactive editor and initialize editor singletons such as `EditorInterface`, pass `--editor`:
+```bash
+dnx 2dog new MyGame --generic --double-precision
+```
+
+### Set up packages manually
+
+Rebuild every project that uses Godot APIs against matching bindings.
+Use these packages in place of their single-precision counterparts.
+
+| Project | Double-precision package |
+| --- | --- |
+| Host | `2dog.engine.double` |
+| Game and C# libraries using Godot | `2dog.godotsharp.double` |
+| Editor API code | `2dog.godotsharp.editor.double` |
+| GdUnit tests | `2dog.gdunit.double` |
+
+The other UI, mobile, REPL and C# test integrations keep their regular
+package names. 2dog selects native dependencies automatically. For a direct
+native reference, append `.double` to the full name, for example
+`2dog.win-x64.release.double`.
+
+## Editor variants
+
+To open the editor regularly, use the [Editor host](/hosts/editor). To
+open it once from the generic host, select the Editor configuration and
+pass `--editor` to Godot.
 
 ```bash
 dotnet run --project MyGame.2dog -c Editor -- --editor
 ```
 
-The generic host passes its arguments to Godot unchanged, so it opens the editor only when you pass `--editor`, and its frame loop then pumps the editor's main loop. The [Editor host](/hosts/editor) always opens the editor and builds in the Editor configuration by default. Custom hosts must continue pumping the engine loop and must not assume a game scene is active in editor mode.
+The configuration makes the editor API available. The flag opens the
+editor and initializes singletons such as `EditorInterface`. A custom
+host still needs to advance the main loop, even when no game scene is
+active. See [C# Docs in the Inspector](/configuration/new-tricks/inspector-docs)
+to add tooltips.
 
-2dog editor hosts show the XML docs and `[Description]` attributes of C# exports as inspector tooltips; see [C# Docs in the Inspector](/configuration/new-tricks/inspector-docs).
+### Export from an editor host
 
-Resource import runs separately at build time; see [Resource Import](/import-tool). The embedded editor's export dialog edits the presets used by `dotnet publish`, but cannot build playable executables directly – **Export Project**, **Export All**, one-click deploy, and `--export-release`/`--export-debug` are disabled inside a host. PCK/ZIP and patch exports remain available for resource-only packs; see [Pack export](/import-tool#pack-export).
+Use the export dialog to edit presets. Run `dotnet publish` to build the
+playable game. The embedded editor disables **Export Project**, **Export
+All**, one-click deploy and the `--export-release` and `--export-debug`
+commands.
+
+[Resource import](/import-tool) runs separately during the build. You can
+still export PCK, ZIP and patch files for [resource packs](/import-tool#pack-export).
 
 ## Experimental WebGPU
 
-See [New Tricks: WebGPU](/configuration/new-tricks/webgpu) for supported targets, desktop and browser setup, fallback behavior, adapter/shader limits, and source builds. For web renderer selection and shader baking, see [Forward+ and Mobile on the web](/configuration/new-tricks/web-renderers).
+See [WebGPU](/configuration/new-tricks/webgpu) for driver support and
+[Forward+ and Mobile on the web](/configuration/new-tricks/web-renderers)
+for renderer selection and shader baking.

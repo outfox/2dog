@@ -6,13 +6,62 @@ tagline: "Learn how to configure GdUnit runs, limits and test artifacts."
 
 # GdUnit Configuration
 
-Set properties in `MyGame.gdunit/MyGame.gdunit.csproj`, which references `2dog.gdunit` (or `2dog.gdunit.double` for double precision). The package bundles a pinned official GdUnit runtime plus the engine and editor-tool dependencies needed for private imports – no separate GdUnit addon is required.
+Use `dnx 2dog add --gdunit` to create a [GdUnit host](/hosts/gdunit).
+Keep the empty `.gdignore` file in `MyGame.gdunit/` so Godot skips the
+test resources when you open the game.
 
-[Global settings](/configuration#properties) control `GodotProjectDir`, analyzers, and [native variant](/build-variants) (`Debug`, `Release`, or `Editor`). The host always runs headlessly and disables standard game import and pack export because each run imports its own private stage. Keep an empty `.gdignore` in `MyGame.gdunit/` so the game ignores test resources.
+The host imports a private copy for each run. It runs headlessly and
+disables the normal game import and pack export. The `2dog.gdunit`
+package includes GdUnit and the tools needed for the import.
+For double precision, choose `2dog.gdunit.double`.
+
+## Select the runner
+
+Run `dotnet test --project MyGame.gdunit` from the game directory.
+If the root [`global.json`](/testing/#test-runners) doesn't select
+Microsoft.Testing.Platform, run `dotnet test` inside `MyGame.gdunit/`.
+
+The generated local `global.json` selects Microsoft.Testing.Platform and
+the .NET 10 SDK with `rollForward` set to `latestFeature`.
+
+## Execution options
+
+Configure `GdUnitOptions` in `Program.cs`:
+
+| Property | Default | Purpose |
+| --- | --- | --- |
+| `ProjectPath` | Required | Directory containing `project.godot` |
+| `TestRoots` | `tests` | Test directories relative to the game |
+| `ArtifactsDirectory` | Host output `TestResults/gdunit` | Parent directory for staged projects and logs |
+| `ProjectAssemblyDirectory` | Host output | Directory holding built game assemblies and dependencies |
+| `ImportTimeout` | 2 minutes | Timeout for the separate import process (must be positive) |
+| `SessionTimeout` | 5 minutes | Timeout for one embedded session (must be positive) |
+
+For tests inside a host, include the folder in the path, for example
+`MyGame.gdunit/tests`. Test roots must be inside the game. They can sit
+under a `.gdignore` folder, but nested ignored folders remain excluded.
+
+The private copy contains the targets of file symlinks. Directory symlinks
+aren't supported.
+
+## Artifacts
+
+Each request writes to a fresh subdirectory under `ArtifactsDirectory` and retains it for inspection:
+
+| Artifact | Contents |
+| --- | --- |
+| `project/` | Writable staged game copy, selected tests, pinned GdUnit runtime, and bridge |
+| `import.log` | Resource import helper output |
+| `godot.log` | Embedded engine native log |
+| `events.json` | Serialized discovery, lifecycle, and result events |
+
+For session hook reports, look in `project/twodog_test_host/reports/`.
+On Windows, keep `ArtifactsDirectory` short to avoid path length errors.
 
 ## Manual setup
 
-For manual setup without `2dog add --gdunit`, create `MyGame.gdunit/MyGame.gdunit.csproj`:
+If you're adding tests to an existing .NET project by hand, use this
+project file as a starting point.
 
 ```xml
 <Project Sdk="Microsoft.NET.Sdk">
@@ -33,38 +82,23 @@ For manual setup without `2dog add --gdunit`, create `MyGame.gdunit/MyGame.gduni
 </Project>
 ```
 
-For C# or mixed games, add a `<ProjectReference Include="../MyGame.csproj" />` and exclude `MyGame.gdunit/**` from the game's compile glob. Wire `Program.cs` with `TestApplication.CreateBuilderAsync`, `builder.AddSelfRegisteredExtensions(args)` (generated in `RootNamespace`), and `builder.AddGdUnit(new GdUnitOptions { ProjectPath = project, TestRoots = ["MyGame.gdunit/tests"] })`.
+For games with C# code, add a `ProjectReference` to `../MyGame.csproj`.
+Exclude `MyGame.gdunit/**` from the game's C# compilation.
 
-## Select the runner
+In `Program.cs`, create the builder with `TestApplication.CreateBuilderAsync`.
+Import the namespace named by `RootNamespace` for the generated extension
+methods. After resolving the game directory as `project`, register the
+extensions and your test folder.
 
-The host uses Microsoft.Testing.Platform (MTP) on .NET 10. See [Test runners](/testing/#test-runners) for root `global.json` setup; generated hosts also include a local `MyGame.gdunit/global.json` pinning SDK `10.0.100` (`rollForward: latestFeature`) and `"test": { "runner": "Microsoft.Testing.Platform" }`. Run `dotnet test MyGame.gdunit` from the project root, or from `MyGame.gdunit/` if your root `global.json` does not select MTP.
+```csharp
+builder.AddSelfRegisteredExtensions(args);
+builder.AddGdUnit(new GdUnitOptions
+{
+    ProjectPath = project,
+    TestRoots = ["MyGame.gdunit/tests"]
+});
+```
 
-## Execution options
-
-Configure `GdUnitOptions` in `Program.cs`:
-
-| Property | Default | Purpose |
-| --- | --- | --- |
-| `ProjectPath` | Required | Directory containing `project.godot` |
-| `TestRoots` | `tests` | Test directories relative to the game |
-| `ArtifactsDirectory` | Host output `TestResults/gdunit` | Parent directory for staged projects and logs |
-| `ProjectAssemblyDirectory` | Host output | Directory holding built game assemblies and dependencies |
-| `ImportTimeout` | 2 minutes | Timeout for the separate import process (must be positive) |
-| `SessionTimeout` | 5 minutes | Timeout for one embedded session (must be positive) |
-
-Include nested host folders in `TestRoots` (e.g. `MyGame.gdunit/tests`). Roots must stay inside the source game and may live under a `.gdignore` folder; nested `.gdignore` trees inside a root stay excluded. Symlinked files stage as copies of their targets; symlinked directories are unsupported.
-
-## Artifacts
-
-Each request writes to a fresh subdirectory under `ArtifactsDirectory` and retains it for inspection:
-
-| Artifact | Contents |
-| --- | --- |
-| `project/` | Writable staged game copy, selected tests, pinned GdUnit runtime, and bridge |
-| `import.log` | Resource import helper output |
-| `godot.log` | Embedded engine native log |
-| `events.json` | Serialized discovery, lifecycle, and result events |
-
-GdUnit session-hook reports live under `project/twodog_test_host/reports/`. On Windows, keep `ArtifactsDirectory` short for deeply nested repos to avoid path-length failures.
-
-See the [GdUnit host guide](/hosts/gdunit) for scaffolding and [Testing with GdUnit](/testing/gdunit) for execution and filtering behavior.
+See [global settings](/configuration#properties) for the game directory
+and engine variant. See [Testing with GdUnit](/testing/gdunit) to select
+individual tests.

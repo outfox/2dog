@@ -6,17 +6,16 @@ tagline: "Find your way to the familiar GodotSharp API, right inside 2dog."
 
 # GodotSharp
 
-2dog exposes the standard GodotSharp C# API in both game and host projects,
-along with [`Godot.GodotInstance`](/api/godot-instance) for embedded hosting.
+Use the same `Godot` namespace in your C# game scripts and in your .NET
+host. You can load scenes, add nodes and connect signals from either.
+Your game can still include GDScript.
 
-**Package:** `2dog.godotsharp` (pulled transitively by `2dog.engine`; Editor APIs are in `2dog.godotsharp.editor`)  
-**Namespace:** `Godot`
+The host receives `2dog.godotsharp` through `2dog.engine`. For editor
+APIs, reference `2dog.godotsharp.editor` and select the
+[editor variant](/build-variants#editor-variants).
 
-Use Godot nodes, scenes, resources, and signals from C# as in stock Godot.
-GDScript remains supported inside game projects.
-
-::: info Official Godot documentation
-For GodotSharp scripting guides and full engine type documentation, see the
-[Godot C# documentation](https://docs.godotengine.org/en/stable/tutorials/scripting/c_sharp/)
-and the [Godot class reference](https://docs.godotengine.org/en/stable/classes/).
-:::
+For Godot types, see the
+[C# scripting guide](https://docs.godotengine.org/en/stable/tutorials/scripting/c_sharp/)
+and [class reference](https://docs.godotengine.org/en/stable/classes/).
+For host lifecycle events, 2dog adds
+[`Godot.GodotInstance`](/api/godot-instance).

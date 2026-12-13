@@ -6,7 +6,9 @@ tagline: "Learn how to get help for 2dog and each of its commands."
 
 # `2dog help`
 
-Prints top-level usage or help for a single verb (equivalent to `2dog <verb> --help`). Running `2dog` alone prints version info and usage.
+Run `dnx 2dog help` to list the commands. For the options of one command,
+use `dnx 2dog help add` or `dnx 2dog add --help`. Running `2dog` alone
+also prints the version.
 
 ```bash
 2dog help [verb]

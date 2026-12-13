@@ -6,11 +6,14 @@ tagline: "Found a problem? See the known issues and how to work around them."
 
 # Known Issues
 
-2dog is early-stage software. These pages track current limitations and their workarounds:
+Find the symptom that matches your project. For a failed build or restore,
+start with [Troubleshooting](/troubleshooting).
 
-- **[Single Godot Instance](/known-issues/single-instance):** one instance per assembly load context at a time; sequential restart is supported and isolated concurrent hosting is experimental.
-- **[xUnit Test Discovery](/known-issues/xunit-discovery):** Godot types in `[MemberData]` crash discovery because the engine has not started yet.
-- **[GD.Print in Tests](/known-issues/gd-print-output):** `GD.Print` output is hidden by default under `dotnet test`.
-- **[Spaced Project Names](/known-issues/spaced-project-names):** whitespace in the game's .NET name causes `dotnet publish` to silently drop its NuGet dependencies (upstream .NET SDK bug); `dnx 2dog add --rename` fixes it.
+| Symptom | What to try |
+| --- | --- |
+| The published game can't find a NuGet assembly | [Check for spaces in the project name](./spaced-project-names) |
+| Starting a second engine throws an exception | [Finish shutting down the first engine](./single-instance) |
+| xUnit crashes before running any tests | [Move Godot objects out of test data](./xunit-discovery) |
+| `dotnet test` hides `GD.Print` messages | [Run the test host directly](./gd-print-output) |
 
-Found an unlisted issue? [Open an issue on GitHub](https://github.com/outfox/2dog/issues).
+[Report a different issue on GitHub](https://github.com/outfox/2dog/issues).

@@ -7,11 +7,15 @@ keywords: "Godot web export C#, Godot HTML5 export C#, WebGPU, browser-wasm"
 
 # Web
 
-The Web host is a `browser-wasm` host that runs Godot and your C# game in a browser as a static site with no server-side code.
+Publish your Godot game as a static website. The browser runs both Godot
+and your C# code. You can upload the result to a host that serves ordinary
+HTML files.
 
-## Use It
+## Play your game locally {#use-it}
 
-Run from your Godot project directory (accept `wasm-tools` if offered), then open the printed URL:
+Run these commands from the folder containing `project.godot`. Accept the
+offer to install `wasm-tools` if prompted. Replace `MyGame.web` with the
+host folder that 2dog creates.
 
 ```bash
 dnx 2dog add --web
@@ -19,36 +23,59 @@ dotnet publish MyGame.web
 dnx dotnet-serve -- -d dist/MyGame.web
 ```
 
-Game output appears in the browser console.
+Open the URL printed by `dotnet-serve`. Your main scene should appear in
+the browser. Look in the browser console for game output.
 
-## Customize It
+## Change the page {#customize-it}
 
-Edit `MyGame.web/wwwroot/` to customize the page, then republish. GDExtensions need a single-threaded WebAssembly side module under `web` in `.gdextension` (no `EM_ASM` or `EM_JS`).
+Edit the files in `MyGame.web/wwwroot/` and publish again. The next publish
+replaces changes made directly in `dist/`.
 
-## Publish It
+## Put the game online {#publish-it}
 
-Upload `dist/MyGame.web/` to any static web host. See [Precompression](/configuration/web#precompression) for Brotli/gzip settings to match your server. Only [multithreading](#multithreading) requires cross-origin isolation headers.
+Upload the contents of `dist/MyGame.web/` to your web host. Keep
+`index.html` at the root of the site. Check [compression settings](/configuration/web#precompression)
+if your host has an upload limit or players face long downloads.
+
+The default build uses a single thread and WebGL 2 with Godot's
+[Compatibility renderer](https://docs.godotengine.org/en/stable/tutorials/rendering/renderers.html).
+For Forward+ or Mobile, [select WebGPU and bake shaders](/configuration/new-tricks/web-renderers).
 
 ## Multithreading
 
-::: warning Experimental
-.NET 10 marks its multithreaded browser runtime as experimental.
-:::
+If your game uses `System.Threading` or `WorkerThreadPool`, you can run
+`Main` and Godot's loop on a web worker. The .NET 10 multithreaded browser
+runtime is experimental. It requires cross-origin isolation and doesn't
+support WebXR.
 
-Scaffold a threaded host with `dnx 2dog add --web --web-threads` (or enable `WasmEnableThreads`; see [Web Configuration](/configuration/web)). One project can ship threaded and single-threaded hosts side by side.
+For a new host, run `dnx 2dog add --web --web-threads`. In an existing
+host, set `WasmEnableThreads` to `true` in the [web project](/configuration/web).
+You can keep separate threaded and single-threaded hosts for the same game.
 
-`Main` and Godot's main loop run on a Web Worker, enabling `System.Threading` and `WorkerThreadPool`. Serve cross-origin isolated with COOP/COEP headers:
+Publish again, then serve the site with these two response headers. Set
+the same headers on your production server.
 
 ```bash
-dnx dotnet-serve -- -d dist/MyGame.web -h "Cross-Origin-Opener-Policy: same-origin" -h "Cross-Origin-Embedder-Policy: require-corp"
+dnx dotnet-serve -- -d dist/MyGame.web \
+  -h "Cross-Origin-Opener-Policy: same-origin" \
+  -h "Cross-Origin-Embedder-Policy: require-corp"
 ```
-
-The threaded engine has no WebXR. GDExtensions need `-pthread` side modules under `web.wasm32.threads`, cannot export `thread_local` variables, and are never unloaded.
 
 ## Limitations
 
-- Single-threaded by default unless [multithreading](#multithreading) is enabled.
-- Defaults to WebGL 2 with Godot's [Compatibility renderer](https://docs.godotengine.org/en/stable/tutorials/rendering/renderers.html). For experimental WebGPU, Forward+, and Mobile renderers, see [WebGPU](/configuration/new-tricks/webgpu) and [Web Renderers](/configuration/new-tricks/web-renderers).
-- Audio, fullscreen, and XR follow browser permission and user-gesture rules.
+Browsers may require a user gesture or permission before playing audio,
+entering fullscreen or starting an XR session. Use [WebXR](/hosts/webxr)
+for immersive VR or AR. To put the game inside a Razor component, use
+[Blazor](/hosts/blazor).
 
-For VR/AR, use [WebXR](/hosts/webxr). For Razor components, use [Blazor](/hosts/blazor). See [Web Configuration](/configuration/web).
+### GDExtensions
+
+Build each extension as a WebAssembly side module. Choose its entry in
+`.gdextension` to match the host.
+
+| Host | Entry | Build requirements |
+| --- | --- | --- |
+| Single-threaded | `web` | Single-threaded module without `EM_ASM` or `EM_JS` |
+| Threaded | `web.wasm32.threads` | Compile with `-pthread` and don't export `thread_local` variables |
+
+Threaded builds keep the extension loaded for the life of the game.

@@ -6,9 +6,26 @@ tagline: "Learn how to bring your project's 2dog packages up to date."
 
 # `2dog update`
 
-Sets the project's managed 2dog packages, native packages, and `Godot.NET.Sdk` to the running tool's versions, then runs `dotnet restore` if any files changed. Running an older tool can downgrade all three; newer companion packages such as Avalonia keep their versions. When moving to an older Godot line, open the project in the matching editor and verify game code and assets.
+Preview the package changes from the directory containing `project.godot`.
+Commit or stash any tracked changes before applying the update. The tool
+requires a clean working tree unless you pass `--allow-dirty`.
 
-Requires a clean Git working tree for tracked files unless `--allow-dirty` is passed.
+```bash
+dnx 2dog update --dry-run
+```
+
+If the plan looks right, run `dnx 2dog update`. It aligns the managed
+packages, native packages and `Godot.NET.Sdk` with the running tool. If
+files changed, it runs `dotnet restore`.
+
+### Moving to an older version
+
+Running an [older tool](/cli/pinning) can downgrade all three sets of
+packages. Newer companion packages such as Avalonia keep their versions.
+When moving to an older Godot line, open the game in the matching editor
+and check your scripts and assets.
+
+## Command syntax
 
 ```bash
 2dog update [path] [options]
@@ -32,11 +49,27 @@ Requires a clean Git working tree for tracked files unless `--allow-dirty` is pa
 
 Also accepts the [global and output options](/dnx-2dog#global-options). There is no `--to` flag; [pin the tool version](/cli/pinning) instead.
 
-Package updates do not require workloads or the Android SDK. When the project has hosts that use .NET workloads (browser, Android, MAUI, or iOS), interactive runs can offer [`dotnet workload update`](https://learn.microsoft.com/dotnet/core/tools/dotnet-workload-update), which updates all installed workloads for that SDK. `--no-restore` skips the offer; `--dry-run` never checks or changes workloads.
+### Update workloads separately
+
+You can update packages without the Android SDK or any .NET workloads.
+For browser, Android, MAUI and iOS projects, the interactive tool may also
+offer to run [`dotnet workload update`](https://learn.microsoft.com/dotnet/core/tools/dotnet-workload-update).
+This updates all installed workloads for that SDK.
+
+Use `--no-restore` to skip the offer. A dry run skips workload checks and
+installation entirely.
 
 ## Change the .NET version
 
-The game's target framework defines the project's .NET version; hosts may target the same or a newer version, never an older one. `--dotnet` updates the target frameworks of the game and every host, host `global.json` SDK pins, and Blazor ASP.NET Core packages. .NET 11 browser hosts switch to `Microsoft.NET.Sdk.WebAssembly`. Root `global.json` is never edited; if its pin cannot build the new target, `2dog update` reports what to change. For MAUI hosts, update `TwoDogMauiVersion` manually.
+To move your game and its hosts together, use `dnx 2dog update --dotnet 11`.
+Hosts can target the game's .NET version or a newer one.
+
+The tool changes target frameworks, host SDK pins and Blazor's ASP.NET
+Core packages. Browser hosts on .NET 11 use `Microsoft.NET.Sdk.WebAssembly`.
+
+Check the root `global.json` separately. If its SDK can't build the new
+target, 2dog tells you what to change and leaves the file alone. For MAUI,
+update `TwoDogMauiVersion` manually.
 
 ## Examples
 

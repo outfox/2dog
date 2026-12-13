@@ -6,45 +6,56 @@ tagline: "Learn how to keep your game, hosts and tests in one tidy solution."
 
 # Project Layout
 
-In the recommended 2dog layout, the folder containing `project.godot` is your .NET solution root. Hosts and published artifacts sit in `.gdignore` subfolders, so your Godot project stays intact while your solution builds everything together.
+Open the folder containing `project.godot` in Godot and the `.slnx` file
+in your .NET IDE. Keep scenes and game scripts in the game project.
+Put code that starts the game on a particular platform in its [host](/hosts/).
 
-## A typical 2dog / Godot project
+## A typical 2dog project {#a-typical-2dog-godot-project}
 
 <ConceptDiagram name="layout" />
 
 ![Illus. Moritz Voss: a white anthro dog in a hacker hoodie and their blue robot dog checking a trail map](img/2dog-trail-map.png)
-*"So this is where everything is. Easy!"*
 
-## Stays 100% Godot compatible
+## What Godot sees {#stays-100-godot-compatible}
 
-`MyGame.csproj` remains the single Godot C# project for scripts, source generators, `Godot.NET.Sdk`, and browser bootstrap code. Open `MyGame/` in the Godot :godot-version: .NET editor as usual – `.gdignore` keeps every host folder and `dist/` invisible to the editor, importer, and exporter.
+`MyGame.csproj` holds your C# scripts and references `Godot.NET.Sdk`. The
+game project also runs the source generators and includes the browser
+startup code. It excludes host folders when compiling scripts.
 
-Each host sits one level below `project.godot` with `<GodotProjectDir>..</GodotProjectDir>`, which embeds the project path for runtime lookup and [automatic resource import](/import-tool). `MyGame.csproj` excludes host subdirectories from its default compile globs so game and host code never cross-compile.
+Each host folder and `dist/` contains a `.gdignore` file. Godot skips these
+directories when it scans, imports and exports your project. You can keep
+working in the Godot :godot-version: .NET editor.
 
-::: info Published output in `dist/`
-Published builds write to `dist/` (hidden from Godot via `dist/.gdignore`). Desktop [publish profiles](/configuration#publish-profiles) (`win-x64`, `linux-x64`, `osx-arm64`, `win-x64-msix` in `MyGame.2dog/Properties/PublishProfiles/`, also shown in Visual Studio's Publish dialog) clean and write to `dist/MyGame.2dog/<platform>/`; web publishes write static sites to `dist/MyGame.web/`.
-:::
+## Run and publish {#run-publish}
 
-## Run & Publish
+Run these commands from the solution root for the hosts you've added.
 
-Every host is a standard .NET project in `MyGame.slnx` (see [Hosts](/hosts/) for all host types):
+| Task | Command |
+| --- | --- |
+| Open a desktop window | `dotnet run --project MyGame.2dog` |
+| Run all tests | `dotnet test` |
+| Run the xUnit project | `dotnet test --project MyGame.xunit` |
+| Publish for Windows | `dotnet publish MyGame.2dog -p:PublishProfile=win-x64` |
+| Publish a website | `dotnet publish MyGame.web` |
 
-| Task | Command | Output |
-|------|---------|--------|
-| Run desktop host | `dotnet run --project MyGame.2dog` | Interactive window |
-| Run all tests | `dotnet test` (or `dotnet test --project MyGame.xunit`) | MTP test results |
-| Publish desktop profile | `dotnet publish MyGame.2dog -p:PublishProfile=win-x64` | `dist/MyGame.2dog/win-x64/` |
-| Publish web build | `dotnet publish MyGame.web` | `dist/MyGame.web/` |
+The website goes in `dist/MyGame.web/`. Desktop profiles clean their target
+folder before writing to `dist/MyGame.2dog/<platform>/`. Keep your own
+files outside that folder.
 
-## Generating This Layout
+Choose a [publish profile](/configuration#publish-profiles) in Visual Studio
+or look in `MyGame.2dog/Properties/PublishProfiles/`. The desktop profiles
+are `win-x64`, `linux-x64`, `osx-arm64` and `win-x64-msix`.
 
-```bash
-cd path/to/MyGame && dnx 2dog add   # add hosts around an existing Godot project
-dnx 2dog new MyGame                 # create a new game and hosts together
-```
+## Create this layout {#generating-this-layout}
 
-See [`dnx 2dog add`](/cli/add), [`dnx 2dog new`](/cli/new), and the [CLI reference](/dnx-2dog) for all host and build options.
+For an existing game, run [`dnx 2dog add`](/cli/add) in the game folder.
+For a new project, run [`dnx 2dog new MyGame`](/cli/new) in the parent folder.
+Both commands let you [choose hosts](/dnx-2dog#host-flags).
 
-## Custom Layouts
+## Custom layouts
 
-An existing .NET app can host a Godot project from any relative or configured `GodotProjectDir`. Prefer the standard layout unless your repository structure needs them separated.
+If your app lives elsewhere in the repository, set `GodotProjectDir` in the
+host project to the path to the folder containing `project.godot`. The
+default is `..` because generated hosts sit one level below the game.
+2dog uses this path to [import resources](/import-tool) and find the
+project at runtime.

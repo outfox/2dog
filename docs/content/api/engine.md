@@ -6,14 +6,47 @@ tagline: "Learn how to configure, start and run Godot from your own .NET code."
 
 # `twodog.Engine`
 
-Configures, starts, and owns one embedded Godot instance.
+Use `twodog.Engine` from the `2dog.engine` package to run Godot in your
+.NET app. It owns one instance from startup until shutdown.
+
+## Run a desktop game {#example}
+
+Create the engine once, start it and call `Update()` for each frame.
+When the player closes the window, `Update()` returns `false`. Leaving
+the `using` scope releases the engine.
+
+```csharp
+using Godot;
+using Engine = twodog.Engine;
+
+internal static class Program
+{
+    [STAThread]
+    private static void Main(string[] args)
+    {
+        using var engine = new Engine("MyGame", args: args);
+        engine.Start();
+
+        while (engine.Update())
+        {
+            // One frame has completed.
+        }
+    }
+}
+```
+
+The [generic host](/hosts/generic) includes this loop. Pass standard
+[Godot arguments](https://docs.godotengine.org/en/stable/tutorials/editor/command_line_tutorial.html)
+through `args`. For example, use `--headless` to run without a display,
+`--audio-driver Dummy` to silence audio or `--rendering-driver opengl3`
+to select OpenGL. If your app doesn't
+need to control individual frames, call [`Run()`](#run) after `Start()`.
+
+## Type declaration
 
 ```csharp
 public class Engine : IDisposable, IAsyncDisposable
 ```
-
-**Package:** `2dog.engine`  
-**Namespace:** `twodog`
 
 ## Constructor
 
@@ -27,7 +60,9 @@ public Engine(string project, string? path = null, params string[] args)
 | `path`    | Directory containing `project.godot`; omit for automatic content resolution |
 | `args`    | Additional Godot command-line arguments, passed unchanged |
 
-When `path` is `null`, desktop hosts call [`ResolveContent()`](#resolvecontent) and browser hosts load the web pack. Relative paths resolve against the working directory at construction time.
+Omit `path` to let a desktop host call [`ResolveContent()`](#resolvecontent).
+A browser host loads the web pack. Relative paths use the working
+directory at the time you create the engine.
 
 ## Properties
 
@@ -38,7 +73,11 @@ public bool CaptureErrors { get; init; }
 public GodotErrorLog Errors { get; }
 ```
 
-Set `CaptureErrors = true` before `Start()` to collect native Godot errors and warnings in `Errors` (`twodog.GodotErrorLog`). Defaults to `false`. Enabling it in a browser throws `PlatformNotSupportedException` from `Start()`. [Testing fixtures](/api/fixture-base#errors) enable it automatically.
+Set `CaptureErrors` to `true` before `Start()` to collect Godot errors and
+warnings in `Errors`. It defaults to `false`. [Test fixtures](/api/fixture-base#errors)
+turn it on automatically.
+
+Leave it off in browsers. Otherwise `Start()` throws `PlatformNotSupportedException`.
 
 ### `Tree`
 
@@ -54,7 +93,9 @@ Returns the active scene tree while the engine is running.
 public string? NativePath { get; init; }
 ```
 
-Loads an exact desktop `libgodot` file instead of probing packaged variants. Leave unset in normal hosts; setting it in a browser throws `PlatformNotSupportedException` from `Start()`.
+Leave this unset to use a packaged engine. On desktop, set it to the
+exact `libgodot` file you want to load. Setting a path in a browser makes
+`Start()` throw `PlatformNotSupportedException`.
 
 ### `ProjectAssemblyDir`
 
@@ -70,7 +111,12 @@ Preferred directory for the game's C# assembly. Defaults to `AppContext.BaseDire
 public Task Completion { get; }
 ```
 
-Completes when this `Engine` reaches a terminal state, after native destruction and synchronous `Exited` handlers return (without awaiting async work they start). Shutdown restores the host `SynchronizationContext` before `Exited` fires so host awaits do not depend on Godot's stopped loop.
+Await `Completion` before starting another instance. It finishes after
+Godot destroys the native instance and synchronous `Exited` handlers
+return. It doesn't wait for asynchronous work started by those handlers.
+
+The engine restores the host's `SynchronizationContext` before `Exited`
+fires, so your continuations can run after Godot stops.
 
 ## Static properties
 
@@ -88,7 +134,12 @@ Full path of the loaded desktop `libgodot`, when known.
 public static bool WebExitRuntimeOnQuit { get; set; }
 ```
 
-Browser only (desktop setter throws `PlatformNotSupportedException`). Defaults to `false`: quitting destroys Godot while keeping .NET alive for sequential restarts. Set `true` in standalone pages to exit the WebAssembly runtime on quit. Browser restarts need a fresh canvas and host configuration before `Start()`; [`GodotView`](/hosts/blazor) handles both automatically.
+Leave this at `false` to restart Godot without stopping .NET. A browser
+restart needs a fresh canvas and host configuration before `Start()`.
+[`GodotView`](/hosts/blazor) prepares both.
+
+On a standalone page, set this to `true` to exit the WebAssembly runtime
+when Godot quits. Setting it on desktop throws `PlatformNotSupportedException`.
 
 ### `WebLogFirstChanceExceptions`
 
@@ -96,7 +147,14 @@ Browser only (desktop setter throws `PlatformNotSupportedException`). Defaults t
 public static bool WebLogFirstChanceExceptions { get; set; }
 ```
 
-Browser only (desktop setter throws `PlatformNotSupportedException`). Defaults to `false`. Set `true` before startup to log every thrown managed exception (including caught and unawaited-task exceptions) to the browser console; reset afterwards due to overhead. Unhandled and unobserved task exceptions are always logged in a browser (unobserved ones after GC).
+To trace managed exceptions in the browser console, set this to `true`
+before startup. It includes caught exceptions and exceptions in tasks
+you haven't awaited. Restore the default (`false`) after debugging to
+avoid the overhead.
+
+Browsers always log unhandled exceptions. Unobserved task exceptions
+appear after garbage collection. Setting this property on desktop throws
+`PlatformNotSupportedException`.
 
 ## Events
 
@@ -116,9 +174,25 @@ Fires once after a started instance is destroyed. Disposing before `Start()` com
 public GodotInstance Start()
 ```
 
-Starts Godot and `run/main_scene`, returning a borrowed [`GodotInstance`](/api/godot-instance) handle owned by `Engine` (do not dispose it).
+Starts Godot and loads `run/main_scene`. The returned
+[`GodotInstance`](/api/godot-instance) belongs to `Engine`. Don't dispose
+the handle yourself.
 
-Throws `PlatformNotSupportedException` on Android/iOS (the platform host owns the engine; register via `AndroidHost` or `IosHost`) or in a browser when `CaptureErrors` or `NativePath` is set. Throws `InvalidOperationException` if called twice, if another instance in the load context has not reached `Completion`, if native initialization fails, or in a browser before [`RegisterWebPluginsInitializer()`](#registerwebpluginsinitializer) is called.
+#### If startup fails
+
+| Exception | What to check |
+| --- | --- |
+| `InvalidOperationException` | Call `Start()` once and wait for any previous engine's `Completion`. |
+| `PlatformNotSupportedException` | Check which platform owns startup and which options you set. |
+
+On desktop, `InvalidOperationException` can also mean native initialization
+failed. In a browser, [register the plugin initializer](#registerwebpluginsinitializer)
+before starting or you'll get `InvalidOperationException`. Setting
+`CaptureErrors` or `NativePath` there causes `PlatformNotSupportedException`.
+
+On Android and iOS, the platform owns the engine. Register through
+`AndroidHost` or `IosHost`. Calling `Start()` directly throws
+`PlatformNotSupportedException`.
 
 ### `Update`
 
@@ -128,9 +202,32 @@ public bool Update(double deltaSeconds)
 public bool Update(TimeSpan deltaTime)
 ```
 
-Runs one main-loop frame; returns `true` while running and `false` once Godot quits or requests exit (dispose the engine afterwards). Throws `InvalidOperationException` if called recursively or while `Run()` owns the loop.
+Call `Update()` to advance one frame using Godot's clock. It returns `true`
+while the game is running. When it returns `false`, leave the loop and
+dispose the engine.
 
-On the 4.8 line, pass finite, nonnegative elapsed seconds or a `TimeSpan` (e.g. `(now - previous) / (double)Stopwatch.Frequency`) to drive a frame from the host clock. Zero still runs one idle pass. Physics consumes fixed ticks up to `Godot.Engine.MaxPhysicsStepsPerFrame`, discards excess whole ticks, and keeps the remainder for interpolation; idle and draw use the full scaled interval. This overload bypasses automatic pacing and delta smoothing; call `Update()` to resume Godot's clock. On browser WebGPU, the automatic loop paces against `rendering/rendering_device/vsync/frame_queue_size` while an explicit delta advances immediately; see [WebGPU](/configuration/new-tricks/webgpu).
+A recursive call or a call while `Run()` owns the loop throws
+`InvalidOperationException`.
+
+#### Use the host's clock
+
+Pass elapsed time as a `TimeSpan` or a finite, nonnegative number of
+seconds. For example, to advance by one sixtieth of a second, call
+`engine.Update(1.0 / 60.0)`. Zero still runs an idle pass.
+
+An explicit interval bypasses frame pacing and delta smoothing. Call
+`Update()` without arguments to resume Godot's clock.
+
+::: details Physics ticks and frame pacing
+Physics runs up to `Godot.Engine.MaxPhysicsStepsPerFrame` fixed ticks.
+Godot drops additional whole ticks and keeps the fractional remainder
+for interpolation. Idle processing and drawing use the full scaled
+interval.
+
+With [WebGPU](/configuration/new-tricks/webgpu) in a browser, the automatic
+loop observes `rendering/rendering_device/vsync/frame_queue_size`.
+An explicit interval advances immediately.
+:::
 
 ### `Iteration`
 
@@ -155,7 +252,12 @@ Requests a graceful quit. Repeated calls are harmless.
 public void Run(Action? perFrame = null)
 ```
 
-Runs the main loop after `Start()`. On desktop, blocks until exit and calls `perFrame` after each completed frame that did not request exit. In a browser, registers the Emscripten main loop and returns immediately.
+Call `Run()` after `Start()`. On desktop, it blocks until the game exits.
+If you supply `perFrame`, the engine calls it after each frame unless
+that frame requested exit.
+
+In a browser, `Run()` registers the Emscripten main loop and returns
+immediately.
 
 ### `Dispose` and `DisposeAsync`
 
@@ -164,7 +266,13 @@ public void Dispose()
 public ValueTask DisposeAsync()
 ```
 
-`Dispose()` destroys the instance synchronously on desktop, or requests shutdown and returns before teardown in a browser. Prefer `DisposeAsync()` in browser hosts to await `Completion`. Calling either from a game callback defers teardown until the native frame returns; do not block synchronously on `Completion` inside that callback.
+On desktop, `Dispose()` destroys the instance before returning. In a
+browser, `Dispose()` requests shutdown and returns early. Use
+`await engine.DisposeAsync()` to wait for `Completion`.
+
+Inside a game callback, either method defers destruction until the native
+frame returns. Blocking on `Completion` inside that callback prevents the
+frame from finishing.
 
 ### `ResolveContent`
 
@@ -172,7 +280,13 @@ public ValueTask DisposeAsync()
 public static string? ResolveContent()
 ```
 
-Returns `null` when Godot auto-loads a published pack (an executable-adjacent `.pck`, an [embedded pack](/configuration#pack-inside-the-app), or a macOS `.app` `Contents/Resources` pack); otherwise returns [`ResolveProjectDir()`](#resolveprojectdir). Throws `InvalidOperationException` if neither a published pack nor `GodotProjectDir` metadata is found.
+During development, returns [`ResolveProjectDir()`](#resolveprojectdir).
+In a published app, `null` means Godot found a pack it can load itself.
+
+Godot looks for a `.pck` beside the executable, an
+[embedded pack](/configuration#pack-inside-the-app) or a pack in
+`Contents/Resources` on macOS. If neither a pack nor `GodotProjectDir`
+metadata exists, the method throws `InvalidOperationException`.
 
 ### `ResolveProjectDir`
 
@@ -188,11 +302,17 @@ Returns the absolute `GodotProjectDir` embedded in loaded assembly metadata, or 
 public static void RegisterWebPluginsInitializer(IntPtr initializer)
 ```
 
-Browser only (throws `PlatformNotSupportedException` on desktop). Call before `Start()` with `TwoDogWebBoot.PluginsInitializer()`, generated into the game assembly by `2dog.godotsharp`.
+In a browser, pass `TwoDogWebBoot.PluginsInitializer()` to this method
+before `Start()`. The `2dog.godotsharp` package generates the initializer
+in your game assembly. Calling this method on desktop throws
+`PlatformNotSupportedException`.
 
 ## URI schemes
 
-Static members for registering a URI scheme (such as `mygame`, without colon or slashes) and handling links such as `mygame://level/2?mode=coop#spawn` before an engine starts. See [URI Schemes](/configuration/new-tricks/uri-schemas#custom-hosts).
+Use these static members before starting an engine to handle links like
+`mygame://level/2?mode=coop#spawn`. Pass the scheme as `mygame`, without
+the colon or slashes. For a working example, see
+[URI Schemes](/configuration/new-tricks/uri-schemas#custom-hosts).
 
 ### `UriOpened`
 
@@ -200,7 +320,10 @@ Static members for registering a URI scheme (such as `mygame`, without colon or 
 public static event Action<Uri>? UriOpened;
 ```
 
-Runs synchronously on the thread calling `DispatchUri`. Subscribe before processing startup arguments; read `uri.OriginalString` for the exact link text and buffer it if handling needs a loaded scene.
+Subscribe before processing startup arguments. The handler runs on
+the thread that calls `DispatchUri` and may run before the scene loads.
+Queue the link if it needs the scene. Use `uri.OriginalString` to read
+the exact link text.
 
 ### `DispatchUri`
 
@@ -208,7 +331,12 @@ Runs synchronously on the thread calling `DispatchUri`. Subscribe before process
 public static bool DispatchUri(string scheme, string value)
 ```
 
-Call from a native URI activation callback. If `value` parses as an absolute URI matching `scheme` case-insensitively, raises `UriOpened` and returns `true` (even with no subscribers); otherwise returns `false`.
+Call this method from a native URL callback. It returns `false` if
+`value` isn't an absolute URI or the scheme doesn't match. The comparison
+ignores case.
+
+A matching URI raises `UriOpened` and returns `true` even if no one has
+subscribed.
 
 ### `PrepareUriStartup`
 
@@ -219,24 +347,41 @@ public static bool PrepareUriStartup(
     UriActivationMode mode = UriActivationMode.ReuseRunningInstance)
 ```
 
-Call before passing desktop startup arguments to Godot; continue startup only when it returns `true`. Throws `ArgumentException` for an invalid scheme and `ArgumentOutOfRangeException` for an unknown `mode`.
+Call this before passing `args` to Godot. If it returns `false`, exit
+the host. If it returns `true`, start Godot with the updated arguments.
 
-| `UriActivationMode` | Behavior |
-|---------------------|----------|
-| `ReuseRunningInstance` (default) | Hands `--open-uri <uri>` to an already-running instance for `scheme` over a per-user named pipe, brings the running window forward, and returns `false` so the second launch exits. When no instance is running (or on normal non-headless launches), starts listening for later links before returning `true`. |
-| `NewInstance` | Skips pipe handoff and listening; every `--open-uri <uri>` launch starts its own instance. |
+By default, `UriActivationMode.ReuseRunningInstance` forwards links over a
+per-user named pipe. It starts a listener when the first instance runs.
+Set `UriActivationMode.NewInstance` to open a separate process for each
+link and skip the listener.
 
-| Arguments | Behavior | Returns |
-|-----------|----------|---------|
-| `--register-uri` alone | Registers the running Windows host via `RegisterUriScheme`. | `false` |
-| `--open-uri <uri>` (handed off) | Forwards the URI to the running instance (in `ReuseRunningInstance` mode) so it raises `UriOpened` and comes to the foreground. | `false` |
-| `--open-uri <uri>` (local launch) | Dispatches a valid matching URI, starts the listener if `ReuseRunningInstance`, and replaces `args` with an empty array. | `true` |
-| `--open-uri` with invalid/mismatched/missing URI or extra args | Leaves `args` untouched and skips handoff and dispatch. | `false` |
-| Other arguments | Starts the listener if `ReuseRunningInstance` and not headless (`--headless` or `--display-driver headless`); passes `args` through unchanged. | `true` |
+| Arguments | Result | Start Godot? |
+| --- | --- | --- |
+| `--open-uri <uri>` with a running listener | Forward the link and bring the window forward | No |
+| `--open-uri <uri>` handled locally | Raise `UriOpened` and clear `args` | Yes |
+| `--open-uri` with a missing or invalid link, wrong scheme or extra arguments | Leave `args` unchanged | No |
+| `--register-uri` alone | Register the running Windows executable | No |
+| Other arguments | Keep the arguments intact | Yes |
 
-`--register-uri` throws `PlatformNotSupportedException` outside Windows, or `InvalidOperationException` under `dotnet.exe` or if the host executable cannot be identified.
+Headless launches with `--headless` or `--display-driver headless` skip the
+listener. An invalid scheme throws `ArgumentException`. An unknown `mode`
+throws `ArgumentOutOfRangeException`.
 
-When a running instance receives a link over the pipe, `UriOpened` runs on the listener thread (keep handlers thread-safe) and `Engine.Update()` / `Engine.Run()` brings Godot's window (or a Windows `--wid` host window) to the foreground automatically. Hosts running Godot with `--hidden-window` (such as Avalonia or Qt) receive foreground permission on Windows and can activate their own window from `UriOpened`.
+#### Receiving a link while the game is running
+
+The pipe listener raises `UriOpened` on its own thread. Queue game changes
+for the engine thread. `Update()` or `Run()` brings the Godot window forward,
+including a Windows host window specified with `--wid`.
+
+On Windows, hosts using `--hidden-window`, such as Avalonia and Qt, receive
+permission to bring their own window forward. Arrange for the UI thread
+to activate it when `UriOpened` fires.
+
+#### Registration errors
+
+`--register-uri` throws `PlatformNotSupportedException` outside Windows.
+If the host is `dotnet.exe` or the executable can't be identified, it
+throws `InvalidOperationException`.
 
 ### `StopUriListener`
 
@@ -244,7 +389,9 @@ When a running instance receives a link over the pipe, `UriOpened` runs on the l
 public static void StopUriListener()
 ```
 
-Stops the per-user named pipe listener started by `PrepareUriStartup`. Called automatically on process exit; call it earlier if your host does teardown work after closing its window and should no longer accept incoming links.
+The per-user pipe listener stops automatically on process exit. Call
+this method earlier if your host continues running after the window
+closes and should stop accepting links.
 
 ### `TryRegisterUriScheme`
 
@@ -252,7 +399,14 @@ Stops the per-user named pipe listener started by `PrepareUriStartup`. Called au
 public static bool TryRegisterUriScheme(string scheme)
 ```
 
-Registers the installed Windows host for the current user without elevation. Returns `true` on success or when already registered to this host; returns `false` on conflict (preserved), `dotnet.exe`/unavailable host, non-Windows, or registry/I/O failure. Throws `ArgumentException` for an invalid scheme.
+Use this from an installed Windows app to register the scheme for the
+current user without elevation. It returns `true` if registration succeeds
+or already points to this host.
+
+If another app owns the scheme, the method leaves it in place and returns
+`false`. The same result can mean a registry or I/O failure, a missing
+executable, a launch through `dotnet.exe` or a platform other than Windows.
+An invalid scheme throws `ArgumentException`.
 
 ### `RegisterUriScheme`
 
@@ -260,32 +414,13 @@ Registers the installed Windows host for the current user without elevation. Ret
 public static void RegisterUriScheme(string scheme, string executablePath)
 ```
 
-Windows-only installer helper that creates or replaces the current user's registration so Windows launches `executablePath` with `--open-uri <uri>`. Throws `ArgumentException` for an invalid scheme or missing/non-absolute path.
+Use this method in a Windows installer to create or replace the current
+user's registration. Windows will start `executablePath` with
+`--open-uri <uri>`. A missing or relative path or an invalid scheme
+causes `ArgumentException`.
 
 ## Threading
 
-Make lifecycle calls and access Godot objects only on the thread that called `Start()`. Calls from other threads throw `InvalidOperationException`; dispatch them to the engine thread.
-
-## Example
-
-```csharp
-using Godot;
-using Engine = twodog.Engine;
-
-internal static class Program
-{
-    [STAThread]
-    private static void Main(string[] args)
-    {
-        using var engine = new Engine("MyGame", args: args);
-        engine.Start();
-
-        while (engine.Update())
-        {
-            // One frame has completed.
-        }
-    }
-}
-```
-
-`args` accepts standard [Godot command-line arguments](https://docs.godotengine.org/en/stable/tutorials/editor/command_line_tutorial.html) (`--headless`, `--verbose`, `--rendering-driver opengl3`, `--audio-driver Dummy`). See [2dog (generic .NET)](/hosts/generic) to run and publish a desktop host.
+Call the lifecycle methods and access Godot objects on the thread that
+called `Start()`. Dispatch work from other threads to the engine thread
+to avoid `InvalidOperationException`.

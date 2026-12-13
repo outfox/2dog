@@ -6,7 +6,15 @@ tagline: "Learn how to drive a running game with C# from scripts and coding agen
 
 # `2dog repl`
 
-Connects to a running [REPL host](/hosts/repl) from a terminal, script, or coding agent. See [C# REPL](/hosts/repl) for REPL syntax, globals, modes, and scratch worlds.
+With a [REPL host](/hosts/repl) running, open a second terminal in your
+project directory. Run `dnx 2dog repl` for an interactive prompt, or
+inspect the root's children with one command.
+
+```bash
+dnx 2dog repl exec 'root.GetChildren()'
+```
+
+## Command syntax
 
 ```bash
 2dog repl [--pipe <name>]                         # attach this terminal
@@ -44,11 +52,48 @@ dotnet run --project MyGame.repl -- --headless --repl-listen mygame
 
 ## Execution, sessions, and exit codes
 
-Consecutive C# statements compile and run as one submission with no frames between them; a line without a trailing semicolon ends the submission and prints its value. Shell and `:` commands run separately, `#load "file.csx"` runs as one submission, and `:exit` ends the request without closing a named session. If a submission fails, remaining submissions are skipped. Quote `$` paths for your shell, and put code starting with `-` after `--` (`dnx 2dog repl exec -- -1 + 2`).
+### Keep a selection across commands
 
-Values go to stdout; compile errors, exceptions, and Godot logs go to stderr. Synchronous `Console.WriteLine` and `GD.Print` output from the submission is captured; later output stays on the host console.
+By default, each `exec` call starts fresh. Name a session with `-s` to keep
+its variables and node selection between calls.
 
-All sessions share the engine thread, so synchronous work pauses the game. Cancellation is cooperative – pass `ct` to waits like `Task.Delay`, or they keep running and hold the session busy after exit `124`. `2dog repl sessions` reports each session's mode, selected node, worlds, and activity (node/world details are unavailable while the engine thread is busy). `2dog repl close <session>` cancels the session, closes its worlds once non-cooperative work finishes, and discards its variables. Attaching with `2dog repl` gives each terminal its own session that ends on disconnect.
+```bash
+dnx 2dog repl exec -s inspect 'cd scene'
+dnx 2dog repl exec -s inspect 'here.GetChildren()'
+dnx 2dog repl close inspect
+```
+
+Use `dnx 2dog repl sessions` to see the mode, selected node, scratch worlds
+and activity. Node and world details may be unavailable while the engine
+thread is busy. An interactive terminal has its own session that ends
+when you disconnect.
+
+### Run a script
+
+Consecutive C# statements run together without a frame between them. A
+line without a trailing semicolon ends the submission and prints its value.
+`#load "file.csx"` runs as one submission. Shell and `:` commands run
+separately. A failure skips the remaining submissions.
+
+Quote `$` paths so your shell passes them through. Put an expression
+starting with a minus sign after `--`, as in `dnx 2dog repl exec -- -1 + 2`.
+
+Results go to standard output. Compile errors, exceptions and Godot logs
+go to standard error. The client captures synchronous `Console.WriteLine`
+and `GD.Print` calls. Later messages appear in the host console.
+
+### Stop a long-running command
+
+All sessions share the engine thread. Synchronous work pauses the game.
+Pass `ct` to waits such as `Task.Delay` so the code can respond to
+cancellation. Otherwise it can keep the session busy even after the
+client returns code `124`.
+
+`:exit` ends the request and leaves a named session open. Closing a
+session cancels its work and discards its variables. Its scratch worlds
+close once any remaining work finishes.
+
+### Exit codes
 
 | Code | Meaning |
 |------|---------|

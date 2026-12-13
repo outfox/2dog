@@ -6,7 +6,9 @@ tagline: "Learn how test fixtures own a Godot instance for your tests."
 
 # Fixtures
 
-Each fixture starts and owns one Godot engine for the tests that use it.
+Start with a headless fixture for scenes, resources and game logic.
+Choose a rendering fixture when the test needs a window or rendered
+frames. The fixture starts Godot for the tests that share it.
 
 | Type | Package | Use |
 |------|---------|-----|
@@ -25,7 +27,9 @@ public abstract class FixtureBase : IDisposable
 **Package:** `2dog.engine`  
 **Namespace:** `twodog.Testing`
 
-Resolves the Godot project directory, preloads game assemblies, enables error capture, and starts Godot without its configured main scene.
+The fixture locates your game and preloads its C# assemblies. It starts
+Godot with error capture on and skips the configured main scene.
+Load the scene you want to test explicitly.
 
 ```csharp
 protected FixtureBase(params string[] cmdLineArgs)
@@ -46,7 +50,12 @@ Passes arguments to Godot unchanged. One process supports either headless or ren
 
 ### `Errors` {#errors}
 
-Starts the engine with `CaptureErrors = true`. `2dog.xunit` and `2dog.nunit` fail tests that leave unconsumed errors or warnings in `Errors`. Use `Errors.Expect("substring")` to consume and assert expected reports, or `Errors.Drain()` to clear them; see [Expect Godot errors](/testing/writing-tests#expect-godot-errors).
+If you trigger a Godot warning or error on purpose, check it with
+`Errors.Expect("substring")`. This verifies and consumes the pending
+reports. `Errors.Drain()` clears them without checking the message.
+
+`FixtureBase` sets `CaptureErrors = true`. Both xUnit and NUnit fail a test
+if reports remain unchecked. See [Expect Godot errors](/testing/writing-tests#expect-godot-errors).
 
 ### `Dispose`
 
@@ -103,4 +112,8 @@ public abstract class GodotRenderingTestFixture : GodotTestFixture
 **Package:** `2dog.nunit`  
 **Namespace:** `twodog.Testing.NUnit`
 
-Sequential NUnit base classes exposing `EngineFixture` (`FixtureBase`); override `CreateFixture()` for custom arguments. See [Testing with NUnit](/testing/nunit).
+
+Derive from `GodotTestFixture` for a headless test or
+`GodotRenderingTestFixture` for a window. Tests in each class run in
+sequence and share `EngineFixture`. Override `CreateFixture()` to pass
+custom arguments. See [Testing with NUnit](/testing/nunit).

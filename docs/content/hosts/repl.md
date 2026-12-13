@@ -27,15 +27,30 @@ dotnet run --project MyGame.repl
 
 ## Interactive Session
 
-Navigate the live scene tree with `ls`, `cd`, and `pwd`, and access children with `$Child` (typed to that child's live C# type). Built-in globals `engine`, `tree`, `root`, `scene`, and `here` expose the running game with Godot and common .NET namespaces imported:
+At the prompt, select the current scene and list its children.
 
-```csharp
+```text
 cd scene
 ls
+```
+
+Type `pwd` to see your selection. In a C# expression, `here` is the selected
+node and `$Child` refers to a child named `Child` with its C# type.
+
+You can also use `engine`, `tree`, `root` and `scene` directly. For example,
+add a node to the root, inspect its path, then queue it for deletion.
+
+```csharp
 var node = new Node { Name = "FromRepl" };
 root.AddChild(node);
+node.GetPath()
 node.QueueFree();
 ```
+
+### Choose how the prompt reads input
+
+The host imports Godot and common .NET namespaces. Switching modes keeps
+your variables and selection.
 
 | Mode              | Input                                                               |
 |-------------------|---------------------------------------------------------------------|
@@ -43,7 +58,12 @@ node.QueueFree();
 | `:sh`             | Shell-like commands, with C# expressions for properties and methods |
 | `:cs`             | C# statements, declarations, and expressions                        |
 
-Switching modes keeps variables and node selection. Use `:help`, `:exit`, Tab completion, Shift+Enter for multiline input, Up/Down history, and Ctrl+C or `:cancel` to cancel queued work. Pass `ct` to async waits for cancellation, and keep Godot API calls on the engine thread.
+Use Tab to complete a name, Shift+Enter for another line and the Up and
+Down keys for history. Type `:help` for commands or `:exit` to leave.
+
+Press Ctrl+C or enter `:cancel` to cancel queued work. Pass `ct` to
+asynchronous waits so they can stop too. Keep Godot calls on the engine
+thread.
 
 ## Scratch Worlds
 
@@ -57,10 +77,16 @@ worlds.Remove("lab");
 
 ## Coding Agents
 
-Start the host listening on a local named pipe so scripts or coding agents can drive it:
+Start the host in one terminal and leave it running.
 
 ```bash
 dotnet run --project MyGame.repl -- --repl-listen mygame
+```
+
+In another terminal, use the same session name for both commands. The
+second command lists the children of the scene selected by the first.
+
+```bash
 dnx 2dog repl exec -s agent --timeout 30 'cd scene'
 dnx 2dog repl exec -s agent --timeout 30 'here.GetChildren()'
 ```

@@ -7,9 +7,9 @@ keywords: "GdUnit4, GDScript unit testing, Godot unit testing"
 
 # GdUnit
 
-The GdUnit host is a .NET test executable that runs GDScript suites in a private
-copy of your game with embedded Godot and Microsoft.Testing.Platform (MTP). It
-supports pure GDScript projects and scenes with C# components.
+Run GDScript suites from your .NET solution without changing your game's
+import cache. GdUnit runs in a private copy of the project and supports
+both pure GDScript games and scenes with C# components.
 
 ![Illus. Moritz Voss: a white anthro dog in a hacker hoodie and their robot dog sniffing the ground](../img/2dog-investigation.png)
 
@@ -20,7 +20,7 @@ dnx 2dog add --gdunit
 dotnet test --project MyGame.gdunit
 ```
 
-If your root `global.json` does not select MTP, run `dotnet test` from
+If your root `global.json` doesn't select [Microsoft.Testing.Platform](/testing/#test-runners), run `dotnet test` from
 `MyGame.gdunit/` instead.
 
 Write suites using

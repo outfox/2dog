@@ -7,24 +7,26 @@ keywords: "Godot C# console app, Native AOT, single-file publish"
 
 # 2dog (generic .NET)
 
-The generic .NET host is a console application that runs Godot on Windows,
-Linux, or macOS. Godot opens a window unless you run it headless.
-
-It is the Swiss Army knife of hosts: a blank .NET canvas to build on.
+Run your game from a console app on Windows, Linux or macOS. You get a
+normal Godot window and a C# entry point where you can run code before
+the game starts.
 
 ![Illus. Moritz Voss: a white anthro dog in a hacker hoodie and glasses walking their blue Godot robot dog](../img/2dog-victory.png)
-*It's pawesome! Robotastic!*
 
-## Use It
+## Run the game {#use-it}
 
-Run these commands from your Godot project directory:
+From the folder containing `project.godot`, add the host and start it.
 
 ```bash
 dnx 2dog add --generic
 dotnet run --project MyGame.2dog
 ```
 
-Pass Godot arguments after `--`. For a headless run:
+### Run without a window
+
+Pass Godot arguments after `--`. This example runs 300 iterations without
+a display and exits. If you need rendered frames, use
+[`--hidden-window`](/configuration/new-tricks/hidden-window) instead.
 
 ```bash
 dotnet run --project MyGame.2dog -- --headless --quit-after 300

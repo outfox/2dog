@@ -7,43 +7,55 @@ keywords: "Godot C# Android, .NET for Android"
 
 # Android
 
-The Android host is a .NET for Android app that packages your game as an APK. Godot's Activity owns the screen, render loop, input, and lifecycle; the host registers the .NET runtime before Godot starts.
+Build an APK that runs your game in Godot's Android activity.
+This experimental host targets ARM64 devices and x64 emulators.
 
-::: warning Experimental
-Supports only `android-arm64` and `android-x64`.
-:::
+## Requirements
 
-## Use It
+Install the [Android SDK and JDK 17](https://learn.microsoft.com/en-us/dotnet/android/getting-started/installation/dependencies).
+When you add the host, accept the prompt to install the .NET `android`
+workload if it's missing. If the build can't find the SDK, check the
+[tool paths](/configuration/environment-variables#net-and-android-tooling).
 
-Run from your Godot project directory:
+## Add the host {#use-it}
+
+Run this from the directory containing `project.godot`.
 
 ```bash
 dnx 2dog add --android
 ```
 
-This creates `MyGame.android/` (an `Application` calling `AndroidHost.Register` and a launcher activity) and an `Android` export preset. Set `ApplicationId` in the project file to your package name.
+Set `ApplicationId` in `MyGame.android/MyGame.android.csproj` to your package
+name. The command also creates an Android export preset.
 
-## Customize It
+## Build and install the APK {#build-and-install}
 
-Do not call `Engine.Start()` – Godot runs the loop. Use `TwoDogActivity.addMainLoopStartedListener` to access the scene on Godot's thread once the main scene is ready.
-
-GDExtensions need Android libraries under `android.arm64` and `android.x86_64` in `.gdextension`; every listed library must exist for pack export to succeed.
-
-## Publish It {#build-and-install}
+For an ARM64 device, publish the host and install the signed APK with
+`adb`.
 
 ```bash
 dotnet publish MyGame.android -r android-arm64
 adb install MyGame.android/bin/Release/net10.0-android/android-arm64/publish/*-Signed.apk
 ```
 
-For an x64 emulator, use `-r android-x64` and start it with `-gpu swangle` or `-gpu host`. Release builds use .NET for Android trimming and Mono AOT (experimental Native AOT is also available); see [Android Configuration](/configuration/android) for signing, trimming, and AOT.
+For an x64 emulator, start it with `-gpu swangle` or `-gpu host`. Replace
+`android-arm64` with `android-x64` in both commands.
 
-## Requirements
+Release builds trim unused code and use Mono AOT. See
+[Android Configuration](/configuration/android) for signing and the
+experimental Native AOT option.
 
-- .NET `android` workload (offered by `dnx 2dog add`), Android SDK, and JDK 17. See [Android SDK setup](https://learn.microsoft.com/en-us/dotnet/android/getting-started/installation/dependencies) and [Environment Variables](/configuration/environment-variables#net-and-android-tooling) for SDK discovery.
+## Access the scene {#customize-it}
+
+Use `TwoDogActivity.addMainLoopStartedListener` to run code on Godot's
+thread once the main scene is ready. The generated `Application` calls
+`AndroidHost.Register` before startup. The activity runs Godot's loop,
+so don't call `Engine.Start()` yourself.
 
 ## Limitations
 
-- Input, pause/resume, and process restarts are not tested yet.
+If you use GDExtensions, include the libraries for `android.arm64` and
+`android.x86_64` in `.gdextension`. Pack export fails if a listed library
+is missing.
 
-See [Android Configuration](/configuration/android).
+Input, pause and resume, and process restarts haven't been tested yet.

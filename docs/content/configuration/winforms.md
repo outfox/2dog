@@ -6,14 +6,21 @@ tagline: "Learn how to configure Godot in your Windows Forms app."
 
 # WinForms Configuration
 
-Set properties in `MyGame.winforms.csproj`, which references `2dog.engine` and targets `net10.0-windows` with `UseWindowsForms=true`.
-[Global settings](/configuration#properties) control the game directory, resource import, analyzers, and native variant.
-[Desktop publishing](/configuration#desktop-publishing) covers pack export, self-contained, single-file, and ReadyToRun.
+Keep `ApplicationHighDpiMode` set to `SystemAware` and retain the generated
+app manifest so WinForms and Godot use the same display scaling. The
+[WinForms host](/hosts/winforms) targets `net10.0-windows` with
+`UseWindowsForms` enabled.
+
+## Publish for Windows
+
+Build `MyGame.winforms.csproj` for Windows x64. If you want to precompile
+the host, use [ReadyToRun](/configuration#readytorun). WinForms doesn't
+support trimming or Native AOT.
 
 ```bash
 dotnet publish MyGame.winforms -c Release -r win-x64
 ```
 
-WinForms does not support trimming or Native AOT; ReadyToRun works. Keep the generated `ApplicationHighDpiMode=SystemAware` and app manifest so WinForms and Godot share the same DPI mode.
-
-See the [WinForms host guide](/hosts/winforms) for window embedding and UI behavior.
+See [desktop publishing](/configuration#desktop-publishing) for other
+packaging options. [Global settings](/configuration#properties) control
+the game directory, resource import, analyzers and engine variant.

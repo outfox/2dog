@@ -7,9 +7,9 @@ keywords: "Godot NUnit, Godot C# unit testing"
 
 # NUnit
 
-The NUnit host is a .NET test project that runs your game in a real headless
-Godot engine on Windows, Linux, and macOS (rendering fixtures are also
-available).
+Use NUnit to start a fresh Godot engine for each C# test fixture. Run
+headless tests on Windows, Linux or macOS. For tests that open a window,
+use Windows or Linux, or [xUnit](/hosts/xunit) on macOS.
 
 ![Illus. Moritz Voss: a white anthro dog in a hacker hoodie and their robot dog sniffing the ground](../img/2dog-investigation.png)
 

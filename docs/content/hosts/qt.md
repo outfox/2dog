@@ -9,21 +9,30 @@ keywords: "embed Godot in Qt, Qt Quick, QML"
 
 The Qt Quick host uses `2dog.qt` and [Qt Bridge for C#](https://github.com/qt/qtbridge-csharp) to embed Godot in a QML scene, with QML items (including translucent ones) rendered on top.
 
-![Illus. Diego Rago: a white anthro dog in a hacker hoodie and glasses walking their blue Godot robot dog](../img/2dog-harmony.png)
-*(QML on top, Godot underneath, C# all the way down)*
+![Illustration by Diego Rago of Lucky sitting with an arm around Dogbot](../img/2dog-harmony.png)
+*"How about we stay embed today?"*
 
 ::: warning Experimental
 Qt Bridge for C# is pre-release software. Tested on Windows x64; Linux and macOS builds are untested.
 :::
 
-## Use It
+## Requirements
+
+Install [CMake](https://cmake.org/download/), [Ninja](https://ninja-build.org/)
+and a C++ toolchain. Windows x64 includes Qt in the Bridge package. On
+Linux x64 and macOS ARM64, [install Qt 6](https://doc.qt.io/qt-6/get-and-install-qt.html)
+and pass `-p:QtDir=/path/to/qt6` when building.
+
+## Run the QML window {#use-it}
+
+Run these commands from your game directory.
 
 ```bash
 dnx 2dog add --qt
 dotnet run --project MyGame.qt
 ```
 
-Windows x64 bundles Qt. On Linux and macOS, [install Qt 6](https://doc.qt.io/qt-6/get-and-install-qt.html) and pass `-p:QtDir=/path/to/qt6`.
+
 
 ## Customize It
 
@@ -50,7 +59,15 @@ Window {
 
 ### Rendering and lifecycle
 
-Qt's GUI thread pumps the engine once per Qt Quick frame. Session events (`Started`, `FrameAdvanced`, `ActiveModeChanged`, `Stopped`) and QML-invoked C# methods run on the GUI thread and can use `session.Engine.Tree` directly (see [C# and QML](https://github.com/qt/qtbridge-csharp/blob/dev/docs/csharp-and-qml.md)). Windows D3D11 shares a GPU texture; other backends fall back to CPU readback.
+Qt advances Godot once per Qt Quick frame on the GUI thread. You can
+access `session.Engine.Tree` directly in
+[C# methods called from QML](https://github.com/qt/qtbridge-csharp/blob/dev/docs/csharp-and-qml.md)
+and in the session's event handlers.
+
+Use `Started` and `Stopped` for session setup and cleanup. `FrameAdvanced`
+fires each frame and `ActiveModeChanged` reports changes in presentation.
+Windows with D3D11 shares a GPU texture. Other backends copy frames
+through the CPU.
 
 ## Publish It
 
@@ -62,13 +79,12 @@ Qt Bridge deploys Qt next to the app during build. `dotnet publish` is untested,
 `2dog.qt` is MIT-licensed and ships no Qt code. Qt and Qt Bridge are under [LGPL-3.0 or a commercial license](https://www.qt.io/licensing/) – shipping them requires notices, source availability, and replaceable/rebuildable LGPL components. This is not legal advice.
 :::
 
-## Requirements
-
-- Windows x64, Linux x64, or macOS arm64; [CMake](https://cmake.org/download/), [Ninja](https://ninja-build.org/), and a C++ toolchain; Qt 6 on Linux/macOS.
-
 ## Limitations
 
-- One `GodotView` at a time; minimizing keeps the engine ticking unless `IsPaused` is set.
-- US physical keycodes only; no IME; captured mouse hides the cursor without confining it.
+Use one `GodotView` at a time. Set `IsPaused` if the engine should stop
+advancing while the window is minimized.
+
+The host uses US physical keycodes and doesn't support IME composition.
+Captured mouse mode hides the pointer but doesn't confine it.
 
 See [Qt Quick Configuration](/configuration/qt).

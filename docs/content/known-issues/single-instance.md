@@ -6,25 +6,45 @@ tagline: "Learn why one Godot runs per load context, and how to restart it."
 
 # Single Godot Instance Per Load Context
 
-Only one Godot instance can run in an assembly load context at a time. Starting a second instance throws `InvalidOperationException`:
+If `Engine.Start()` throws `InvalidOperationException` when you start a
+second game, shut down the first engine before starting the next one.
+Only one engine can run at a time in the same .NET assembly load context.
+
+## Sequential restarts
+
+On desktop, give each engine its own `using` block. Leaving the block
+disposes the engine before the next iteration starts.
 
 ```csharp
-using var engine1 = new Engine("MyGame");
-engine1.Start();
-
-using var engine2 = new Engine("MyGame");
-engine2.Start(); // Throws InvalidOperationException
+for (int run = 0; run < 2; run++)
+{
+    using var engine = new twodog.Engine("MyGame");
+    engine.Start();
+    while (engine.Update()) { }
+}
 ```
 
-## Sequential Restarts
+Close the first window to start the game again. In the browser, await
+`engine.DisposeAsync()` or call `engine.RequestQuit()` and then await
+`engine.Completion`. The [Blazor host](/hosts/blazor) uses a fresh canvas
+for the next run. See [Engine](/api/engine) for the full lifecycle.
 
-Sequential restart is supported on desktop and in the browser (for example, the [Blazor host](/hosts/blazor) restarts on a fresh canvas). Dispose the running `Engine` before starting the next one – synchronously on desktop (`using` / `Dispose()`), or asynchronously in the browser (`RequestQuit()` + `await Completion`, or `await DisposeAsync()`). See [`twodog.Engine`](/api/engine) for the full shutdown and restart lifecycle.
+### Restart between test collections
 
-Sequential restarts let test collections spin up fresh engines in one process, provided every fixture shares the same display mode. Keep headless and rendering fixtures in separate test projects (changing display modes across native restarts can crash Godot) and disable collection parallelization; see [Testing](/testing/).
+Disable collection parallelism and use the same display mode throughout
+a test process. Put headless and rendering fixtures in separate
+[test projects](/testing/). Changing the display mode across restarts can
+crash Godot.
 
 ## Static Fields Across Restarts
 
-Shutdown automatically releases every Godot object created by that engine (no manual GC is needed), **without** reloading the game assembly. Static fields retain references to now-disposed Godot objects (`Resource`, `Node`, `PackedScene`, etc.) and throw `ObjectDisposedException` in the next engine. Create them per instance (for example, in `_Ready`), reset them from `Engine.Exited`, or guard them with `GodotObject.IsInstanceValid`:
+If the second run throws `ObjectDisposedException`, check static fields
+that hold nodes, resources or packed scenes. Shutdown releases Godot's
+objects, but the game assembly stays loaded. A static field can still
+point to an object from the previous run.
+
+Create these objects in `_Ready` or clear the fields in `Engine.Exited`.
+For a shared resource, you can check its validity before reusing it.
 
 ```csharp
 private static FastNoiseLite? _noise;

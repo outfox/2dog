@@ -8,12 +8,13 @@ tagline: "Curious about 2dog? Find quick answers to the most common questions."
 
 ## How does 2dog relate to GodotSharp and `godot-dotnet`?
 
-They solve different problems:
+Keep using GodotSharp for your game scripts. 2dog includes GodotSharp and
+Godot's C# source generators, so `GD`, `Node`, `[Export]` and signals work
+as usual.
 
-- **[`godot-dotnet`](https://github.com/godotengine/godot-dotnet)** embeds .NET in Godot via a new bindings layer for native extensions.
-- **2dog** embeds Godot in .NET: your application owns the process and loads `libgodot` as a library.
-
-2dog is **not** a replacement for GodotSharp – it embeds GodotSharp and Godot's C# source generators, so `GD`, `Node`, `[Export]`, and signals work as usual. Only process ownership changes:
+Use 2dog when you want a .NET app to start Godot. For example, you can
+embed a game in a desktop UI, publish it for a browser or run it under
+`dotnet test`. In a regular Godot game, Godot starts first and loads .NET.
 
 ```text
 Classic Godot (godot-mono)          2dog
@@ -23,22 +24,53 @@ godot-mono  <- drives engine        your .NET app  <- drives engine
                                         └── GDExtensions
 ```
 
-Use `godot-dotnet` for writing native GDExtensions in .NET. Use 2dog to host Godot inside a .NET app or UI, export C# games to the browser, or run tests with `dotnet test`. 2dog plans to adopt `godot-dotnet` once it reaches practical feature parity with GodotSharp.
+For a native GDExtension written in .NET, see
+[`godot-dotnet`](https://github.com/godotengine/godot-dotnet). It provides
+bindings for extensions that Godot loads. 2dog plans to adopt these bindings
+when they cover the GodotSharp features it uses.
 
 ## Why is the library (`2dog.engine`) separate from `2dog`?
 
-NuGet does not allow a .NET tool package to also be referenced as a `PackageReference` ([`NU1213`](https://learn.microsoft.com/nuget/reference/errors-and-warnings/nu1213)). Therefore `2dog` is the CLI tool, `2dog.engine` is the runtime library, and `2dog.templates` provides the `dotnet new` templates. All three ship in lockstep and produce identical host output; see [`dnx 2dog add`](/cli/add).
+Reference `2dog.engine` in your host project. Use `2dog` on the command
+line and `2dog.templates` with `dotnet new`. All three ship together.
+
+If you see [`NU1213`](https://learn.microsoft.com/nuget/reference/errors-and-warnings/nu1213),
+check for a `PackageReference` to `2dog`. NuGet can't use a .NET tool as a
+library. [`dnx 2dog add`](/cli/add) creates a host with the library reference
+already in place.
 
 ## Why does the browser build never exceed my display's refresh rate?
 
-Browser hosts drive Godot's frame loop via `requestAnimationFrame`, which runs once per display refresh. Godot's vsync setting has no effect on the web, and `application/run/max_fps` can only lower the cap.
+The browser schedules Godot's frames with `requestAnimationFrame`. On a
+60 Hz display you normally get at most 60 frames per second. Turning off
+vsync in Godot won't raise that limit. The `application/run/max_fps`
+setting can lower it.
 
-::: tip Uncapped browser benchmarking
-To measure uncapped FPS (restore defaults afterward to avoid high power draw):
-- **Chrome / Edge:** launch with `--disable-frame-rate-limit --disable-gpu-vsync` (close existing windows first or pass `--user-data-dir=/tmp/2dog-bench`).
-- **Firefox:** set `layout.frame_rate` to `0` in `about:config` (`-1` restores vsync).
-- **Safari:** enable **Settings → Advanced → Show features for web developers**, then disable **Develop → Feature Flags → Prefer Page Rendering Updates near 60fps** and restart (raises the cap to display refresh, such as 120 Hz; no uncapped mode exists).
-:::
+### Benchmark at a higher frame rate
+
+Restore the browser defaults after measuring. Running uncapped can
+increase power consumption.
+
+#### Chrome and Edge
+
+Close existing browser windows before launching with these flags, or use
+a separate profile such as `--user-data-dir=/tmp/2dog-bench`.
+
+```text
+--disable-frame-rate-limit --disable-gpu-vsync
+```
+
+#### Firefox
+
+In `about:config`, set `layout.frame_rate` to `0`. Set it back to `-1`
+to restore vsync.
+
+#### Safari
+
+Safari can use the display's refresh rate, such as 120 Hz, but has no
+uncapped mode. In **Settings > Advanced**, enable **Show features for web
+developers**. Under **Develop > Feature Flags**, turn off **Prefer Page
+Rendering Updates near 60fps** and restart Safari.
 
 ---
 

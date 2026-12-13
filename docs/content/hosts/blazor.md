@@ -7,11 +7,14 @@ keywords: "embed Godot in Blazor, Blazor WebAssembly"
 
 # Blazor
 
-The Blazor host embeds Godot in a Blazor WebAssembly page through `GodotView`, served by an ASP.NET Core server. Razor components can access Godot objects directly.
+To place a game alongside Razor components, put a `GodotView` in a
+Blazor WebAssembly page. Your components can access Godot objects directly.
+ASP.NET Core serves the page. For a static site, use the [Web host](/hosts/web).
 
-## Use It
+## Run the page {#use-it}
 
-Run from your Godot project directory (accept `wasm-tools` if offered), then open the printed URL:
+Run these commands from the game directory. Install `wasm-tools` if
+prompted, then open the URL printed by the server.
 
 ```bash
 dnx 2dog add --blazor
@@ -30,19 +33,22 @@ Edit `MyGame.blazor/Client/Pages/Home.razor`, keeping WebAssembly rendering with
            style="width: 100%; height: 100vh;" />
 ```
 
-- `Started` exposes the engine; `OnFrame` runs every frame; child content renders HTML over the game.
+Use `Started` to get the engine and `OnFrame` to run code each frame.
+Place child content inside `GodotView` to draw HTML over the game.
 
-## Publish It
+## Publish the server and client {#publish-it}
 
 ```bash
 dotnet publish MyGame.blazor -c Release
 ```
 
-Browser multithreading (`--web-threads`) is experimental. The generated server sends the required `Cross-Origin-Opener-Policy: same-origin` and `Cross-Origin-Embedder-Policy: require-corp` headers (over HTTPS or `localhost`); see [Web Multithreading](/hosts/web#multithreading).
-
 ## Limitations
 
-- Only one engine can run at a time, sharing one thread with Blazor unless experimental multithreading is enabled.
-- The [Web host's limitations](/hosts/web#limitations) apply to the client project.
+One engine runs at a time. By default it shares the Blazor thread.
+The [Web host limitations](/hosts/web#limitations) apply to the client.
 
-See [Blazor Configuration](/configuration/blazor).
+For [experimental multithreading](/hosts/web#multithreading), add the host
+with `--web-threads`. The generated server sends the required cross-origin
+isolation headers. Serve the app over HTTPS or `localhost`.
+
+See [Blazor Configuration](/configuration/blazor) for client settings.

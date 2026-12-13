@@ -6,16 +6,20 @@ tagline: "Learn what Engine.Start() hands you, and how to use it safely."
 
 # `Godot.GodotInstance`
 
-Borrowed compatibility handle returned by [`twodog.Engine.Start()`](/api/engine#start).
+If your UI framework owns the window, use the handle returned by
+[`Engine.Start()`](/api/engine#start) to tell Godot when the app gains
+focus, pauses or resumes.
 
 ```csharp
 public partial class GodotInstance : GodotObject
 ```
 
-**Package:** `2dog.godotsharp` (pulled transitively by `2dog.engine`)  
-**Namespace:** `Godot`
+Let [`twodog.Engine`](/api/engine) run the frame loop and shut down Godot.
+It owns the native instance. Don't construct or dispose `GodotInstance`
+yourself, even though it inherits `IDisposable` through `GodotObject`.
 
-`GodotInstance` is exposed by 2dog's libgodot bindings and is not present in stock Godot. Obtain it from [`twodog.Engine.Start()`](/api/engine#start) rather than constructing it directly. `GodotObject` implements `IDisposable`, but `Engine` owns the native instance, so do not dispose this handle. For frame loops, quit requests, and teardown, prefer [`twodog.Engine`](/api/engine).
+The `2dog.engine` package brings in `2dog.godotsharp`, which adds this type
+to the `Godot` namespace. It isn't available in stock Godot.
 
 ## Compatibility Methods
 

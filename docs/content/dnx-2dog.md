@@ -6,25 +6,39 @@ tagline: "Learn how to install and use the 2dog command-line tool."
 
 # `dnx 2dog`
 
-`2dog` scaffolds .NET host projects around a Godot project, checks and repairs setup issues, and updates 2dog packages. Invoke it on demand with `dnx` (shorthand for `dotnet tool execute`) or install it globally.
+Run `dnx 2dog add` in the directory containing `project.godot` to choose
+[hosts](/hosts/) for your game. Use `dnx 2dog new MyGame` to start a new
+project. To check a project that won't build, run `dnx 2dog doctor`.
 
 ![Illus. Moritz Voss: a white anthro dog in a hacker hoodie getting pulled on the leash by their blue robot dog](img/2dog-terminal.png)
 
-Your project directory remains the solution root; added hosts live in nested folders that Godot ignores.
-
 ## Installation
 
+The .NET SDK's `dnx` command runs the [2dog tool](https://www.nuget.org/packages/2dog/)
+on demand. For example, preview the changes for a Web host without
+writing files.
+
 ```bash
-dnx 2dog add                  # run latest from nuget.org
-dotnet tool install -g 2dog   # or install globally
+dnx 2dog add --web --dry-run
 ```
 
-`2dog` creates files and edits `*.csproj`, `project.godot`, the solution, and `Directory.Build.props` in place. Only two operations rename files, and both prompt first:
+If you prefer the shorter `2dog` command, install the tool globally.
+The [`dotnet new` templates](https://www.nuget.org/packages/2dog.templates/)
+are a separate package.
 
-- `.sln` to `.slnx` migration (backs up the original to `.sln.old`)
-- [`--rename`](/known-issues/spaced-project-names) (renames a spaced .NET project, its `.csproj`, and `assembly_name`)
+```bash
+dotnet tool install -g 2dog
+```
 
-The CLI ships as [`2dog`](https://www.nuget.org/packages/2dog/); the `dotnet new` template ships separately as [`2dog.templates`](https://www.nuget.org/packages/2dog.templates/).
+### What changes in an existing project
+
+The project folder stays the solution root. Hosts go in subfolders that
+Godot ignores. The CLI can edit `.csproj` files, `project.godot`, the
+solution and `Directory.Build.props` in place.
+
+During interactive setup, the tool prompts before migrating `.sln` to
+`.slnx` and keeps a `.sln.old` backup. It also prompts before
+[renaming a .NET project](/known-issues/spaced-project-names) with `--rename`.
 
 ## Commands
 
@@ -40,7 +54,21 @@ The CLI ships as [`2dog`](https://www.nuget.org/packages/2dog/); the `dotnet new
 | [`2dog version`](/cli/version) | Print tool and package versions |
 | [`2dog help`](/cli/help) | Show usage or help for one verb |
 
-Running `2dog` with no verb prints version info and usage. On an interactive terminal, `new`, `add`, and `doctor` prompt when flags leave choices open; passing host flags skips the host wizard. Before `dotnet restore`, `new` and `add` can offer to install missing workloads (`wasm-tools`, `android`) for newly selected hosts. `--yes`, `--no-restore`, pipes, and CI skip offers; `--dry-run` never checks or installs workloads. Use `--install-wasm-tools` or `--install-android-workload` to install unattended, or `dnx 2dog update --update-workloads` to update installed workloads. If `dotnet restore` fails, `new` and `add` keep created files, explain recognized errors, and exit `2`.
+Run `2dog` without a command to see the version and usage. In a terminal,
+`new`, `add` and `doctor` ask about choices you leave open.
+
+### Install missing workloads
+
+Before restoring packages, `new` and `add` can offer to install `wasm-tools`
+for browser builds or `android` for Android builds. If restore fails, the
+tool keeps the files it created and exits with code `2`.
+See [restore errors](/troubleshooting#dotnet-restore-failed).
+
+In CI, in a pipe, or with `--yes`, use `--install-wasm-tools` or
+`--install-android-workload` to install without a prompt. `--no-restore`
+skips the offers. A dry run skips workload checks and installation.
+
+To update installed workloads, run `dnx 2dog update --update-workloads`.
 
 ## Host flags
 
@@ -76,7 +104,14 @@ Shared flags for `new` and `add` (`--dotnet` applies to `new` and `update`):
 | `--web-threads [true\|false]` | Enable experimental multithreading for Web and Blazor hosts created in this run |
 | `--dotnet <10\|11>` | `new`: target .NET 10 (default) or .NET 11; `update`: move the game and all hosts |
 
-Defaults for new projects: single precision, single-threaded web builds, and .NET 10. Omitting `--double-precision` in `add` preserves the project's setting; pass `false` to disable. New hosts match the game's .NET version. Double precision requires a matching double-precision Godot editor. `WasmEnableThreads` is per host in each Web/Blazor `.csproj`; threaded builds require `Cross-Origin-Opener-Policy: same-origin` and `Cross-Origin-Embedder-Policy: require-corp` headers (see [web multithreading](/hosts/web#multithreading)).
+New projects start with .NET 10, single precision and one browser thread.
+When adding a host, 2dog matches the game's .NET version and preserves
+its precision unless you explicitly change it. Double precision also
+requires a matching Godot editor.
+
+Set `WasmEnableThreads` separately in each Web or Blazor project.
+[Threaded sites](/hosts/web#multithreading) need cross-origin isolation
+headers on the server.
 
 ## Global options
 
@@ -101,7 +136,18 @@ Pass option values with a space or `=` (`--name Foo`, `--name=Foo`). `--` ends o
 | `--accessible` | Numbered yes/no prompts instead of lists, no spinners (also `TWODOG_ACCESSIBLE=1`) |
 | `-v, --verbose` | Extra diagnostics on stderr: subprocess commands, output, and stack traces |
 
-Reports go to stdout; diagnostics (`error:`, `warning:`, `note:`, `hint:`, `verbose:`, spinners) go to stderr, so `dnx 2dog add --json | jq .` and `dnx 2dog doctor 2>errors.log` work cleanly. Pipes and CI disable prompts and animations, use ASCII markers, and log defaults with `note:`. See [CLI environment variables](/configuration/environment-variables#cli-output-and-automation) for CI detection and color overrides.
+Reports go to standard output. Diagnostics and progress go to standard
+error. Use `--json` to parse the result in a script, or redirect diagnostics
+to keep a separate log.
+
+```bash
+dnx 2dog add --dry-run --json | jq .
+dnx 2dog doctor 2>errors.log
+```
+
+Pipes and CI disable prompts and animations, use ASCII markers and report
+default choices with `note:`. See [CLI environment variables](/configuration/environment-variables#cli-output-and-automation)
+for CI detection and color settings.
 
 ## Exit codes
 

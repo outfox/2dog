@@ -7,18 +7,21 @@ keywords: "Godot xUnit, Godot C# unit testing"
 
 # Testing with xUnit
 
-Add and run an xUnit host from your Godot project directory (see [xUnit host](/hosts/xunit) for setup details):
+Use a headless Godot instance to check that a node enters the scene tree.
+The tests in an xUnit collection share that instance.
+
+From the game directory, add the [xUnit host](/hosts/xunit)
+and run the generated tests.
 
 ```bash
 dnx 2dog add --xunit
 dotnet test --project MyGame.xunit
 ```
 
-Extend the generated `BasicTests.cs` with tests for your game.
-
 ## Your first test
 
-Put engine tests in `HeadlessCollection` and accept `HeadlessFixture` in the constructor. The fixture exposes `Engine`, `GodotInstance`, `Tree`, `Input`, and `Errors`:
+In `BasicTests.cs`, add the test class to `HeadlessCollection` and take a
+`HeadlessFixture` in the constructor.
 
 ```csharp
 using Godot;
@@ -43,7 +46,12 @@ public class SceneTests(HeadlessFixture godot)
 }
 ```
 
-Tests in the collection share one engine, so clean up objects each test creates. See [Writing engine tests](/testing/writing-tests) for scene loading, frame waits, signal helpers, and error checks.
+The fixture gives you access to the running engine through `godot`.
+The `finally` block frees the node even if the assertion fails, so the
+next test starts with a clean tree.
+
+The fixture exposes `Engine`, `GodotInstance`, `Tree`, `Input` and `Errors`.
+Run the same test command again to check your new test.
 
 ## Choose a fixture
 
@@ -52,7 +60,12 @@ Tests in the collection share one engine, so clean up objects each test creates.
 | `HeadlessCollection` | `HeadlessFixture godot` | Headless (`--headless`); Windows, Linux, macOS |
 | `RenderingCollection` | `Fixture godot` | Rendering; Windows, Linux, and macOS (via 2dog's main-thread runner) |
 
-Keep Godot collections non-parallel. Multiple collections run sequentially, disposing one engine before starting the next. Keep headless and rendering collections in separate test projects; native Godot can crash if one process switches display modes between restarts, so 2dog rejects the switch.
+Run Godot collections one at a time. Each collection shuts down its
+engine before the next one starts.
+
+Keep headless and rendering collections in separate test projects.
+Switching display modes on restart can crash Godot, so 2dog rejects
+that change in the same process.
 
 ::: details Custom engine arguments
 Derive from `FixtureBase` and define a non-parallel collection in your test assembly (xUnit does not discover collections inside referenced DLLs):
@@ -71,17 +84,29 @@ public class OpenGl3Collection : ICollectionFixture<OpenGl3Fixture>;
 
 ## Setup and test data
 
-- **Lifecycle hooks:** Use the constructor / `IAsyncLifetime.InitializeAsync()` and `IDisposable.Dispose()` / `IAsyncLifetime.DisposeAsync()` for per-test setup and cleanup, or a custom collection fixture for shared setup ([xUnit shared context](https://xunit.net/docs/shared-context)).
-- **Method data:** Use `TestMatrix.Pairwise(...)` or `TestMatrix.Combinatorial(...)` with `[Theory]` and `[MemberData]`:
+Use the constructor for setup and `IDisposable.Dispose()` for cleanup
+before and after each test. For asynchronous work, implement
+`IAsyncLifetime.InitializeAsync()` and `IAsyncLifetime.DisposeAsync()`.
+For setup shared across tests, use a
+[collection fixture](https://xunit.net/docs/shared-context).
+
+### Test combinations of inputs
+
+Pass strings, numbers and other plain C# values in `[MemberData]`.
+xUnit reads them before Godot starts. Creating a `NodePath` or `StringName`
+there can [crash discovery](/known-issues/xunit-discovery).
+
+Use `TestMatrix.Pairwise` to cover pairs of inputs or
+`TestMatrix.Combinatorial` to try every combination. Supply the rows to
+a theory with `[MemberData(nameof(Cases))]`.
 
 ```csharp
 public static IEnumerable<object?[]> Cases => TestMatrix.Pairwise(
     ["easy", "hard"], [1, 2, 4], [true, false]);
 ```
 
-::: warning Test data runs before the engine
-Do not put Godot types such as `NodePath` or `StringName` in `MemberData`; they can crash test discovery. Pass primitive values, or set `DisableDiscoveryEnumeration = true`. See [xUnit test discovery](/known-issues/xunit-discovery).
-:::
+If the rows must contain Godot objects, use `DisableDiscoveryEnumeration = true`
+and create the objects when the test runs.
 
 ## Threading and runner rules
 

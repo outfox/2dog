@@ -6,20 +6,23 @@ tagline: "Learn how to load your game assemblies before Godot starts."
 
 # `twodog.fixture.AssemblyPreloader`
 
-Preloads game assemblies into the default `AssemblyLoadContext` before Godot
-starts.
+If your custom host uses a C# game class directly, load the game assembly
+before you start Godot. This keeps the host and Godot from treating two
+copies of the same class as different types.
+
+[`FixtureBase`](/api/fixture-base#fixturebase) does this for you. In a
+custom desktop host without a fixture, use `AssemblyPreloader` from the
+`2dog.engine` package.
 
 ```csharp
-public static class AssemblyPreloader
+using twodog.fixture;
+
+var projectDir = twodog.Engine.ResolveProjectDir();
+AssemblyPreloader.PreloadGameAssemblies(projectDir);
+
+using var engine = new twodog.Engine("MyGame", projectDir, "--headless");
+engine.Start();
 ```
-
-**Package:** `2dog.engine`  
-**Namespace:** `twodog.fixture`
-
-::: info Advanced API
-`FixtureBase` calls this automatically. Use it only in a custom host that
-references game types directly without `FixtureBase`.
-:::
 
 ## `PreloadGameAssemblies`
 
@@ -27,27 +30,17 @@ references game types directly without `FixtureBase`.
 public static void PreloadGameAssemblies(string projectPath)
 ```
 
-Loads compiled game assemblies from `.godot/mono/temp/bin/{Configuration}` into
-the default context so Godot's plugin context does not load a second copy with a
-different type identity.
+Pass the directory containing `project.godot`. Assemblies load into the
+default `AssemblyLoadContext`. In the browser the call has no effect.
 
-When the host references the game project, the preloader loads the host's own
-build output and skips other configurations or stale renamed assemblies.
-Otherwise it loads the first non-empty folder in `Debug`, `Release`, `Editor`
-order.
+### Which build does it load?
 
-| Parameter     | Description                          |
-|---------------|--------------------------------------|
-| `projectPath` | Directory containing `project.godot` |
+If the host references the game project, the preloader uses the host's
+own build output. It skips other configurations and stale assemblies from
+before a rename.
 
-Call before `Engine.Start()`. No-op in the browser. Discovery and load failures
-are logged to the console rather than thrown, and one failed assembly does not
-skip the rest.
+Otherwise it looks under `.godot/mono/temp/bin/` and chooses the first
+nonempty directory in this order: `Debug`, `Release`, then `Editor`.
 
-```csharp
-var projectDir = twodog.Engine.ResolveProjectDir();
-AssemblyPreloader.PreloadGameAssemblies(projectDir);
-
-using var engine = new twodog.Engine("MyGame", projectDir, "--headless");
-engine.Start();
-```
+Check the console for discovery or load errors. A failed assembly doesn't
+stop the preloader from trying the others.

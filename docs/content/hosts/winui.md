@@ -7,11 +7,12 @@ keywords: "embed Godot in WinUI 3, Windows App SDK"
 
 # WinUI 3
 
-The WinUI 3 host embeds Godot in a Windows App SDK window with a Pause/Resume
-button.
+Run Godot in a WinUI 3 window with a **Pause/Resume** button.
+Place your controls beside the game. If you need controls over the game,
+use [Avalonia](/hosts/avalonia), [Qt Quick](/hosts/qt) or [MAUI](/hosts/maui).
 
-![Illus. Diego Rago: a white anthro dog in a hacker hoodie and glasses walking their blue Godot robot dog](../img/2dog-harmony.png)
-*(get cozy and embed Godot in a real UI framework)*
+![Illustration by Diego Rago of Lucky sitting with an arm around Dogbot](../img/2dog-harmony.png)
+*"How about we stay embed today?"*
 
 ## Use It
 
@@ -36,10 +37,7 @@ dotnet publish MyGame.winui -c Release
 
 ## Limitations
 
-- Windows only.
-- Godot reports `Engine.IsEmbeddedInEditor()` as `true` in this host.
-- WinUI controls cannot overlap the game window. Use
-  [Avalonia](/hosts/avalonia), [Qt Quick](/hosts/qt), or [MAUI](/hosts/maui) for
-  overlays or a cross-platform UI.
+This host runs on Windows. If your game checks whether Godot is embedded
+in the editor, `Engine.IsEmbeddedInEditor()` also returns `true` here.
 
 See [WinUI 3 Configuration](/configuration/winui).

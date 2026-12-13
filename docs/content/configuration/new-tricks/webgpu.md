@@ -7,19 +7,24 @@ keywords: "Godot WebGPU, Godot Forward+ browser, Godot C# WebGPU"
 
 # WebGPU
 
-WebGPU is opt-in and supports Forward+ and Mobile on Windows, Linux, macOS (13+), and browser runtimes (including threaded 4.8 packages).
+Use WebGPU to run Forward+ or Mobile in a browser, or to try the same
+graphics driver on desktop. It is experimental and off by default.
 
-2dog keeps your existing renderer defaults. WebGPU is unsupported on Android (fails with an error) and outside the scope of WebXR immersive rendering. Double-precision WebGPU requires a 4.8 double-precision package with WebGPU support (4.7 double-precision runtimes use WebGL only). Native threading remains supported; headless imports and exports do not require a WebGPU device.
+For a web game, start by [selecting the renderer and baking its shaders](./web-renderers).
+Choosing Forward+ or Mobile for the web selects WebGPU in packages that
+include it. Compatibility uses WebGL 2.
 
 ## Desktop
 
-Pass `--rendering-driver webgpu` for Forward+, adding `--rendering-method mobile` for Mobile:
+On Windows, Linux or macOS 13 and later, try WebGPU for one run before
+changing your project settings. This example uses a Forward+ project.
 
 ```bash
 dotnet run --project MyGame.2dog -- --rendering-driver webgpu
 ```
 
-Or configure both renderer and driver in `project.godot` (set `.web` and `.mobile` overrides explicitly if present):
+For Mobile, append `--rendering-method mobile`. To keep WebGPU for future
+runs, set the driver for each desktop platform in `project.godot`.
 
 ```ini
 [rendering]
@@ -31,56 +36,122 @@ rendering_device/driver.linuxbsd="webgpu"
 rendering_device/driver.macos="webgpu"
 ```
 
-Native Dawn loads only when selected; desktop packages include Dawn, compiler sidecars, and notices. For desktop exports, enable `shader_baker/enabled=true` and select `webgpu` as the preset's driver so shaders are baked into the pack instead of compiled on first launch. Dawn also caches device-specific pipelines locally.
+Check for separate `.web` or `.mobile` overrides if another platform uses
+a different renderer. Android reports an error if you request WebGPU.
+
+For desktop exports, choose `webgpu` as the preset driver and enable
+`shader_baker/enabled` to include translated shaders in the pack. Desktop
+packages include Dawn, the native WebGPU implementation, and its compiler
+files. Dawn loads when selected and caches pipelines for the device.
+Headless imports and exports don't need a WebGPU device.
 
 ## Browser requirements
 
-Browser packages ship both WebGPU and WebGL. WebGPU requires a secure context and browser support (on Linux Firefox, verify `dom.webgpu.enabled` in `about:config`).
+Serve the game over HTTPS or use localhost for development. The browser
+must support WebGPU in a secure context. In Firefox on Linux, check
+`dom.webgpu.enabled` in `about:config` if WebGPU is unavailable.
 
-The project's `renderer/rendering_method.web` selects WebGPU for Forward+ and Mobile, or WebGL for Compatibility (default). See [Forward+ and Mobile on the web](/configuration/new-tricks/web-renderers) for `project.godot` configuration and **shader baking**.
+If the browser can't provide an adapter or create a device at startup,
+2dog logs a warning and runs the same pack in Compatibility. Test this
+path before shipping. The fallback can't recover a device lost during play.
 
-For threaded WebGPU, set `WasmEnableThreads=true` with a supported threaded 4.8 browser package and serve with cross-origin isolation headers (`COOP`/`COEP`) for shared Wasm memory. In threaded builds, the .NET worker running Godot owns the WebGPU device and queue, and the shell transfers the canvas to it after device acquisition so Godot encodes and submits frames directly while input and layout stay on the main thread. Other workers route GPU work to the owner worker, even during shader compilation. Hosts supplying their own main-thread device retain device ownership.
+For immersive VR or AR, use the [WebXR host](/hosts/webxr) with WebGL.
 
 ### Web host
 
-To request WebGPU explicitly, set `GODOT_CONFIG` in `wwwroot/index.html` before creating `Engine` (replace `forward_plus` with `mobile` for Mobile):
+Normally the host reads `renderer/rendering_method.web`. To override it
+for one page, set these entries in `GODOT_CONFIG` in `wwwroot/index.html`
+before creating `Engine`. For Mobile, change `forward_plus` to `mobile`.
 
 ```javascript
 'renderingDriver': 'webgpu',
 'args': ['--rendering-driver', 'webgpu', '--rendering-method', 'forward_plus'],
 ```
 
-The shell acquires a device before initializing Godot. If WebGPU is unavailable, no adapter is found, or adapter/device creation fails, the shell logs a warning and starts `opengl3` + `gl_compatibility` with the same runtime and pack. This fallback runs only before startup (it does not recover from mid-run device loss), so content must also work under Compatibility.
-
-To force Compatibility regardless of `project.godot`:
+To test what players without WebGPU will see, force Compatibility.
+In browsers, `opengl3` selects WebGL 2.
 
 ```javascript
 'renderingDriver': 'opengl3',
 'args': ['--rendering-driver', 'opengl3', '--rendering-method', 'gl_compatibility'],
 ```
 
-`opengl3` maps to WebGL 2 (OpenGL ES 3.0) in browsers.
-
 ### Blazor
 
-Set `RenderingDriver="webgpu"` on `GodotView` for Forward+, adding `--rendering-method mobile` to `Args` for Mobile (`--rendering-driver webgpu` in `Args` also works when `RenderingDriver` is unset). Otherwise, `renderer/rendering_method.web` decides.
+Set `RenderingDriver="webgpu"` on `GodotView` for Forward+. For Mobile,
+also pass `--rendering-method mobile` in `Args`.
 
-Without a WebGPU device, `GodotView` logs a warning and starts `opengl3` + `gl_compatibility`, ignoring renderer flags in `Args`. Subsequent views reuse the acquired device; cancelled initialization releases an unclaimed device.
+If you omit `RenderingDriver`, the view checks `Args` for
+`--rendering-driver webgpu` and otherwise uses the project's web renderer.
+If device creation fails, the view ignores renderer flags in `Args` and
+starts in Compatibility.
+
+### Threaded builds
+
+Use a threaded browser package with WebGPU support, set `WasmEnableThreads`
+to `true` and serve the [cross-origin isolation headers](/hosts/web#multithreading)
+required for shared memory.
+
+::: details Which thread owns the device?
+The .NET worker running Godot acquires the device and queue. The page then
+transfers the canvas to that worker. Other workers send GPU work to it,
+including during shader compilation. Input and layout stay on the main
+thread. A host that supplies its own main-thread device keeps ownership.
+
+In Blazor, later views reuse the device. Canceling initialization releases
+an unclaimed device.
+:::
 
 ## Double precision
 
-Double-precision WebGPU runtimes preserve Godot's large-world emulation by splitting each transform into two floats and reconstructing it in the vertex shader, giving WebGPU better far-origin precision on the web than Compatibility (WebGL).
+For large worlds, choose a double-precision package with WebGPU support.
+Older double-precision browser packages on the 4.7 line support WebGL alone.
 
-On device creation, a short compute self-test verifies the shader compiler preserves the low float half. Adapters that fail cannot run WebGPU: desktop falls back to OpenGL 3 if `rendering/rendering_device/fallback_to_opengl3` is enabled (otherwise errors), and browsers warn and start Compatibility (WebGL).
+Godot splits each transform into two floats and combines them in the vertex
+shader to preserve precision far from the origin. At startup, a compute
+test checks that the shader compiler keeps the less significant part.
+
+If the test fails, browsers switch to Compatibility. Desktop builds switch
+to OpenGL 3 when `rendering/rendering_device/fallback_to_opengl3` is on.
+Otherwise startup fails.
 
 ## Adapter and shader limits
 
-WebGPU Forward+ binds a compact scene (4 lightmaps and 2 VoxelGIs per frame instead of 8, with lightmap data in a uniform buffer) to stay within Safari's 44 sampled textures and Chrome/Metal's 10 storage buffers per stage. Forward+ requires at least 40 sampled textures and 10 storage buffers per stage; below that, Godot warns once and falls back to Mobile (`RenderingServer.GetCurrentRenderingMethod()` returns `mobile`). Materials exceeding an adapter's texture limit fail to compile and log the limit.
+If effects are missing, check which renderer actually started.
 
-Feature constraints:
+```csharp
+GD.Print(RenderingServer.GetCurrentRenderingMethod());
+```
 
-- **SDFGI, VoxelGI, and compute depth of field** require [`texture-formats-tier2`](https://gpuweb.github.io/gpuweb/#texture-formats-tier2) for in-place RGBA8/16/32 storage textures (exposed on desktop Chrome, not Firefox or lavapipe). Without it, Forward+ disables SDFGI/VoxelGI with one warning and uses Mobile's raster depth of field.
-- **SSIL** needs 8-bit read/write storage, available either without `texture-formats-tier1` (promoted to 32-bit) or with `tier2`; adapters with `tier1` only disable SSIL with one warning.
-- **Unsupported:** image atomics, multiview, ray tracing, GPU timestamp/memory stats, and overlapping writable storage-buffer bindings (rejected rather than redirected).
-- **Storage textures:** read/write formats require native support; otherwise use R32 formats or separate read/write resources.
-- **Caching:** translated WGSL is cached; GPU pipeline compilation still happens at runtime.
+A result of `mobile` after requesting Forward+ can mean the GPU offers
+fewer than 40 sampled textures or 10 storage buffers per shader stage.
+2dog logs a warning and switches to Mobile. A material that exceeds the
+device's texture limit fails to compile. Check the log for the limit.
+
+### Missing effects in Forward+
+
+Check whether the adapter supports
+[`texture-formats-tier2`](https://gpuweb.github.io/gpuweb/#texture-formats-tier2).
+This feature lets shaders read and write the same RGBA storage texture.
+
+| Effect | What happens without tier 2 |
+| --- | --- |
+| SDFGI and VoxelGI | Godot disables both and logs a warning. |
+| Compute depth of field | Godot uses Mobile's raster effect. |
+| Screen-space indirect lighting (SSIL) | Godot disables it on tier 1 devices. |
+
+SSIL needs 8-bit storage with read and write access. Devices without either
+tier can still run SSIL because 2dog promotes that storage to 32 bits.
+
+### Writing shaders for WebGPU
+
+Forward+ uses up to four lightmaps and two VoxelGI volumes per frame. It
+keeps lightmap data in a uniform buffer to fit the device's binding limits.
+
+If a storage texture format lacks native read and write support, use an R32
+format or separate input and output textures. Overlapping writable storage
+buffer bindings are rejected.
+
+WebGPU doesn't support image atomics, multiview, ray tracing or GPU
+timestamp and memory statistics in 2dog. It caches translated WGSL shaders,
+but the GPU still compiles pipelines at runtime.

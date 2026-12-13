@@ -6,7 +6,12 @@ tagline: "Learn how to check your 2dog versions against the latest on nuget.org.
 
 # `2dog version`
 
-Prints the tool version and every package a setup references, checked against nuget.org (2.5 s timeout). Equivalent to `2dog --version` when installed globally; under `dnx`, use `dnx 2dog version` because `dnx` consumes `--version` itself (see [Pinning](/cli/pinning#print-the-version)).
+Run `dnx 2dog version` to see the tool version and the package versions
+it uses for setup. The tool checks nuget.org for updates and waits up to
+2.5 seconds for a response.
+
+With a global install, `2dog --version` also works. Under `dnx`,
+`--version` selects [which tool to run](/cli/pinning#print-the-version).
 
 ```bash
 2dog version
@@ -30,7 +35,9 @@ GodotSharp       :2dog-version: ✅  2dog.godotsharp, 2dog.godotsharp.editor
 | 🔄 (`new`) | Newer release available |
 | none | nuget.org unreachable |
 
-Checks compare against stable releases unless the running tool targets a Godot prerelease (such as `4.8.0.156-beta2`), in which case any newer build for that Godot version counts.
+The tool compares stable releases by default. If you're running a
+Godot prerelease, it checks for newer builds of that Godot version,
+including other prereleases.
 
 ## Examples
 

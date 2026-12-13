@@ -7,11 +7,19 @@ keywords: "Godot C# unit testing, Godot input simulation"
 
 # Simulating input
 
-Use `godot.Input` (`twodog.Testing.TestInput`) on the engine's owner thread to drive Godot's input system. In NUnit, add `var godot = EngineFixture;` inside your test.
+To check what happens when someone presses a button, click the control
+with `godot.Input.Click`. If your game checks whether a key is held down
+in `_Process`, [send the event to the input server](#test-code-that-polls-input)
+instead.
+
+Run these examples on the engine's thread. In NUnit, start your test
+with `var godot = EngineFixture;`.
 
 ## Click a control
 
-Run one engine frame to update layout, click the control, and assert the result (see [Check a signal](/testing/writing-tests#check-a-signal) for `GodotAssert.ExpectSignal`):
+After adding the button to the scene, run a frame so Godot can lay it out.
+[Listen for the signal](/testing/writing-tests#check-a-signal) before
+clicking to catch an immediate response.
 
 ```csharp
 godot.Engine.Update();
@@ -20,7 +28,9 @@ godot.Input.Click(playButton);
 pressed.AssertEmitted();
 ```
 
-`Click(control)` aims at the control's center in its owning viewport and sends motion, press, and release events without advancing frames. Both `Click` overloads accept an optional `MouseButton button = MouseButton.Left`.
+A click moves to the center of the control, presses the left mouse button
+and releases it. No frames pass between these events. Both overloads let
+you choose another mouse button.
 
 | Aim at | Call |
 |--------|------|
@@ -30,7 +40,11 @@ pressed.AssertEmitted();
 | A point in another viewport | `godot.Input.Click(new Vector2(80, 40), viewport: gameViewport)` |
 
 ::: tip Give headless UI tests enough room
-Headless root windows can start at minimum size, breaking layout and hit testing. Resize `godot.Tree.Root` to the project viewport before adding your scene, run one engine frame, and restore `root.Size` in `finally`, or host isolated controls inside a `SubViewport` with an explicit `Size`:
+A headless window may start too small for your controls. Set
+`godot.Tree.Root.Size` to the project viewport size before adding the
+scene, then run one frame. Restore the original size in `finally`.
+
+For a single control, you can give it a viewport of its own.
 
 ```csharp
 var viewport = new SubViewport { Size = new Vector2I(400, 300) };
@@ -44,14 +58,23 @@ finally { viewport.Free(); }
 :::
 
 ::: details What can block a click?
-Godot performs normal hit testing and event consumption, so foreground controls, mouse filters, clipping, hidden/disabled controls, paused processing, viewport input suppression, or an `_Input` handler can block or consume the click.
+Check whether the button is visible, enabled and inside the viewport.
+Look for an overlay, a mouse filter or clipping. Paused processing,
+disabled viewport input or an `_Input` handler can also prevent delivery.
 
-`Click(control)` targets the control's owning viewport directly. To test outer overlays or `SubViewportContainer` forwarding, click coordinates in the outer viewport. To test OS window focus or platform event delivery, use a rendering fixture.
+`Click(control)` targets the control's own viewport. To test an overlay
+or forwarding through a `SubViewportContainer`, click a point in the
+outer viewport. To test OS window focus, use a rendering fixture.
 :::
 
 ## Send keyboard or custom events
 
-`PushToViewport(inputEvent, viewport)` routes an `InputEvent` in viewport coordinates (`viewport` defaults to the fixture's root viewport). Keyboard events go to the focused control; click it or press Tab first if testing focus.
+Click the control or press Tab to give it keyboard focus. To send a
+spacebar press to that viewport, create separate press and release events.
+Release the key in `finally` so the next test doesn't inherit a held key.
+
+`PushToViewport` uses viewport coordinates. Omit the viewport argument to
+send the event to the fixture's root viewport.
 
 ```csharp
 using var down = new InputEventKey { Keycode = Key.Space, Pressed = true };
@@ -104,13 +127,17 @@ using var motion = new InputEventMouseMotion
 godot.Input.Send(motion);
 ```
 
-`Send` uses window coordinates; with stretch scaling, transform logical points using `godot.Tree.Root.GetFinalTransform() * viewportPosition`. Set `Relative` when the code under test reads motion deltas.
+`Send` expects window coordinates. If your project stretches the viewport,
+convert the logical point with
+`godot.Tree.Root.GetFinalTransform() * viewportPosition`. Set `Relative`
+when your code reads motion deltas.
 
-`PushToViewport(motion, viewport)` uses viewport coordinates and updates a standalone `SubViewport`'s local mouse position, but leaves global `Godot.Input` state (and the headless root's `GetMousePosition()`) unchanged. Neither method moves the OS cursor.
+For a standalone `SubViewport`, use `PushToViewport(motion, viewport)` with
+local coordinates. This updates that viewport's mouse position. Global
+input and the headless root's `GetMousePosition()` stay unchanged.
 
-::: warning Release held input
-Always release keys, actions, and mouse buttons in `finally`, because the fixture is shared across tests. Use distinct event objects for press and release, and never route the same event through both `Send` and `PushToViewport`.
-:::
+Neither method moves the OS cursor. Send each event through one route
+only and release held actions and mouse buttons in `finally`.
 
 ::: details Input-server behavior
 `Send` calls `Input.ParseInputEvent` and immediately calls `Input.FlushBufferedEvents()`, applying project input emulation and window routing. Consuming an event in GUI does not clear global polling state. See Godot's [`Viewport.PushInput`](https://docs.godotengine.org/en/stable/classes/class_viewport.html#class-viewport-method-push-input) and [`Input.ParseInputEvent`](https://docs.godotengine.org/en/stable/classes/class_input.html#class-input-method-parse-input-event) docs.

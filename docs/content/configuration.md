@@ -6,20 +6,16 @@ tagline: "Learn how to tune 2dog's MSBuild settings for every host."
 
 # MSBuild Configuration
 
-![Illus. Moritz Voss: a white anthro dog in a hacker hoodie and their blue robot dog tinkering with electronics](img/2dog-tinker.png)
-*"Let's put it together exactly like you need it."*
+For one host, edit its `.csproj`. To share settings across projects, put
+them in the root [`Directory.Build.props`](https://learn.microsoft.com/visualstudio/msbuild/customize-by-directory).
 
-Set host properties in a `<PropertyGroup>` inside the host's `.csproj`, or share them across hosts in the root [`Directory.Build.props`](https://learn.microsoft.com/visualstudio/msbuild/customize-by-directory).
+![Illus. Moritz Voss: a white anthro dog in a hacker hoodie and their blue robot dog tinkering with electronics](img/2dog-tinker.png)
 
 ## Global properties {#properties}
 
-| Property | Default | Purpose |
-| --- | --- | --- |
-| `GodotProjectDir` | None | Directory containing `project.godot`; enables resource import and embeds the absolute path for `Engine.ResolveProjectDir()` |
-| `TwoDogVariant` | `debug` in Debug, `editor` in Editor, `release` otherwise | Native variant for desktop, Android, and iOS; explicit values override the default. Android and iOS do not support `editor`; browser hosts use `TwoDogWebVariant` |
-| `TwoDogRemoveDuplicateGodotAnalyzers` | `false` | Removes duplicate Godot analyzers from a host that references a `Godot.NET.Sdk` game project |
-
-For a host nested one level inside the Godot project (Blazor clients sit one level deeper and use `../..`):
+A typical host lives one level below `project.godot`. This example tells
+the host where to find the game and keeps the host from running a second
+copy of Godot's analyzers.
 
 ```xml
 <PropertyGroup>
@@ -28,11 +24,29 @@ For a host nested one level inside the Godot project (Blazor clients sit one lev
 </PropertyGroup>
 ```
 
-Keep Godot's source generator on the game project; remove duplicate analyzers only on the host. See [Build Variants](/build-variants) for native selection and [Resource Import](/import-tool) for `TwoDogAutoImport`, `TwoDogRequireImport`, and `GodotEditor`.
+For a Blazor client, use `../..` because it sits one level deeper. Keep
+the source generator enabled in the game project.
+
+| Property | Default | Purpose |
+| --- | --- | --- |
+| `GodotProjectDir` | Unset | Find `project.godot` and enable resource import |
+| `TwoDogVariant` | Follows the build configuration | Select the native engine |
+| `TwoDogRemoveDuplicateGodotAnalyzers` | `false` | Remove duplicate analyzers in the host |
+
+2dog embeds the absolute game path for `Engine.ResolveProjectDir()`.
+See [Resource Import](/import-tool#properties) to force an import or
+choose a different editor.
+
+An explicit [build variant](/build-variants) overrides the default.
+Browser hosts use `TwoDogWebVariant`. Android and iOS support the debug
+and release engines.
 
 ## Packages and versions
 
-Package versions start with the embedded Godot version and must match exactly. Generated projects centralize them in the root `Directory.Build.props`:
+To align the engine, native packages and Godot SDK, run
+[`dnx 2dog update`](/cli/update). Generated projects keep the versions
+in the root `Directory.Build.props`. The managed and native revisions can
+differ, so use the matching property for each reference.
 
 ```xml
 <PropertyGroup Label="2dog">
@@ -51,13 +65,30 @@ Hosts reference these properties:
 <PackageReference Include="2dog.browser-wasm" Version="[$(TwoDogNativesVersion)]"/>
 ```
 
-`TwoDogAspNetCoreVersion` floats on patch (`major.minor.*`) so Blazor restores pick up ASP.NET Core servicing fixes. [`2dog update`](/cli/update) updates this block and the game project's literal `Godot.NET.Sdk` version; [`2dog doctor`](/cli/doctor) flags literal versions and mismatched Godot lines.
+[`2dog doctor`](/cli/doctor) flags literal package versions and mismatched
+Godot versions. The game project's `Godot.NET.Sdk` version stays literal
+and `2dog update` keeps it in sync. Blazor uses `major.minor.*` for
+`TwoDogAspNetCoreVersion` so restores include ASP.NET Core servicing fixes.
 
-`2dog.engine` pulls `2dog.win-x64`, `2dog.linux-x64`, and `2dog.osx-arm64`, each pinning `release`, `debug`, and `editor` natives and copying the selected `libgodot-<variant>.{dll,so,dylib}`. `2dog.browser-wasm` pins both `release` and `debug` browser natives.
+::: details Which native packages does a host restore?
+`2dog.engine` brings in `2dog.win-x64`, `2dog.linux-x64` and `2dog.osx-arm64`.
+Each pins the release, debug and editor libraries. The build copies the
+selected `libgodot` file. Browser packages include debug and release.
+:::
 
 ## Desktop publishing
 
-Applies to generic, Avalonia, WinForms, and WinUI 3 hosts:
+For a generic desktop host, start with a [publish profile](#publish-profiles).
+For example, the following command writes a Windows build to
+`dist/MyGame.2dog/win-x64/`. Publishing cleans this folder first.
+
+```bash
+dotnet publish MyGame.2dog -p:PublishProfile=win-x64
+```
+
+To customize a generic, Avalonia, WinForms or WinUI 3 build, set the
+properties below. Check [Native AOT support](#native-aot) before enabling
+it for your framework.
 
 | Property | Default | Purpose |
 | --- | --- | --- |
@@ -74,13 +105,24 @@ Generated desktop hosts build as `WinExe` to hide the Windows console (generic h
 
 ## Native AOT
 
-Generic, Avalonia, and WinUI 3 hosts support `PublishAot=true` with `debug` or `release` natives. The `editor` variant loads GodotTools at runtime and cannot use Native AOT.
+Use Native AOT to compile the host and game ahead of time. For a generic,
+Avalonia or WinUI 3 host, publish on the target operating system with
+`PublishAot` set to `true`. Choose the debug or release engine. The editor
+engine loads GodotTools at runtime and can't use Native AOT.
 
-- **Unsupported:** WinForms, iOS, and MAUI (iOS and MAUI run on Mono).
-- **Android:** [experimental Native AOT](/configuration/android#native-aot) requires the Android NDK.
-- **Browser:** uses Mono's `RunAOTCompilation` instead; see [Web](/configuration/web#trimming-and-aot) and [Blazor](/configuration/blazor).
+| Build machine | Required tools |
+| --- | --- |
+| Windows | Visual Studio C++ build tools |
+| Linux | `clang` and `zlib1g-dev` |
+| macOS | Xcode command-line tools |
 
-Desktop Native AOT must publish on the target OS with its native toolchain (Visual Studio C++ build tools on Windows, `clang` + `zlib1g-dev` on Linux, Xcode command-line tools on macOS). See the [.NET Native AOT prerequisites](https://learn.microsoft.com/dotnet/core/deploying/native-aot/#prerequisites) and [Trimming](#trimming).
+Check the [.NET prerequisites](https://learn.microsoft.com/dotnet/core/deploying/native-aot/#prerequisites)
+and [preserve code loaded through reflection](#trimming).
+
+WinForms, iOS and MAUI don't support Native AOT.
+[Android's experimental support](/configuration/android#native-aot)
+requires the NDK. [Web](/configuration/web#trimming-and-aot) and
+[Blazor](/configuration/blazor) use Mono's `RunAOTCompilation`.
 
 ## Single-file
 
@@ -102,7 +144,13 @@ Publish output (Windows; Linux uses `.so`, macOS builds a `.app` bundle):
 
 ### Pack inside the app
 
-`TwoDogEmbedPack=true` embeds `MyGame.2dog.pck` directly into the executable on Windows and Linux, or creates `MyGame.2dog.app` on macOS (`Contents/MacOS` for binaries, `Contents/Resources` for the pack; set `ApplicationId` to override the `com.example.MyGame.2dog` bundle ID). Works with folder, single-file, and [Native AOT](#native-aot) publishes.
+Set `TwoDogEmbedPack` to `true` to include `MyGame.2dog.pck` in a folder,
+single-file or [Native AOT](#native-aot) publish.
+
+On Windows and Linux, the pack goes inside the executable. On macOS,
+2dog creates `MyGame.2dog.app`, places binaries in `Contents/MacOS` and
+writes the pack to `Contents/Resources`. Set `ApplicationId` to change the
+default bundle ID, `com.example.MyGame.2dog`.
 
 ### Sign after you publish
 
@@ -115,29 +163,47 @@ dotnet publish MyGame.2dog -c Release -r win-x64 \
   -p:PublishSingleFile=true -p:TwoDogEmbedPack=true -p:IncludeNativeLibrariesForSelfExtract=true
 ```
 
-`IncludeNativeLibrariesForSelfExtract=true` also bundles Godot and GDExtension native libraries into the executable, leaving only the executable and `licenses/`. It is off by default because:
+With `IncludeNativeLibrariesForSelfExtract` enabled, the executable also
+contains Godot and native GDExtension libraries. Ship the `licenses/`
+folder alongside it. Keep any GDExtension data files beside the executable
+and test extensions that locate companion libraries by path.
 
-- First launch extracts ~110 MB (plus GDExtensions) to `%TEMP%\.net\MyGame.2dog\` (Windows) or `~/.net/MyGame.2dog/` (Linux/macOS); updates create new directories without deleting old ones.
-- .NET does not re-verify extracted files after unpacking, even when the executable is signed, and some antivirus scanners flag self-extracting binaries.
-- Only native libraries move; GDExtension data files stay beside the executable. Test any GDExtension that loads companion libraries by path.
+On first launch, .NET extracts about 110 MB plus your extensions. It
+creates a new directory for each update and leaves older copies on disk.
 
-See [.NET single-file native libraries](https://learn.microsoft.com/dotnet/core/deploying/single-file/overview#native-libraries).
+| Platform | Extraction directory |
+| --- | --- |
+| Windows | `%TEMP%\.net\MyGame.2dog\` |
+| Linux and macOS | `$HOME/.net/MyGame.2dog/` |
+
+The default folder publish avoids extraction. Some antivirus scanners flag
+self-extracting binaries. Signing the executable doesn't make .NET recheck
+files after extraction. See [.NET native library extraction](https://learn.microsoft.com/dotnet/core/deploying/single-file/overview#native-libraries).
 
 ### Publish profiles
 
-Generated generic hosts include `win-x64`, `linux-x64`, and `osx-arm64` [publish profiles](https://learn.microsoft.com/visualstudio/deployment/publish-overview) in `MyGame.2dog/Properties/PublishProfiles/` configured as self-contained, single-file, [ReadyToRun](#readytorun) builds with embedded pack and self-extracting natives:
+Choose `win-x64`, `linux-x64` or `osx-arm64` in Visual Studio's Publish
+dialog or pass the name on the command line as in the
+[Windows example](#desktop-publishing).
 
-```bash
-dotnet publish MyGame.2dog -p:PublishProfile=win-x64
-```
+Each [profile](https://learn.microsoft.com/visualstudio/deployment/publish-overview)
+produces a self-contained [ReadyToRun](#readytorun) build with the game
+pack and native libraries inside the executable. It cleans
+`dist/MyGame.2dog/<platform>/` before writing. Godot ignores the output
+because of `dist/.gdignore`.
 
-Profiles write to `dist/MyGame.2dog/<platform>/` (hidden from Godot via `dist/.gdignore`) and clean their target folder inside `dist/` before each publish. Edit or add `.pubxml` files as needed; Visual Studio lists them in its Publish dialog.
+To change a profile, edit its `.pubxml` file in
+`MyGame.2dog/Properties/PublishProfiles/`.
 
 #### MSIX packages
 
-The generic host also ships a `win-x64-msix` profile that packages the self-contained Windows build with MakeAppx. For existing hosts, copy `win-x64-msix.pubxml` and `win-x64.pubxml` into `Properties/PublishProfiles/`.
+The `win-x64-msix` profile uses MakeAppx to package the self-contained
+Windows build. For an older host, copy `win-x64-msix.pubxml` and
+`win-x64.pubxml` into `Properties/PublishProfiles/`.
 
-Add `Properties/MSIX/AppxManifest.xml` (updating identity, publisher, executable, and protocol name; use your Partner Center identity for Store distribution):
+Create `Properties/MSIX/AppxManifest.xml`. Replace the identity, publisher,
+executable and protocol name in the example with your own values. For
+Store distribution, use the identity from Partner Center.
 
 ```xml
 <Package xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
@@ -170,19 +236,32 @@ Add `Properties/MSIX/AppxManifest.xml` (updating identity, publisher, executable
 </Package>
 ```
 
-Place `StoreLogo.png` (50x50), `Square150.png` (150x150), and `Square44.png` (44x44) in `Properties/MSIX/Assets/`, then publish from the Godot project root:
+Put three logos in `Properties/MSIX/Assets/`. Use 50 by 50 pixels for
+`StoreLogo.png`, 150 by 150 for `Square150.png` and 44 by 44 for
+`Square44.png`.
+
+Publish from the game directory.
 
 ```bash
 dotnet publish MyGame.2dog -c Release -p:PublishProfile=win-x64-msix
 ```
 
-The unsigned package is written to `dist/MyGame.2dog/win-x64-msix/MyGame.2dog.msix`. Sign it with a certificate matching `Publisher` for direct distribution (see [Microsoft's MSIX signing guide](https://learn.microsoft.com/en-us/windows/msix/package/sign-app-package-using-signtool)). Windows registers the protocol on install and routes links to `PrepareUriStartup`; for non-MSIX executables, use [runtime URI registration](/configuration/new-tricks/uri-schemas).
+The unsigned package is `dist/MyGame.2dog/win-x64-msix/MyGame.2dog.msix`.
+For direct distribution, [sign the package](https://learn.microsoft.com/en-us/windows/msix/package/sign-app-package-using-signtool)
+with a certificate matching `Publisher`.
+
+Windows registers the protocol on installation and routes links to
+`PrepareUriStartup`. For executables distributed without MSIX, use
+[runtime URI registration](/configuration/new-tricks/uri-schemas).
 
 ### Limits
 
-- **WinUI 3:** single-file publishes always unpack all files on first launch (Windows App SDK requirement).
-- **Editor variant:** cannot publish single-file (loads Godot editor tools from disk).
-- **REPL:** cannot publish single-file; see [REPL publishing](/configuration/repl#publishing).
+WinUI 3 extracts all files on first launch because the Windows App SDK
+requires them on disk.
+
+The editor engine also needs its tools on disk. Neither the editor
+variant nor the [REPL host](/configuration/repl#publishing) supports
+single-file publishing.
 
 ## ReadyToRun
 
@@ -192,11 +271,19 @@ Generic, Avalonia, WinForms, and WinUI 3 hosts support [ReadyToRun](https://lear
 dotnet publish MyGame.2dog -c Release -r win-x64 -p:PublishReadyToRun=true
 ```
 
-ReadyToRun precompiles the host, `GodotSharp`, and `twodog`; game scripts remain JIT-compiled because Godot loads the game assembly from a stream. Browser, Android, iOS, and MAUI hosts run on Mono (no ReadyToRun) and use Mono AOT instead.
+ReadyToRun precompiles the host, `GodotSharp` and `twodog`. Godot loads
+your game assembly from a stream, so the runtime compiles game scripts
+as they run. For browsers and mobile hosts that run on Mono, use Mono AOT.
 
 ## Trimming
 
-Native AOT, browser, Blazor, Android, iOS, and MAUI mobile publishes are trimmed. 2dog roots `GodotSharp`, `twodog`, the host, and your game assembly. Root any additional reflection-only assemblies explicitly:
+If a library works in development but disappears from a published game,
+check whether you load it through reflection. The trimmer can remove code
+it can't see your game calling.
+
+Native AOT, browser, Blazor, Android, iOS and mobile MAUI builds use
+trimming. 2dog preserves `GodotSharp`, `twodog`, the host and the game
+assembly. To keep another library, add it to the host project.
 
 ```xml
 <ItemGroup>

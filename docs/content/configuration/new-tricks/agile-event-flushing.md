@@ -7,15 +7,24 @@ keywords: "Godot agile event flushing, Godot input latency, Godot physics input"
 
 # Agile Event Flushing
 
-Official Godot's `input_devices/buffering/agile_event_flushing` setting flushes buffered input events before every physics step and before the idle (`_process`) step instead of once per rendered frame. When a frame runs multiple physics steps – for example, when the frame rate drops below the physics tick rate, or when physics ticks faster than the display – mid-frame input reaches the next step instead of waiting for the next frame.
+A player presses jump between two physics ticks. With agile event
+flushing, the game can respond on the next tick, even if Godot hasn't
+drawn another frame yet.
 
-In official Godot, this only works on Android, where input arrives asynchronously from the UI thread. On desktop, iOS, and web, official Godot pumps platform events and joypads only once per frame before `Main::iteration()`, so mid-frame flushes have nothing new to deliver.
+This matters when several ticks run in one frame. At 30 frames per
+second with physics set to 60 ticks per second, you usually get two
+chances per frame to pick up a button press.
 
-2dog's Godot fork extends agile event flushing to all platforms (on the 4.8 line). Before each additional physics step and before `_process` (whenever at least one physics step ran), 2dog pumps `DisplayServer::process_events()`, polls OS-owned SDL joypads, and flushes `Input`'s event buffer. On Wayland, the per-frame main-loop callback still runs once per frame.
+Godot already offers this setting on Android. 2dog extends it to desktop,
+iOS and the web. Which inputs can arrive between ticks depends on the
+[platform](#platform-support).
 
 ## Enable it
 
-Turn on agile event flushing in `project.godot` (or in the Godot Editor under **Project Settings > Input Devices > Buffering > Agile Event Flushing**, with **Advanced Settings** enabled):
+In **Project Settings**, turn on **Advanced Settings**. Under **Input Devices**
+open **Buffering** and enable **Agile Event Flushing**. It's off by default.
+
+You can also set it in `project.godot`.
 
 ```ini
 [input_devices]
@@ -23,19 +32,34 @@ Turn on agile event flushing in `project.godot` (or in the Godot Editor under **
 buffering/agile_event_flushing=true
 ```
 
-The setting is `false` by default. Because it uses Godot's existing project setting, enabling it stays compatible with official Godot (which applies it on Android and leaves other platforms at once-per-frame delivery).
+Keep the setting if you also ship with official Godot. There it takes
+effect on Android alone.
 
 ## Platform support
 
-| Platform | Mid-frame input flushed | Notes |
-| --- | --- | --- |
-| Windows, Linux (X11 / Wayland), macOS | Keyboard, mouse, pointer/pen, SDL joypads | Pumps OS events and SDL joypads between steps; Wayland keeps its main-loop callback once per frame |
-| Android | Key, touch, joystick | Same behavior as official Godot; events arrive from the UI thread and flush before each step |
-| iOS | SDL gamepads | Touch events are delivered by iOS only between frames |
-| Web (HTML5 / Blazor) | Gamepads | Browser DOM keyboard, mouse, and touch events fire only between frames |
+| Platform | Input available between ticks |
+| --- | --- |
+| Windows, Linux and macOS | Keyboard, mouse, pen and SDL gamepads |
+| Android | Keys, touch and joysticks |
+| iOS | SDL gamepads |
+| Web and Blazor | Gamepads |
 
-## Keep in mind
+On iOS, touch events arrive between frames. Browsers also wait until
+between frames to deliver keyboard, mouse and touch events. Changing the
+setting can't make those events arrive sooner.
 
-- **When it helps most:** frames that execute multiple physics steps (for instance, frame rate drops or high `physics/common/physics_ticks_per_second`). Even at one physics step per frame, events arriving during physics reach `_process` in the same frame instead of waiting for the next one.
-- **Accumulated input:** agile event flushing works alongside `Input.UseAccumulatedInput` (enabled by default). Motion events still accumulate between flushes; disable `UseAccumulatedInput` if you need every raw motion event delivered individually on each flush.
-- **Project compatibility:** projects with `buffering/agile_event_flushing=true` still open and run normally in official Godot, with mid-frame flushing active only on Android there.
+## When your script receives input {#keep-in-mind}
+
+After the first physics tick, 2dog checks for new input before each
+additional tick and again before `_process`. Even with one tick per frame,
+`_process` can see input that arrived during physics.
+
+If you're drawing with a mouse or pen and need individual motion events,
+set `Input.UseAccumulatedInput` to `false`. By default, Godot still combines
+similar motion events between checks.
+
+::: details How 2dog checks for events
+On desktop, 2dog calls `DisplayServer::process_events()`, polls SDL gamepads
+and flushes the input buffer. On Wayland, the main loop callback still runs
+once per frame. On Android, the UI thread delivers events asynchronously.
+:::

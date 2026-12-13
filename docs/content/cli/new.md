@@ -6,7 +6,19 @@ tagline: "Learn how to start a fresh Godot game with .NET hosts in one command."
 
 # `2dog new`
 
-Creates a new Godot project with 2dog hosts.
+To start a new game with a desktop window, run these commands from the
+directory where you want the `MyGame` folder.
+
+```bash
+dnx 2dog new MyGame --generic
+cd MyGame
+dotnet run --project MyGame.2dog
+```
+
+Open `MyGame/project.godot` in the Godot .NET editor to work on scenes and
+scripts. If you already have a project, use [`2dog add`](/cli/add).
+
+## Command syntax
 
 ```bash
 2dog new [Name] [dir] [hosts] [options]
@@ -19,7 +31,16 @@ Creates a new Godot project with 2dog hosts.
 
 ## Hosts
 
-Pass any [host flag](/dnx-2dog#host-flags); without host flags, an interactive run launches the host picker and an unattended run (`-y`) creates `--generic` and `--web` minus any `--no-<host>` flags. Test hosts (`--xunit`, `--gdunit`, `--nunit`) are opt-in and write a root `global.json` selecting `Microsoft.Testing.Platform` so `dotnet test` runs every test host.
+Run `dnx 2dog new MyGame` to choose [hosts](/hosts/) interactively.
+To skip the picker, pass a [host flag](/dnx-2dog#host-flags) for each host
+you want. For example, `--generic --xunit` adds a desktop app and tests.
+
+With `-y` and no host flags, the default is `--generic` and `--web`.
+Use `--no-<host>` to exclude a default.
+
+Test hosts are opt-in. Adding `--xunit`, `--gdunit` or `--nunit` creates a
+root `global.json` that selects `Microsoft.Testing.Platform` so `dotnet test`
+can run all the test hosts.
 
 ## Options
 
@@ -47,7 +68,7 @@ dnx 2dog new MyGame --web --dotnet 11          # .NET 11 across game and hosts
 dnx 2dog new "My Game" -o games/mine --no-web  # sanitized to MyGame
 ```
 
-Run the generated host with `dotnet run --project MyGame.2dog` and open `project.godot` in the Godot .NET editor for scenes and scripts. See [Hosts](/hosts/) and [Project Layout](/project-layout), or use [`2dog add`](/cli/add) for an existing project.
+See [Project Layout](/project-layout) for the folders each command creates.
 
 ## Use the .NET template
 
@@ -62,4 +83,10 @@ Omit `--web false` to include the Web host (requires `wasm-tools` to build or pu
 
 ## VS Code debugging
 
-New projects include `.vscode/launch.json` and `.vscode/tasks.json` with **Godot: Play (C#)** and **Godot: Attach (C#)** configurations for Microsoft's C# extension. Set `GODOT4` (or `program` in `launch.json`) to the .NET-enabled Godot executable (on Windows, use the `mono` binary, not `_console.exe`). The `.2dog` host project uses standard .NET debugging.
+Use **Godot: Play (C#)** or **Godot: Attach (C#)** with Microsoft's C#
+extension. Set `GODOT4` or the `program` entry in `.vscode/launch.json` to
+the Godot .NET executable. On Windows choose the `mono` binary rather than
+the one ending in `_console.exe`.
+
+The template includes `.vscode/launch.json` and `.vscode/tasks.json`. To
+debug the `.2dog` host itself, use standard .NET debugging.

@@ -6,33 +6,57 @@ tagline: "Learn how to fix common problems with 2dog, .NET and Godot."
 
 # Troubleshooting
 
-What's up, ~~dog~~ doc?
+To diagnose a failed build, run [`2dog doctor`](/cli/doctor) with
+`--build` in the folder containing `project.godot`. It builds your solution
+and suggests fixes for errors it recognizes.
+
+```bash
+dnx 2dog doctor --build
+```
+
+If you saved the log, run `dnx 2dog doctor --log build.log` to inspect it
+without rebuilding. To check your setup and choose repairs interactively,
+run `dnx 2dog doctor`.
 
 ![Illus. Diego Rago: a white anthro dog in a hacker hoodie faceplanting in front of their robot dog](img/2dog-trouble.png)
 
-Start by running [`dnx 2dog doctor`](/cli/doctor) in your project – it diagnoses machine and project issues, applies safe fixes, and explains recognized build failures:
+## A command stopped halfway {#a-plan-stopped-half-way}
 
-```bash
-dnx 2dog doctor --build        # build and explain failures
-dnx 2dog doctor --log <file>   # explain an existing build or restore log
-```
+If `new`, `add` or `update` reports `error: step N/M failed`, read the
+following `note:` to see which steps finished. Fix the problem, such as a
+locked file, then run the same command again.
 
-For CLI exit codes, JSON/plain output flags, and non-interactive CI/pipe behavior, see [Exit codes](/dnx-2dog#exit-codes) and [Output](/dnx-2dog#output).
-
-## A plan stopped half-way
-
-`dnx 2dog new`, `add`, and `update` apply steps sequentially with no rollback. On failure, the CLI reports `error: step N/M failed: ...` followed by a `note:` listing completed and remaining steps. Fix the underlying cause (such as a locked or read-only file) and rerun the same command – existing files are skipped unless you pass `--force`.
+Completed changes stay on disk. The tool skips existing files unless you
+pass `--force`, which can overwrite them.
 
 ## `dotnet restore` failed
 
-The CLI reports the failure, explains recognized errors, keeps already-written files, and exits with code `2`. Common causes:
+A failed restore leaves the generated files in place and returns exit code
+`2`. Find the error code in the restore log.
 
-- **`NETSDK1147` / `wasm-tools`:** install the browser workload with `dotnet workload install wasm-tools`.
-- **`NETSDK1147` / `android`:** install the Android workload (`dotnet workload install android`), Android SDK, and JDK 17.
-- **`NU1101` / `NU1102` (missing `2dog.*` version):** the pinned version is unavailable or `nuget.config` hides nuget.org. Run `dnx 2dog update` to align with the running tool's versions.
-- **`NU1213`:** a project references the `2dog` CLI tool package; reference `2dog.engine` instead.
+### NETSDK1147: missing workload
 
-After fixing the cause, rerun `dotnet restore` (or pass a saved restore log to `dnx 2dog doctor --log <file>`).
+Install the workload named in the error. For a browser build, run
+
+```bash
+dotnet workload install wasm-tools
+```
+
+For Android, run `dotnet workload install android`. Check that you also
+have the [Android SDK and JDK 17](/hosts/android#requirements).
+
+### NU1101 or NU1102: package missing
+
+If the missing package starts with `2dog.`, check whether `nuget.config`
+allows nuget.org. If the pinned version is unavailable, run
+[`dnx 2dog update`](/cli/update) to use the running tool's versions.
+
+### NU1213: tool used as a library
+
+In the host's `.csproj`, reference `2dog.engine`. The `2dog` package is
+the CLI tool.
+
+After correcting the error, run `dotnet restore` again.
 
 ## "dotnet not found"
 
@@ -48,20 +72,26 @@ System.IO.FileNotFoundException: Could not load file or assembly
 .NET: Failed to load project assembly.
 ```
 
-`dnx 2dog add` targets `net10.0` for 2dog's binding packages. Even when `dotnet --list-sdks` shows .NET 10, the Godot editor loads its host runtime independently and fails if a wrapper or launcher pins an older .NET runtime.
+Check which runtime the editor loads. A .NET 10 game needs a compatible
+runtime in the editor even when `dotnet --list-sdks` shows .NET 10 in your
+terminal. A launcher or wrapper can pin an older runtime.
 
-- **NixOS:** Nixpkgs' `godot-mono` wrapper pins its own SDK ([`common.nix`](https://github.com/NixOS/nixpkgs/blob/master/pkgs/development/tools/godot/common.nix)). Override it in `environment.systemPackages` or `home.packages`:
+Check `DOTNET_ROOT` and `PATH` in the launcher's environment. After fixing
+them, fully close Godot, reopen the project and rebuild.
 
-  ```nix
-  (pkgs.godot-mono.overrideAttrs {
-    dotnet-sdk = pkgs.dotnet-sdk_10;
-  })
-  ```
+### NixOS
 
-  Apply your Nix config, fully close Godot (running editors keep the old runtime), reopen the project, and rebuild.
-- **Other launchers:** check `DOTNET_ROOT` and `PATH` in the launcher's environment so Godot loads a runtime compatible with your game's target framework, then restart the editor.
+The [Nixpkgs wrapper](https://github.com/NixOS/nixpkgs/blob/master/pkgs/development/tools/godot/common.nix)
+for `godot-mono` pins its own SDK. For a .NET 10 game, override the SDK
+in `environment.systemPackages` or `home.packages`.
 
-The same mismatch can recur whenever a game targets a newer .NET version than the runtime loaded by the editor.
+```nix
+(pkgs.godot-mono.overrideAttrs {
+  dotnet-sdk = pkgs.dotnet-sdk_10;
+})
+```
+
+Apply your Nix configuration and restart Godot before rebuilding.
 
 ## Emscripten `emcc` cannot find an existing file (Windows path limit)
 
@@ -72,11 +102,18 @@ emcc : error ../../../../../../../../Program Files/dotnet/packs/Microsoft.NET.Ru
 BrowserWasmApp.targets(522,5): error MSB3073: The command "emcc ..." exited with code 1.
 ```
 
-Emscripten builds system libraries inside a [writable cache](/configuration/web#properties) using relative source paths that exceed Windows' 260-character limit. Enable [Windows long paths](https://learn.microsoft.com/windows/win32/fileio/maximum-file-path-limitation) and publish again (`dnx 2dog doctor` checks this as `env.long-paths`).
+Run `dnx 2dog doctor` and look for `env.long-paths`. Enable
+[Windows long paths](https://learn.microsoft.com/windows/win32/fileio/maximum-file-path-limitation)
+and publish again.
+
+The file can exist even when the error says it's missing. Emscripten
+builds libraries in a [writable cache](/configuration/web#properties)
+where relative paths can exceed the 260-character Windows limit.
 
 ## Mixed Godot bindings (`TDG001`–`TDG005`)
 
-When building a 2dog host, the game's Godot SDK and binding packages must match the host's Godot version. (Stock Godot editor builds and exports continue using the editor's own SDK bindings.)
+For a 2dog host, match the game's SDK and bindings to the host's Godot
+version. Stock editor builds and exports still use the editor's bindings.
 
 | Code | Cause | Fix |
 |------|-------|-----|
@@ -88,4 +125,14 @@ When building a 2dog host, the game's Godot SDK and binding packages must match 
 
 ## The Godot editor holds a file
 
-Errors like `could not rename ...` or `the file is in use` usually mean another process locked a project file (on Windows, the Godot editor locks the game `.csproj` and its build outputs while open). Close Godot and any IDE holding the solution, then retry.
+Close Godot and any IDE that has the solution open, then retry. On Windows,
+the editor locks the game's `.csproj` and its build outputs. You may see
+`could not rename` or `the file is in use`.
+
+## Troubleshooting in CI
+
+See [exit codes](/dnx-2dog#exit-codes) to interpret a failed step and
+[CLI output](/dnx-2dog#output) to capture diagnostics or JSON in a script.
+
+If you're still stuck, ask on [Discord](https://discord.gg/GAXdbZCNGT)
+or [open an issue on GitHub](https://github.com/outfox/2dog/issues).

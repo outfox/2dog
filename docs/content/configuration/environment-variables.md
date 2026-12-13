@@ -6,23 +6,47 @@ tagline: "Learn which environment variables help you debug and diagnose 2dog."
 
 # Environment Variables
 
-Diagnostic switches are off when unset.
+Set these variables in the environment that starts the host or CLI.
+Leave diagnostic switches unset during normal runs.
 
 ## Debugging and diagnostics
 
-| Variable | Value | Effect |
-| --- | --- | --- |
-| `GODOT4` | Path to .NET-enabled Godot executable | Used by the generated VS Code C# launch config and checked by `2dog doctor`. On Windows, point to the main `mono` executable, not `_console.exe` |
-| `TWODOG_LIFECYCLE_LOG` | Log file path | Traces window activation, minimize/restore messages, Godot window signals, and a 1 Hz engine-loop heartbeat (Windows windowed hosts) |
-| `TWODOG_GODOT_LOG_DIR` | Directory path | Enables verbose native Godot logs for xUnit/NUnit fixtures, writing `godot-<pid>-<fixture>.log` per fixture (creates directory if missing) |
-| `TWODOG_AVALONIA_DIAG` | `1` (exact) | Prints Avalonia GPU presentation (`2DOG_GPU:`) and Linux EGL interop (`2DOG_EGL:`) diagnostics to stdout; needs `OutputType=Exe` on Windows |
-
-Resource import and pack export use the packaged editor by default, ignoring `GODOT4` and `GODOT_EDITOR`. Set the [`GodotEditor` MSBuild property](/import-tool#properties) to override it. Give each process its own `TWODOG_LIFECYCLE_LOG` path; it appends and flushes every second even while the engine thread is stalled.
+To collect native Godot logs for a test run, choose a directory. The host
+creates it if necessary and writes one `godot-<pid>-<fixture>.log` file per
+xUnit or NUnit fixture.
 
 ```bash
-TWODOG_LIFECYCLE_LOG=./window-lifecycle.log dotnet run --project MyGame.2dog
-TWODOG_GODOT_LOG_DIR=./godot-logs dotnet test MyGame.xunit
+TWODOG_GODOT_LOG_DIR=./godot-logs dotnet test --project MyGame.xunit
 ```
+
+### Trace a Windows window
+
+If the game stalls after you minimize or restore it, give each process
+its own log file. In PowerShell, set the path before launching the host.
+
+```powershell
+$env:TWODOG_LIFECYCLE_LOG = "./window-lifecycle.log"
+dotnet run --project MyGame.2dog
+```
+
+The log records window activation, minimize and restore messages, Godot
+window signals and a heartbeat from the game loop. The logger flushes
+once a second even if the engine thread stalls.
+
+### Diagnose Avalonia rendering
+
+Set `TWODOG_AVALONIA_DIAG` to exactly `1`. Look for `2DOG_GPU:` in standard
+output and, on Linux, `2DOG_EGL:`. On Windows set `OutputType` to `Exe`
+so you can see the console.
+
+### Select the editor for VS Code
+
+Set `GODOT4` to the Godot .NET executable used by the generated C# launch
+configuration. On Windows, select the main `mono` executable rather than
+`_console.exe`. Run [`2dog doctor`](/cli/doctor) to check the path.
+
+Import and pack export ignore `GODOT4` and `GODOT_EDITOR`. To change the
+editor for those operations, set the [`GodotEditor` project property](/import-tool#properties).
 
 ## CLI output and automation
 
@@ -40,7 +64,13 @@ Applies to the [`2dog` CLI](/dnx-2dog):
 
 ## Godot assembly paths
 
-`GODOTSHARP_DIR` (directory of `GodotPlugins.dll`), `GODOT_TOOLS_DIR`, and `GODOT_PROJECT_ASSEMBLY_DIR` locate Godot's managed assemblies. Leave them unset – 2dog configures them per host and [`2dog doctor`](/cli/doctor) flags stray overrides as `env.overrides`. Use [`Engine.ProjectAssemblyDir`](/api/engine#projectassemblydir) for custom game assembly paths.
+Leave the assembly paths unset. 2dog chooses them for each host. To
+load your game assembly from a different folder, set
+[`Engine.ProjectAssemblyDir`](/api/engine#projectassemblydir).
+
+If [`2dog doctor`](/cli/doctor) reports `env.overrides`, check for
+`GODOTSHARP_DIR` (the folder containing `GodotPlugins.dll`),
+`GODOT_TOOLS_DIR` and `GODOT_PROJECT_ASSEMBLY_DIR`.
 
 ## .NET and Android tooling
 
@@ -51,9 +81,20 @@ Applies to the [`2dog` CLI](/dnx-2dog):
 | `ANDROID_HOME`, `ANDROID_SDK_ROOT` | Android SDK path | Fallback SDK locations checked in order; see [Android environment variables](https://developer.android.com/tools/variables) |
 | `ANDROID_USER_HOME` | Android config directory | Location of fallback `debug.keystore` (defaults to `~/.android`) |
 
-For Android signing, set all three variables in a row together (passwords are passed via `env:` references; see [Android signing](/configuration/android#signing) for precedence):
+### Android signing
 
-| Build variant | Keystore path | Key alias | Keystore/key password |
-| --- | --- | --- | --- |
-| Debug | `GODOT_ANDROID_KEYSTORE_DEBUG_PATH` | `GODOT_ANDROID_KEYSTORE_DEBUG_USER` | `GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD` |
-| Release | `GODOT_ANDROID_KEYSTORE_RELEASE_PATH` | `GODOT_ANDROID_KEYSTORE_RELEASE_USER` | `GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD` |
+Set all three variables for the build you're signing. The password passes
+through an `env:` reference. See [Android signing](/configuration/android#signing)
+for keystore priority.
+
+| Value | Release build |
+| --- | --- |
+| Keystore path | `GODOT_ANDROID_KEYSTORE_RELEASE_PATH` |
+| Key alias | `GODOT_ANDROID_KEYSTORE_RELEASE_USER` |
+| Password | `GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD` |
+
+| Value | Debug build |
+| --- | --- |
+| Keystore path | `GODOT_ANDROID_KEYSTORE_DEBUG_PATH` |
+| Key alias | `GODOT_ANDROID_KEYSTORE_DEBUG_USER` |
+| Password | `GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD` |

@@ -6,11 +6,13 @@ tagline: "Take a quick tour of the small API that puts Godot in your .NET app."
 
 # API Reference
 
-The 2dog API is deliberately small. Use `twodog.Engine` to own one Godot
-instance in an app host, or use the test fixtures when xUnit or NUnit owns the
-process.
+To run Godot from your .NET app, start with [`twodog.Engine`](/api/engine#example).
+For a test project, choose a [fixture](/api/fixture-base) and let the test
+framework manage the engine.
 
-## `twodog` (`2dog.engine`)
+## Run Godot in an app
+
+The `2dog.engine` package provides these types in the `twodog` namespace.
 
 | Type                                                      | Use it to                                               |
 |-----------------------------------------------------------|---------------------------------------------------------|
@@ -18,36 +20,38 @@ process.
 | [`GodotErrorLog`](/api/engine#captureerrors-and-errors)   | Collect and assert Godot native errors and warnings     |
 | [`UriActivationMode`](/api/engine#prepareuristartup)      | Reuse a running instance or launch a new one for links  |
 
-## `Godot` (`2dog.godotsharp`)
+If your custom host refers to game classes directly, see
+[`twodog.fixture.AssemblyPreloader`](/api/assembly-preloader) for how to
+load them before startup.
 
-| Type                                       | Use it to                                                             |
-|--------------------------------------------|-----------------------------------------------------------------------|
-| [`GodotInstance`](/api/godot-instance)     | Access the borrowed compatibility handle returned by `Engine.Start()` |
-| [GodotSharp](/api/godotsharp)              | Use standard Godot nodes, resources, scenes, and engine APIs          |
+## Use Godot types
 
-2dog adds `GodotInstance` to the GodotSharp API. For nodes, resources, scenes,
-and other engine types, use the
-[Godot class reference](https://docs.godotengine.org/en/stable/classes/).
+Use [GodotSharp](/api/godotsharp) in the `Godot` namespace for scenes,
+nodes and resources. The [Godot class reference](https://docs.godotengine.org/en/stable/classes/)
+covers the engine types. 2dog adds [`GodotInstance`](/api/godot-instance)
+for hosts that need to forward focus and pause events.
 
-## Testing (`2dog.engine`, `2dog.xunit`, `2dog.nunit`)
+## Testing
 
-| Namespace / Type                                                              | Package      | Use it to                                                |
-|-------------------------------------------------------------------------------|--------------|----------------------------------------------------------|
-| `twodog.Testing`: [`FixtureBase`](/api/fixture-base#fixturebase), [`HeadlessFixture`](/api/fixture-base#headlessfixture), [`Fixture`](/api/fixture-base#fixture) | `2dog.engine` | Own a headless, rendered, or custom-arg Godot test engine |
-| `twodog.Testing`: [`TestInput`](/testing/input)                               | `2dog.engine` | Click controls and send viewport or input-server events  |
-| `twodog.Testing.Xunit`: [`HeadlessCollection`, `RenderingCollection`](/api/fixture-base#collections) | `2dog.xunit`  | Share one non-parallel fixture across xUnit test classes |
-| `twodog.Testing.NUnit`: [`GodotTestFixture`, `GodotRenderingTestFixture`](/api/fixture-base#nunit-fixtures) | `2dog.nunit`  | Own one sequential engine per NUnit fixture class        |
+Choose a [fixture](/api/fixture-base) for the kind of test you're writing.
+The `twodog.Testing` namespace comes from `2dog.engine`.
 
-## `twodog.fixture` (`2dog.engine`)
+| Task | API |
+| --- | --- |
+| Test a scene without a display | [`HeadlessFixture`](/api/fixture-base#headlessfixture) |
+| Check a rendered frame | [`Fixture`](/api/fixture-base#fixture) |
+| Pass custom engine arguments | [`FixtureBase`](/api/fixture-base#fixturebase) |
+| Click a control or press a key | [`TestInput`](/testing/input) |
 
-| Type                                                  | Use it to                                                              |
-|-------------------------------------------------------|------------------------------------------------------------------------|
-| [`AssemblyPreloader`](/api/assembly-preloader)        | Preload game assemblies into the default ALC before `Engine.Start()`   |
+For xUnit, [share a fixture across a collection](/api/fixture-base#collections)
+with `2dog.xunit`. In NUnit, [start an engine for each fixture class](/api/fixture-base#nunit-fixtures)
+with `2dog.nunit`.
 
-## Lifetime at a Glance
+## Lifetime at a glance
 
-`Engine` owns the native instance: call `Start()`, drive frames with `Update()`
-or `Run()`, use `RequestQuit()` for graceful shutdown, and dispose when done
-(`Dispose()` on desktop; `await DisposeAsync()` or `Completion` in a browser).
-Wait for `Completion` before starting another `Engine`. See
-[`twodog.Engine`](/api/engine) and [Single Godot Instance](/known-issues/single-instance).
+Call `Start()` once. Use `Update()` for a single frame or `Run()` for the
+whole loop. Call `RequestQuit()` to ask Godot to stop.
+
+On desktop, dispose the engine after the loop. In a browser, await
+`DisposeAsync()`. Wait for `Completion` before
+[starting the next engine](/known-issues/single-instance).

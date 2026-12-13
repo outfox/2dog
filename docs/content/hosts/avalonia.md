@@ -7,12 +7,12 @@ keywords: "embed Godot in Avalonia, Avalonia UI"
 
 # Avalonia
 
-The Avalonia host uses `2dog.avalonia` to embed Godot in a cross-platform
-desktop window. Avalonia controls can overlap the game, including translucent
-overlays.
+Use Avalonia to put desktop controls over a Godot game, including
+translucent overlays. The `2dog.avalonia` package requires Avalonia 12.1
+or later on Windows, Linux or macOS.
 
-![Illus. Diego Rago: a white anthro dog in a hacker hoodie and glasses walking their blue Godot robot dog](../img/2dog-harmony.png)
-*(get cozy and embed Godot in a real UI framework)*
+![Illustration by Diego Rago of Lucky sitting with an arm around Dogbot](../img/2dog-harmony.png)
+*"How about we stay embed today?"*
 
 ## Use It
 
@@ -35,12 +35,7 @@ state directly through `session.Engine.Tree`.
 dotnet publish MyGame.avalonia -c Release
 ```
 
-## Requirements
-
-- Avalonia 12.1 or later on Windows, Linux, or macOS.
-
 ## Limitations
 
-- IME composition and captured mouse input are not supported yet.
-
-See [Avalonia Configuration](/configuration/avalonia).
+IME composition and captured mouse input aren't supported yet.
+See [Avalonia Configuration](/configuration/avalonia) for display settings.

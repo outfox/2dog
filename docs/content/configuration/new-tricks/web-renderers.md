@@ -7,19 +7,17 @@ keywords: "Godot Forward+ web, Godot Mobile renderer web, Godot shader baking, G
 
 # Forward+ and Mobile Renderers on the Web
 
-Official Godot supports only the Compatibility renderer on the web. 2dog adds Forward+ and Mobile in the browser through its experimental [WebGPU driver](/configuration/new-tricks/webgpu).
+If your game uses Forward+ or Mobile on desktop, you can try the same
+renderer in a browser with 2dog's experimental [WebGPU driver](./webgpu).
+Official Godot and new 2dog web projects use Compatibility with WebGL 2.
 
-| Renderer | Web support | Graphics API |
-| --- | --- | --- |
-| Compatibility | Official Godot and 2dog (default) | WebGL |
-| Mobile | 2dog only | WebGPU |
-| Forward+ | 2dog only | WebGPU |
-
-New templates default to Compatibility until you opt in. Browsers without WebGPU [fall back to Compatibility](/configuration/new-tricks/webgpu#web-host), so your content must also work there.
+Test your game in Compatibility too. If the browser can't start WebGPU,
+the host [falls back to WebGL](./webgpu#web-host) using the same game pack.
 
 ## Replace Compatibility on the web
 
-Set the web renderer directly in `project.godot` under `[rendering]` (the Godot Editor's renderer picker does not expose this `.web` override, and the setting persists unless cleared in Project Settings):
+Set the web override in `project.godot`. This leaves your desktop renderer
+alone. The editor's renderer picker doesn't show the web override.
 
 ```ini
 [rendering]
@@ -27,13 +25,18 @@ Set the web renderer directly in `project.godot` under `[rendering]` (the Godot 
 renderer/rendering_method.web="forward_plus"
 ```
 
-Use `"mobile"` for the Mobile renderer. During publish, Forward+ and Mobile select WebGPU when the native payload includes it; other settings select WebGL. See [WebGPU](/configuration/new-tricks/webgpu) for package support, host overrides, fallback behavior, and adapter limits.
+For Mobile, use `"mobile"` instead. To go back to Compatibility, set
+`"gl_compatibility"`. Changing the renderer in the editor won't clear
+an explicit web override.
 
 ## Bake shaders before exporting
 
-**Enable shader baking in each web export preset.** Without baking, translating every Forward+ shader variant on the browser's main thread can take 5–10 minutes on first load and trigger an unresponsive-page prompt. Baking embeds translated shaders in the pack; GPU pipeline compilation still happens at runtime.
+Without shader baking, the first load of a Forward+ game can take
+5 to 10 minutes. The browser may report that the page is unresponsive
+while it translates the shaders.
 
-In `export_presets.cfg`, enable `shader_baker/enabled` in each web preset's options block (replace `3` with your preset index):
+In `export_presets.cfg`, find your web preset and enable baking in its
+options. Replace `3` with the preset number. Repeat for each web preset.
 
 ```ini
 [preset.3.options]
@@ -41,12 +44,41 @@ In `export_presets.cfg`, enable `shader_baker/enabled` in each web preset's opti
 shader_baker/enabled=true
 ```
 
-Publishing runs a headless export with a windowless rendering device (Vulkan, or Metal on macOS), requiring a GPU or software adapter such as lavapipe, but no display.
+Publish the [Web host](/hosts/web) again.
 
-By default, the web SDK bakes both `forward_plus` and `mobile` so adapters that fall back to Mobile can reuse the pack. Set `<TwoDogBakeShaders>forward_plus</TwoDogBakeShaders>` to shrink the pack, or `none` to skip baking. Compatibility compiles at runtime. Publish logs the deduplicated byte size per renderer.
+```bash
+dotnet publish MyGame.web
+```
 
-`TwoDogBakeShaders` also opts desktop, Android, and iOS packs into shader baking when `shader_baker/enabled=true` is set in their export preset. The preset's target driver determines the cache format (bake Metal on macOS and Direct3D 12 on Windows; cross-publishing without the target baker falls back to runtime compilation).
+Check the publish log for the size of the baked shaders per renderer.
+The pack contains the translated shaders. The GPU still compiles pipelines
+at runtime.
+
+A build machine can run this export without a display. It needs a hardware
+or software graphics adapter for Vulkan or, on macOS, Metal. For example,
+a Linux build machine can use lavapipe.
 
 ## Choosing between Forward+ and Mobile
 
-Forward+ support depends on adapter limits; adapters that cannot run it fall back to Mobile automatically. See [adapter and shader limits](/configuration/new-tricks/webgpu#adapter-and-shader-limits) for fallback thresholds and restrictions on SDFGI, VoxelGI, depth of field, and SSIL.
+On devices that can't run Forward+, 2dog tries Mobile. The web SDK bakes
+shaders for both by default so either renderer can use the same pack.
+Check the [device limits](./webgpu#adapter-and-shader-limits) if the game
+starts with different lighting or effects.
+
+To reduce the pack size, add the following to a `PropertyGroup` in the
+web host project. Devices that switch to Mobile will have to translate
+those shaders at runtime.
+
+```xml
+<TwoDogBakeShaders>forward_plus</TwoDogBakeShaders>
+```
+
+Set the value to `none` to skip baking. Compatibility compiles its shaders
+at runtime.
+
+::: details Bake shaders for desktop, Android or iOS
+Set `TwoDogBakeShaders` in the host project and enable baking in the export
+preset. The preset's target driver determines the cache format. Bake Metal
+on macOS and Direct3D 12 on Windows. If the build machine lacks the target
+driver's shader baker, the game compiles shaders at runtime.
+:::

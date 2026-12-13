@@ -6,24 +6,43 @@ tagline: "Learn how to configure Godot in MAUI, from targets to publishing."
 
 # MAUI Configuration
 
-Set build properties in `MyGame.maui.csproj`; package versions come from the root `Directory.Build.props`. Setup pins the .NET 10 SDK in `MyGame.maui/global.json` (and creates a root `global.json` if absent) – run commands from `MyGame.maui/` if your root `global.json` pins a different SDK.
+Choose a target framework with `-f` when building or publishing the
+[MAUI host](/hosts/maui). The project file is `MyGame.maui.csproj`.
+The root `Directory.Build.props` sets package versions.
 
-See [global settings](/configuration#properties) for `GodotProjectDir`, analyzers, and `TwoDogVariant` (`debug` in Debug, `editor` in Editor on Windows only, `release` otherwise; Android and iOS do not support `editor`).
+If your solution uses a different SDK, run the commands inside
+`MyGame.maui/` and omit the project path. Its local `global.json` selects
+.NET 10. Setup also creates a root `global.json` if none exists.
+
+The [engine variant](/configuration#properties) follows the build
+configuration. Use Debug or Release on Android and iOS. Only the Windows
+target supports the editor engine.
 
 ## Platform properties
 
-Properties configured in the generated `MyGame.maui.csproj`:
+Choose one of the generated `TargetFrameworks` with `-f`. If you omit it,
+`dotnet run` prompts for a target. Use `-r` to change the default
+`RuntimeIdentifier` when building for an emulator or Simulator.
+
+| Target | Framework | Default runtime | Alternative |
+| --- | --- | --- | --- |
+| Windows | `net10.0-windows10.0.19041.0` | `win-x64` | |
+| Android | `net10.0-android` | `android-arm64` | `android-x64` |
+| iOS | `net10.0-ios` | `ios-arm64` | `iossimulator-arm64` |
+
+The template adds Windows on a Windows machine and iOS on a Mac.
+Android is available on both.
 
 | Property | Generated default | Purpose |
 | --- | --- | --- |
-| `TargetFrameworks` | `net10.0-android`, plus `net10.0-windows10.0.19041.0` on Windows and `net10.0-ios` on macOS | Select one with `-f` (omitting `-f` prompts during `dotnet run`) |
-| `RuntimeIdentifier` | `win-x64` (Windows), `android-arm64` (Android), `ios-arm64` (iOS) | Native architecture (`android-x64` and `iossimulator-arm64` also supported) |
 | `WindowsPackageType` | `None` | [Unpackaged](https://learn.microsoft.com/dotnet/maui/windows/deployment/publish-unpackaged-cli) Windows app |
 | `WindowsAppSDKSelfContained`, `PublishSelfContained` | `true` on Windows | Bundle Windows App SDK and .NET runtimes |
 | `TwoDogAndroidGameAssembly`, `TwoDogIosGameAssembly` | Game assembly name | Game assembly extracted/rooted on mobile |
 | `AndroidPackageFormats` | `apk` | Use `aab` for store distribution |
 
-Android builds inherit [Android export, signing, and trimming](/configuration/android); iOS builds inherit [iOS settings](/configuration/ios). Both use Mono AOT in Release. MAUI does not support Native AOT.
+For mobile builds, see [Android signing and trimming](/configuration/android)
+or [iOS settings](/configuration/ios). Both use Mono AOT in Release.
+MAUI doesn't support Native AOT.
 
 ## View properties
 
@@ -34,8 +53,13 @@ Set startup properties before adding `GodotView` to a page:
 | `Project` | Required | Game assembly name |
 | `ProjectPath` | `null` | Windows project directory (published builds use their pack) |
 | `Arguments` | Empty | Godot startup arguments (Windows GPU mode defaults to Vulkan Mobile unless overridden) |
-| `PresentationMode` | `Auto` | Windows only: prefer GPU sharing with CPU fallback; `Gpu` requires sharing, `Cpu` forces readback (Compatibility uses CPU in `Auto`) |
-| `ActivePresentationMode` | `null` before startup | Read-only active mode (`Gpu` or `Cpu`) |
+| `PresentationMode` | `Auto` | Choose how the Windows view displays frames |
+| `ActivePresentationMode` | `null` before startup | Read the active mode after startup |
+
+On Windows, `Auto` shares a GPU texture when possible and falls back to
+copying frames through the CPU. The Compatibility renderer uses the CPU
+in this mode. Set `PresentationMode` to `Gpu` to require sharing or `Cpu`
+to force readback.
 
 ## Publish
 

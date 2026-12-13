@@ -7,8 +7,17 @@ keywords: "Godot C# web export, WebGPU, Mono AOT, GDExtension on web, browser-wa
 
 # Web Configuration
 
-Set properties in `MyGame.web.csproj`, which references `2dog.engine` and `2dog.browser-wasm`. Generated hosts target `RuntimeIdentifier=browser-wasm` and default to Release; pass `-c Debug` for a Debug build.
-See [global settings](/configuration#properties) for `GodotProjectDir`, analyzers, and import controls.
+To try a debug build, run this from your game directory. The generated
+[Web host](/hosts/web) normally publishes a Release build.
+
+```bash
+dotnet publish MyGame.web -c Debug
+```
+
+For a lasting change, set properties in `MyGame.web/MyGame.web.csproj`.
+The project targets `browser-wasm` and references `2dog.engine` and
+`2dog.browser-wasm`. For the game directory, analyzers and import controls,
+see [global settings](/configuration#properties).
 
 ## Properties
 
@@ -41,7 +50,12 @@ See [WebGPU](/configuration/new-tricks/webgpu#web-host) for browser requirements
 
 ## Precompression
 
-`dotnet publish` writes `.br` and `.gz` copies beside large bundle files (Visual Studio's MSBuild skips this step) and cleans up stale copies when formats change or `TwoDogWebPrecompress=false`.
+Start with your server's compression settings. By default the `dotnet`
+CLI publishes Brotli (`.br`) and gzip (`.gz`) copies beside large files.
+Visual Studio's MSBuild skips this step.
+
+Changing formats or setting `TwoDogWebPrecompress` to `false` removes stale
+copies on the next publish.
 
 | Server capability | Recommended settings |
 | --- | --- |
@@ -62,7 +76,15 @@ The loader fetches `.gz` copies of `godot.wasm`, `godot.pck`, and `_framework/` 
 
 ## Web hosting with upload limits
 
-An empty uncompressed bundle is ~70 MB (plus 10–15 MB per compressed engine copy). To fit tight host upload caps (~18–20 MB for an empty project), ship gzip copies only:
+If the site rejects your upload for being too large, you can publish just
+the gzip copies of the engine, game pack and .NET binaries. An empty
+project can drop from about 70 MB uncompressed to 18 to 20 MB.
+
+Keep the full bundle if your host allows it. With gzip alone, players
+lose the smaller Brotli downloads and browsers without `DecompressionStream`
+can't fall back to uncompressed files.
+
+To use gzip alone, add this property group to the web project.
 
 ```xml
 <PropertyGroup>
@@ -71,24 +93,24 @@ An empty uncompressed bundle is ~70 MB (plus 10–15 MB per compressed engine co
 </PropertyGroup>
 ```
 
-Publish automatically enables `TWODOG_PCK_GZ` in the output `index.html` (leaving `wwwroot/index.html` untouched) and fails if `gz` is omitted.
-
-::: warning Trade-off: upload size vs. player downloads
-This reduces **upload** size, not player download size: players download larger gzip files instead of Brotli, and browsers without `DecompressionStream` have no uncompressed fallback. Prefer a full deploy whenever your host allows it.
-:::
+Publishing turns on `TWODOG_PCK_GZ` in the output `index.html`. It leaves
+`wwwroot/index.html` unchanged. If you drop the originals, `gz` must be
+among the selected formats or the publish fails.
 
 ## Trimming and AOT
 
-Browser publishes are trimmed; see [Trimming](/configuration#trimming) to root reflection-only assemblies.
+Browser builds [trim unused code](/configuration#trimming) by default.
+If you load an assembly through reflection, mark it for preservation.
 
-Browser hosts run on Mono, so enable Mono's [AOT compiler](https://learn.microsoft.com/aspnet/core/blazor/webassembly-build-tools-and-aot) (`RunAOTCompilation`, not `PublishAot`) for `dotnet publish`:
+To try Mono's [ahead-of-time compiler](https://learn.microsoft.com/aspnet/core/blazor/webassembly-build-tools-and-aot)
+for one publish, pass `-p:RunAOTCompilation=true`. For future publishes,
+add the following to the project. Browser builds use `RunAOTCompilation`
+in place of `PublishAot`.
 
 ```xml
 <PropertyGroup>
   <RunAOTCompilation>true</RunAOTCompilation>
 </PropertyGroup>
 ```
-
-Pass `-p:RunAOTCompilation=true` for a single publish.
 
 See the [Web host guide](/hosts/web) for serving and deploying `dist/MyGame.web/`.

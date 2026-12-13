@@ -6,8 +6,13 @@ tagline: "Learn how to configure, sign and slim down your iOS builds."
 
 # iOS Configuration
 
-Set properties in `MyGame.ios.csproj`, which references `2dog.engine`, `2dog.ios`, and the native meta package for `ios-arm64` or `iossimulator-arm64`.
-See [global settings](/configuration#properties) for `GodotProjectDir`, import controls, and `TwoDogVariant` (iOS supports `debug` and `release` only).
+For a device, target `ios-arm64`. For an Apple silicon Simulator, use
+`iossimulator-arm64`. Set the target in `MyGame.ios.csproj` or pass it
+with `-r` as shown in the [iOS host guide](/hosts/ios).
+
+The host references `2dog.engine`, `2dog.ios` and the native package for
+your target. Set [`TwoDogVariant`](/configuration#properties) to `debug`
+or `release`.
 
 ## Properties
 
@@ -23,12 +28,24 @@ See [global settings](/configuration#properties) for `GodotProjectDir`, import c
 | `SupportedOSPlatformVersion` | `15.0` in generated host | Minimum iOS version (Simulator runtime must match workload requirements) |
 | `CodesignKey`, `CodesignProvision` | Unset | Signing identity and provisioning profile for device builds |
 
-iOS exports and bundles `game.pck` during build (`TwoDogExportPack` is disabled). Targets also set `TwoDogSkipGodotApiCopy` because iOS has no `GodotPlugins.dll` – the generated initializer registers scripts via `IosHost`.
+## What's in the app
 
-The build force-links the engine archive (`ForceLoad`) and Swift runtime. Missing native payloads fail with `TDGI003`; unsupported RIDs fail with `TDGI005`.
+The iOS build exports and bundles `game.pck` automatically. Leave
+`TwoDogExportPack` disabled. The generated initializer registers scripts
+through `IosHost`, so the build sets `TwoDogSkipGodotApiCopy` and omits
+`GodotPlugins.dll`. It uses `ForceLoad` for the engine archive and links the Swift runtime.
 
 ## Trimming and AOT
 
-Release builds are trimmed and Mono AOT-compiled. 2dog roots `GodotSharp`, `twodog`, `twodog.ios`, and the game assembly; see [Trimming](/configuration#trimming) to root reflection-only assemblies. Native AOT (`PublishAot=true`) is rejected with `TDGI004`.
+Release builds trim unused code and compile ahead of time with Mono.
+The game assembly, `GodotSharp`, `twodog` and `twodog.ios` are preserved.
+[Preserve additional libraries](/configuration#trimming) if your game
+loads them through reflection.
 
-See the [iOS host guide](/hosts/ios) for Xcode setup, Simulator runs, GDExtension packaging, and signing.
+## Build errors
+
+| Error | What to check |
+| --- | --- |
+| `TDGI003` | Restore the native package for the selected target. |
+| `TDGI004` | Remove `PublishAot=true`. iOS uses Mono AOT. |
+| `TDGI005` | Choose a supported device or Simulator target. |
