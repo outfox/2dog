@@ -1,26 +1,30 @@
 ---
 title: Getting Started
-description: "Run Godot inside .NET applications with desktop, web, and test hosts."
-tagline: "Take Godot for a walk! Learn how to run your game in .NET in minutes."
+description: "Publish a Godot C# or GDScript game for the web and play it in a local browser."
+tagline: "Take your Godot game for a walk in the browser."
 keywords: "embed Godot in .NET, Godot C# web export"
 ---
 
-# Let's take Godot for a walk!
+# Getting Started
 
-**2dog** embeds **Godot** inside **.NET** applications. Build games, apps, and
-tools for **desktop**, **web**, and **mobile**, integrate with **UI** frameworks
-and **web servers**, and run **tests** right in your IDE.
+To play your Godot game in a browser, add a [Web host](/hosts/web)
+and publish it with the .NET SDK. The host is the .NET app that runs
+your game. Your C# scripts run in the browser alongside Godot.
 
-![Illus. Diego Rago: a white anthro dog in a hacker hoodie and glasses walking their blue Godot robot dog](img/2dog-walkies-big.png)
-*(illustration by [Diego Rago](https://diegorago.com) - Dogbot and Lucky!)*
+![Lucky walks Dogbot on a leash.](img/2dog-walkies-big.png)
+*Lucky and Dogbot by [Diego Rago](https://diegorago.com).*
 
-## Finally, Godot C# on the web! {#from-stock-godot-to-the-browser}
+## Play your game in a browser {#from-stock-godot-to-the-browser}
 
-::: tip Prerequisites: the [.NET 10 SDK](https://dotnet.microsoft.com/download) and any Godot project (.NET or GDScript).
+Install the [.NET 10 SDK](https://dotnet.microsoft.com/download) and open
+a terminal in the folder containing `project.godot`. You can start with
+a C# or GDScript project, or [create a new game](#squirrel).
 
+::: tip Publish your first web build
 1. **ADD**
 
-   Open a terminal in the folder containing `project.godot` (e.g., `~/MyGame`) and add the web host:
+   Add the Web host once. If 2dog offers to install the `wasm-tools`
+   workload, accept it. You'll need it to publish.
 
    ```bash
    dnx 2dog add --web
@@ -28,7 +32,7 @@ and **web servers**, and run **tests** right in your IDE.
 
 2. **PUBLISH**
 
-   Replace `MyGame` with your project name from `project.godot`:
+   Use the host folder name that 2dog prints in place of `MyGame.web`.
 
    ```bash
    dotnet publish MyGame.web
@@ -36,51 +40,68 @@ and **web servers**, and run **tests** right in your IDE.
 
 3. **DONE**
 
-   Your game and its `index.html` are in `dist/MyGame.web/`. Upload or serve that folder locally:
+   Your game and `index.html` are in `dist/MyGame.web/`. Start a local
+   server from the same terminal.
 
    ```bash
    dnx dotnet-serve -- -d dist/MyGame.web
    ```
 :::
 
-## Developing
+Open the URL that `dotnet-serve` prints. You should see your main scene.
+Leave the server running while you edit. After changing a scene or
+script, publish again from a second terminal and refresh the page.
+Press **Ctrl+C** in the server terminal when you're done.
 
-Use official Godot, and your favorite .NET IDE.
+To [put your game online](/hosts/web#publish-it), upload the contents of
+`dist/MyGame.web/` to a static web host.
 
-2dog builds with [MSBuild](https://learn.microsoft.com/en-us/visualstudio/msbuild/walkthrough-using-msbuild),
-which runs everywhere. 2dog's native desktop packages target Windows x64,
-Linux x64, and macOS ARM64.
+## Keep working in Godot {#developing}
 
-`dnx 2dog` backs up any existing `.sln` file to `.sln.old` and upgrades it to `.slnx`. Both Godot and modern .NET IDEs open `.slnx` directly. Added hosts appear as regular .NET projects in the solution, so you can edit, run, and debug them with your IDE or the `dotnet` CLI.
+Open `project.godot` in the official
+[Godot :godot-version: .NET editor](https://godotengine.org/download).
+You can still use **Export** in the **Project** menu for standard Godot
+builds. To see [C# tooltips in the Inspector](/configuration/new-tricks/inspector-docs),
+open the project with 2dog's [Editor host](/hosts/editor).
 
-## Editing & Importing
+### Open the solution in your IDE {#editing-importing}
 
-Keep editing scenes and scripts in the official [Godot :godot-version: .NET editor](https://godotengine.org/download) as usual. You can still use `Project → Export...` for standard Godot builds with stock export templates.
+Open the `.slnx` file next to `project.godot`. If 2dog converted an existing
+`.sln`, it saved a `.sln.old` backup first. Each [host](/hosts/) appears
+as a separate project in the solution. When you build a host, MSBuild
+[imports changed resources](/import-tool) automatically.
 
-2dog hosts [import changed resources automatically](/import-tool) during builds, so you do not need to run `godot --import` manually (though you still can).
+## Start a new desktop game with tests {#squirrel}
 
-Explore [Hosts](/hosts/) for desktop, mobile, and UI app types, and [Testing with xUnit](/testing/xunit) to run automated tests.
-
-## Updating & Fixing
-
-Your project's 2dog package versions stay pinned until you update them.
-
-Run the latest CLI to update packages or diagnose issues:
+From the parent folder, create a game with a desktop host and an xUnit
+test project. The desktop packages support Windows x64, Linux x64 and
+macOS on Apple silicon.
 
 ```bash
-dnx 2dog update
-dnx 2dog doctor
+dnx 2dog new MyGame --generic --xunit
+cd MyGame
+dotnet run --project MyGame.2dog
 ```
 
-## Squirrel ?!
-
-Want a clean sandbox to try desktop hosting and unit tests? Create a fresh project (with its own `project.godot`) from the command line:
+Look for "Hello from 2dog!" in the game window. You can change that
+text in `main.tscn`. Close the window, then run the
+[xUnit tests](/testing/xunit).
 
 ```bash
-dnx 2dog new NewGame --generic --xunit
-cd NewGame
-dotnet run --project NewGame.2dog
 dotnet test
 ```
 
-To edit the project visually, open `NewGame/` in the Godot editor (for example, via the Project Manager or `godot-mono -e .` on Linux).
+The generated `MainScene_CanBeInstantiated` test loads `main.tscn` and
+checks that the scene joins the tree.
+
+To play this game in a browser too, stay in `MyGame` and
+[add the Web host](#from-stock-godot-to-the-browser).
+
+## Fix a build or update packages {#updating-fixing}
+
+If setup or publishing fails, run [`dnx 2dog doctor`](/cli/doctor) in
+the game folder. For a failed web build, check that the Web host has
+[the workload it needs](/troubleshooting#dotnet-restore-failed).
+
+Your project keeps its current package versions between builds. Run
+[`dnx 2dog update`](/cli/update) when you're ready to change them.
