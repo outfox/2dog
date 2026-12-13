@@ -257,7 +257,7 @@ async function copyTrick(trick: Trick, e: MouseEvent) {
       <div class="hosts-head">
         <div>
           <p class="home-kicker">
-            <span class="gd-icon" :style="{ '--gd-icon': iconUrl('magic_wand') }" aria-hidden="true"></span>Power-User Features
+            <span class="gd-icon" :style="{ '--gd-icon': iconUrl('magic_wand') }" aria-hidden="true"></span>WHO'S A GOOD GODOT?
           </p>
           <h2 id="new-tricks-title" class="home-h2">New Tricks<a class="home-anchor" href="#new-tricks" aria-label="Permalink to this section">#</a></h2>
           <p class="home-intro">

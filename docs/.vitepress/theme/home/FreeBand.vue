@@ -12,7 +12,7 @@ const repo = 'https://github.com/outfox/2dog'
 const links = [
   { text: 'Browse the source', href: repo, icon: 'code' },
   { text: 'Report an issue', href: `${repo}/issues`, icon: 'bug' },
-  { text: 'Made by Humans', href: `${repo}/graphs/contributors`, icon: 'happy_face' },
+  { text: 'Made by Humans', href: `${repo}#dogs-and-robots-are-nice`, icon: 'happy_face' },
 ]
 </script>
 
