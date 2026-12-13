@@ -56,7 +56,7 @@ const groups: { label: string; icon: string; hue: string; tricks: Trick[] }[] = 
         demos: webDemos,
         note: "Nothing much, it's still Godot - the same caveats as for normal web exports exist, but this really runs.",
         more: 'Set up the Web host',
-        href: '/hosts/web',
+        href: '/getting-started',
       },
       {
         id: 'webgpu',
