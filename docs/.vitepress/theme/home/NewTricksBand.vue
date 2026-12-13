@@ -230,8 +230,8 @@ const groups: { label: string; icon: string; hue: string; tricks: Trick[] }[] = 
   },
 ]
 
-// One explicit row per group label, trick and the closing note; the detail panel spans them all.
-const rows = groups.reduce((n, g) => n + 1 + g.tricks.length, 1)
+// The detail panel spans one row per group heading and trick.
+const rows = groups.reduce((n, g) => n + 1 + g.tricks.length, 0)
 
 // In the accordion, the panel that closes above the picked row would push that row out of view.
 const reveal = (e: Event) => (e.target as HTMLElement).closest('.trick-pick')!.scrollIntoView({ block: 'nearest' })
@@ -327,10 +327,6 @@ async function copyTrick(trick: Trick, e: MouseEvent) {
             </div>
           </div>
         </template>
-        <p class="trick-pick soon">
-          <span class="trick-name">Game Consoles (coming soon)</span>
-          <span class="trick-summary"><i>Teaching an old robot new tricks.</i></span>
-        </p>
       </div>
     </div>
   </section>
@@ -419,19 +415,6 @@ async function copyTrick(trick: Trick, e: MouseEvent) {
   font-size: 15px;
   line-height: 1.45;
   color: var(--ed-text-2);
-}
-
-/* Placeholder: dashed slate like the hosts' Coming Soon card, not a choice. */
-.trick-pick.soon,
-.trick-pick.soon:hover {
-  margin-top: 20px;
-  border: 1px dashed color-mix(in srgb, var(--hue-slate) 55%, var(--ed-seam));
-  background: transparent;
-  cursor: default;
-}
-
-.trick-pick.soon .trick-summary {
-  color: var(--ed-text-3);
 }
 
 /* ---------- Detail panel ---------- */
@@ -612,11 +595,11 @@ async function copyTrick(trick: Trick, e: MouseEvent) {
 /* ---------- Narrow: an accordion, so each row shows that it opens ---------- */
 
 @media (max-width: 1023px) {
-  .trick-pick:not(.soon) {
+  .trick-pick {
     padding-right: 44px;
   }
 
-  .trick-pick:not(.soon)::after {
+  .trick-pick::after {
     content: '';
     position: absolute;
     top: 50%;
