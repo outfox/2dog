@@ -244,6 +244,7 @@ def main [
 
     # shortcut: One maintainer allocates revisions; add a shared reservation ref if concurrent releases are needed.
     for plan in $plans {
+        if $plan.local { continue }
         git tag -s --message $"2dog-release-v1 ($plan.pinned) ($plan.natives)" $plan.tag $source | ignore
         git -c 'gpg.ssh.allowedSignersFile=.github/release-signers' verify-tag $plan.tag | ignore
     }
@@ -253,10 +254,10 @@ def main [
     let tags = ($plans | get tag)
     let tag_refs = ($tags | each {|tag| $"refs/tags/($tag):refs/tags/($tag)" })
     try {
-        git -C godot push --atomic $fork ...$fork_refs | print
-        git push --atomic origin ...$tag_refs | print
+        git -C godot push --atomic --no-follow-tags $fork ...$fork_refs | print
+        git push --atomic --no-follow-tags origin ...$tag_refs | print
     } catch {|err|
-        error make {msg: $"($err.msg)\nThe signed tags remain local. Retry in this order:\ngit -C godot push --atomic ($fork) ($fork_refs | str join ' ')\ngit push --atomic origin ($tag_refs | str join ' ')"}
+        error make {msg: $"($err.msg)\nThe signed tags remain local. If origin still lacks them, rerun the same release command."}
     }
     # GitHub omits push events for batches of more than three tags.
     if ($tags | length) > 3 {
@@ -277,7 +278,7 @@ def release-plan [pinned: string, godot: record, next: int, natives: int, remote
     let label = if $godot.status == 'stable' { '' } else { $godot.status }
     let suffix = if $label == '' { '' } else { $"-($label)" }
     let tag = $"v($version).($next)($suffix)"
-    if (git tag --list $tag | is-not-empty) or ($remote | where ref == $"refs/tags/($tag)" | is-not-empty) {
+    if ($remote | where ref == $"refs/tags/($tag)" | is-not-empty) {
         error make {msg: $"Tag ($tag) already exists."}
     }
 
@@ -297,20 +298,33 @@ def release-plan [pinned: string, godot: record, next: int, natives: int, remote
     }
     let next_natives = if $reuse { $natives } else { $next }
 
+    let local = (git tag --list $tag | is-not-empty)
+    if $local {
+        let info = (verified-release-tag $tag)
+        if $info.pin != $pinned or ($info.natives | into int) != $next_natives {
+            error make {msg: $"Local tag ($tag) differs from the planned Godot pin or native revision."}
+        }
+        print $"Reusing signed local tag ($tag)."
+    }
     print $"Release ($tag): NativesRevision ($natives) -> ($next_natives), Godot SDK ($godot.csharp)"
-    {tag: $tag, pinned: $pinned, natives: $next_natives}
+    {tag: $tag, pinned: $pinned, natives: $next_natives, local: $local}
 }
 
-def apply-release-tag [tag: string] {
-    let parsed = ($tag | parse --regex '^v(?<release>(?<feature>\d+\.\d+)\.\d+)\.(?<revision>[1-9][0-9]*)(?:-(?<label>beta\d+|rc\d+|dev\d+))?$')
-    if ($parsed | is-empty) { error make {msg: $"Invalid release tag: ($tag)"} }
-    let version = $parsed.0
+def verified-release-tag [tag: string] {
     let ref = $"refs/tags/($tag)"
     let info = (tag-info $ref)
     if $info == null or $info.name != $tag or (git rev-parse $"($ref)^{commit}") != (git rev-parse HEAD) {
         error make {msg: $"Release tag ($tag) does not describe this checkout."}
     }
     git -c 'gpg.ssh.allowedSignersFile=.github/release-signers' verify-tag $ref | ignore
+    $info
+}
+
+def apply-release-tag [tag: string] {
+    let parsed = ($tag | parse --regex '^v(?<release>(?<feature>\d+\.\d+)\.\d+)\.(?<revision>[1-9][0-9]*)(?:-(?<label>beta\d+|rc\d+|dev\d+))?$')
+    if ($parsed | is-empty) { error make {msg: $"Invalid release tag: ($tag)"} }
+    let version = $parsed.0
+    let info = (verified-release-tag $tag)
     if (git status --porcelain | is-not-empty) { error make {msg: 'Apply a release tag to a clean checkout.'} }
     let props = (open --raw Directory.Build.props)
     let main_line = ((property $props GodotVersion) | split row '.' | first 2 | str join '.')

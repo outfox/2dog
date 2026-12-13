@@ -37,7 +37,7 @@ def --wrapped main [...args: string] {
             print $"remote-head\trefs/heads/($env.TEST_BRANCH? | default main)"
             print $env.REMOTE_TAGS
         }
-        tag => { if ($args | get 1) == '--list' { print ($env.LOCAL_TAG? | default '') } }
+        tag => { if $args.1 == '--list' and $args.2 == ($env.LOCAL_TAG? | default '') { print $args.2 } }
         cat-file => {
             if $args.1 == '-e' and ($env.MISSING_OBJECT? | default '') != '' { exit 1 }
             if $args.1 == '-t' { print (if ($args.2 == 'tag-object' or $args.2 == ($env.TAG_OBJECT? | default '')) {
@@ -172,9 +172,9 @@ class ReleaseScript(unittest.TestCase):
         self.assertEqual([
             ["tag", "-s", "--message", "2dog-release-v1 pinned-godot 141", "v4.8.0.141-beta3", "remote-head"],
             ["tag", "-s", "--message", "2dog-release-v1 line-commit 141", "v4.7.2.141", "remote-head"],
-            ["-C", "godot", "push", "--atomic", "git@example.com:fork/godot.git",
+            ["-C", "godot", "push", "--atomic", "--no-follow-tags", "git@example.com:fork/godot.git",
              "pinned-godot:refs/tags/2dog-pin-pinned-godot", "line-commit:refs/tags/2dog-pin-line-commit"],
-            ["push", "--atomic", "origin",
+            ["push", "--atomic", "--no-follow-tags", "origin",
              "refs/tags/v4.8.0.141-beta3:refs/tags/v4.8.0.141-beta3", "refs/tags/v4.7.2.141:refs/tags/v4.7.2.141"],
         ], [call for call in calls if call[:2] == ["tag", "-s"] or call[0] == "push"
             or call[:3] == ["-C", "godot", "push"]])
@@ -185,9 +185,9 @@ class ReleaseScript(unittest.TestCase):
         self.assertEqual(0, result.returncode, result.stderr)
         self.assertEqual([
             ["tag", "-s", "--message", "2dog-release-v1 pinned-godot 141", "v4.8.0.141-beta3", "remote-head"],
-            ["-C", "godot", "push", "--atomic", "git@example.com:fork/godot.git",
+            ["-C", "godot", "push", "--atomic", "--no-follow-tags", "git@example.com:fork/godot.git",
              "pinned-godot:refs/tags/2dog-pin-pinned-godot"],
-            ["push", "--atomic", "origin", "refs/tags/v4.8.0.141-beta3:refs/tags/v4.8.0.141-beta3"],
+            ["push", "--atomic", "--no-follow-tags", "origin", "refs/tags/v4.8.0.141-beta3:refs/tags/v4.8.0.141-beta3"],
         ], [call for call in self.calls() if call[:2] == ["tag", "-s"] or call[0] == "push"
             or call[:3] == ["-C", "godot", "push"]])
 
@@ -199,7 +199,8 @@ class ReleaseScript(unittest.TestCase):
         self.assertIn(["ls-tree", "-r", "--full-tree", "nat120", "--", *INPUTS], self.calls())
         self.assertIn(["tag", "-s", "--message", "2dog-release-v1 line-commit 120", "v4.7.2.141", "remote-head"],
                       self.calls())
-        self.assertEqual(["push", "--atomic", "origin", "refs/tags/v4.7.2.141:refs/tags/v4.7.2.141"], self.calls()[-1])
+        self.assertEqual(["push", "--atomic", "--no-follow-tags", "origin",
+                          "refs/tags/v4.7.2.141:refs/tags/v4.7.2.141"], self.calls()[-1])
 
     def test_changed_native_inputs_take_next_revision(self):
         result = self.run_release(NATIVES_CHANGED="1", MISSING_OBJECT="1")
@@ -247,12 +248,47 @@ class ReleaseScript(unittest.TestCase):
         self.assert_no_push()
 
     def test_fork_failure_reports_retry_and_blocks_the_release_tags(self):
-        result = self.run_release(FAIL_GIT="-C godot push --atomic git@example.com:fork/godot.git "
+        result = self.run_release(FAIL_GIT="-C godot push --atomic --no-follow-tags git@example.com:fork/godot.git "
                                    "pinned-godot:refs/tags/2dog-pin-pinned-godot")
         self.assertNotEqual(0, result.returncode)
         self.assertIn("The signed tags remain local.", result.stderr)
-        self.assertIn("git push --atomic origin refs/tags/v4.7.2.141:refs/tags/v4.7.2.141", result.stderr)
+        self.assertIn("rerun the same release command", result.stderr)
         self.assertFalse(any(call[0] == "push" for call in self.calls()))
+
+    def test_retry_reuses_only_a_verified_local_tag_matching_the_plan(self):
+        env = self.main_tree_with_another_line()
+        tag, pin = "v4.7.2.141", "a" * 40
+        ref = f"refs/tags/{tag}"
+        (self.root / "godot-lines.json").write_text(LINES.replace("line-commit", pin))
+        env.update(LOCAL_TAG=tag, TAG_NAME=tag, TAG_OBJECT=ref, TAG_INFO=f"2dog-release-v1 {pin} 141")
+        verify = ["-c", "gpg.ssh.allowedSignersFile=.github/release-signers", "verify-tag", ref]
+        for mismatch in [
+            {"TAG_SOURCE": "stale-head"}, {"TAG_NAME": "other"},
+            {"TAG_INFO": f"2dog-release-v1 {'b' * 40} 141"}, {"TAG_INFO": f"2dog-release-v1 {pin} 120"},
+            {"FAIL_GIT": " ".join(verify)},
+        ]:
+            with self.subTest(mismatch=mismatch):
+                self.log.unlink(missing_ok=True)
+                result = self.run_release(*PAIR, **{**env, **mismatch})
+                self.assertNotEqual(0, result.returncode)
+                self.assert_no_push()
+                self.assertFalse(any(call[:2] == ["tag", "-s"] for call in self.calls()))
+
+        self.log.unlink()
+        result = self.run_release("--dry-run", "--lines", "4.7", **env)
+        self.assertEqual(0, result.returncode, result.stderr)
+        self.assertIn(f"Reusing signed local tag {tag}", result.stdout)
+        self.assertIn(verify, self.calls())
+        self.assert_no_push()
+
+        self.log.unlink()
+        result = self.run_release(*PAIR, **env)
+        self.assertEqual(0, result.returncode, result.stderr)
+        calls = self.calls()
+        self.assertIn(verify, calls)
+        self.assertEqual(["v4.8.0.141-beta3"], [call[4] for call in calls if call[:2] == ["tag", "-s"]])
+        self.assertEqual(["push", "--atomic", "--no-follow-tags", "origin",
+                          "refs/tags/v4.8.0.141-beta3:refs/tags/v4.8.0.141-beta3", f"{ref}:{ref}"], calls[-1])
 
     def test_applies_verified_stable_tag_to_the_alternate_line_without_a_commit(self):
         env = self.main_tree_with_another_line()

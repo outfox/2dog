@@ -104,6 +104,11 @@ its inputs match. [godot-lines.json](godot-lines.json) defines the other lines, 
 are released only when named. Their natives are not built ahead of time: the tag run
 builds them, or dispatch the `2dog Natives` workflow on `main` first.
 
+If a push fails, check `poe release --dry-run` with the same line selection before
+retrying. It reuses a signed local tag only when the commit, Godot pin and native
+revision match the plan. If the tag already reached `origin`, the next release
+gets a new revision.
+
 Each tag starts its own CI run. CI verifies the tag against
 [the release signers](.github/release-signers) and applies its Godot pin and package
 versions to the build checkout. To reproduce that checkout locally, check out
