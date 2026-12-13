@@ -13,17 +13,23 @@ both pure GDScript games and scenes with C# components.
 
 ![Illus. Moritz Voss: a white anthro dog in a hacker hoodie and their robot dog sniffing the ground](../img/2dog-investigation.png)
 
-Run these commands from your Godot project directory:
+The host includes GdUnit. If your project already contains
+`addons/gdUnit4`, the host will reject the duplicate. For a project
+without that add-on, run these commands next to `project.godot`.
 
 ```bash
 dnx 2dog add --gdunit
 dotnet test --project MyGame.gdunit
 ```
 
-If your root `global.json` doesn't select [Microsoft.Testing.Platform](/testing/#test-runners), run `dotnet test` from
-`MyGame.gdunit/` instead.
+The generated suite in `MyGame.gdunit/tests/example_test.gd` checks that
+`21 * 2` equals `42`. Put your own suites in the same folder or
+[change the test roots](/configuration/gdunit).
 
-Write suites using
-[GdUnit's official documentation](https://godot-gdunit-labs.github.io/gdUnit4/latest/),
-and see [Testing with GdUnit](/testing/gdunit) for 2dog execution details. See
-[GdUnit Configuration](/configuration/gdunit).
+If your root `global.json` doesn't select
+[Microsoft.Testing.Platform](/testing/#test-runners), run `dotnet test`
+inside `MyGame.gdunit/`.
+
+See [GdUnit's documentation](https://godot-gdunit-labs.github.io/gdUnit4/latest/)
+for writing suites and [Testing with GdUnit](/testing/gdunit) to run a
+single test.

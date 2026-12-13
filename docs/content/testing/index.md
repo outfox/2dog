@@ -12,7 +12,6 @@ signal it emits. A test host starts Godot for you. Code that doesn't use
 Godot can stay in your regular unit tests.
 
 ![Illus. Moritz Voss: a white anthro dog in a hacker hoodie and their robot dog sniffing the ground](../img/2dog-investigation.png)
-*"Find those bugs, wherever they hide."*
 
 ## Choose your framework
 
@@ -50,15 +49,13 @@ All three hosts use Microsoft.Testing.Platform (MTP). When you add a test
 host, 2dog creates `global.json` in the solution root unless it already
 exists.
 
-If `dotnet test` still uses VSTest, run [`dnx 2dog doctor`](/cli/doctor)
+If `dotnet test` rejects `--project` or still uses VSTest, run [`dnx 2dog doctor`](/cli/doctor)
 and look for `layout.test-runner`. Check that the root `global.json` includes
 this setting. Keep any existing SDK settings.
 
 ```json
 { "test": { "runner": "Microsoft.Testing.Platform" } }
 ```
-
-
 
 See Microsoft's [`dotnet test` guide](https://learn.microsoft.com/dotnet/core/testing/unit-testing-with-dotnet-test)
 for runner options such as `--coverage`.

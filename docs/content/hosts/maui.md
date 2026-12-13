@@ -44,10 +44,12 @@ dotnet workload install maui-ios
 dotnet build -f net10.0-ios -r iossimulator-arm64
 ```
 
-## Customize It
+## Pause the game from a button {#customize-it}
 
-To pause the game from a MAUI button, enable the button when the game
-starts. Send the change to the engine thread with `Dispatch`.
+In `MyGame.maui/MainPage.cs`, look for `_pause.Clicked`. The button
+switches between **Pause** and **Resume**. To add a pause button to your
+own page, enable it when the game starts and send the change to the
+engine thread with `Dispatch`.
 
 ```csharp
 var game = new GodotView { Project = "MyGame" };
@@ -63,15 +65,17 @@ On Android and iOS, the platform starts the engine. Don't call
 `MauiProgram` registers `GodotView` through `UseTwoDog()`. For XAML,
 use the namespace `clr-namespace:twodog.Maui;assembly=twodog.maui`.
 
-## Publish It
+## Publish for Windows {#publish-it}
 
-Publish per target framework (`net10.0-windows10.0.19041.0`, `net10.0-android`, or `net10.0-ios`):
+Run this from the game directory. If you're still in `MyGame.maui/`,
+return to the parent folder first.
 
 ```bash
 dotnet publish MyGame.maui -f net10.0-windows10.0.19041.0 -c Release
 ```
 
-See [MAUI Publish](/configuration/maui#publish) for Android and iOS commands, signing, and `GodotView` presentation properties.
+For Android or iOS, use the [mobile publish commands](/configuration/maui#publish)
+with the target framework and signing settings for your device.
 
 ## Limitations
 

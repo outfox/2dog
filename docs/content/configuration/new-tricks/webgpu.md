@@ -117,11 +117,16 @@ Otherwise startup fails.
 
 ## Adapter and shader limits
 
-If effects are missing, check which renderer actually started.
+If effects are missing, check which renderer started. Put this line
+in the `_Ready()` method of a node in your main scene. In a web build,
+look for the result in the browser console.
 
 ```csharp
 GD.Print(RenderingServer.GetCurrentRenderingMethod());
 ```
+
+If you see `gl_compatibility`, check the startup log for a WebGPU warning
+and review the [browser requirements](#browser-requirements).
 
 A result of `mobile` after requesting Forward+ can mean the GPU offers
 fewer than 40 sampled textures or 10 storage buffers per shader stage.

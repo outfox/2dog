@@ -1,7 +1,7 @@
 ---
 title: Forward+ and Mobile Renderers on the Web
-description: "Use Godot's Forward+ or Mobile renderer instead of Compatibility on the web with 2dog, and bake shaders to reduce first-load compilation time."
-tagline: "Swap Compatibility for Forward+ or Mobile on the web, and bake shaders for a faster load."
+description: "Run Forward+ or Mobile in the browser with WebGPU and bake shaders before publishing."
+tagline: "Swap Compatibility for Forward+ or Mobile on the web and cut shader compilation time."
 keywords: "Godot Forward+ web, Godot Mobile renderer web, Godot shader baking, Godot C# web export"
 ---
 
@@ -50,7 +50,10 @@ Publish the [Web host](/hosts/web) again.
 dotnet publish MyGame.web
 ```
 
-Check the publish log for the size of the baked shaders per renderer.
+Look in the publish log for the size of the baked shaders per renderer.
+If you don't see a size, check that you edited the preset named by
+[`TwoDogWebExportPreset`](/configuration/web#properties) (`Web` by default).
+
 The pack contains the translated shaders. The GPU still compiles pipelines
 at runtime.
 

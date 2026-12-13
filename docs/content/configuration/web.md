@@ -42,11 +42,16 @@ see [global settings](/configuration#properties).
 | `WasmInitialHeapSize` | `256MB` | Initial heap allocation (can grow) |
 | `TwoDogWebGpuCachePath` | System temp directory | Writable Emscripten port cache for WebGPU |
 
-`2dog.browser-wasm` restores both `debug` and `release` natives; missing payloads fail the build.
+The build needs both the `debug` and `release` engine files, even when
+you publish just one configuration. Restore `2dog.browser-wasm` if
+either is missing.
 
 ## Experimental WebGPU
 
-See [WebGPU](/configuration/new-tricks/webgpu#web-host) for browser requirements, boot overrides, and Compatibility fallback, and [Forward+ and Mobile on the web](/configuration/new-tricks/web-renderers) for renderer selection and shader baking.
+To use [Forward+ or Mobile on the web](/configuration/new-tricks/web-renderers),
+set the web renderer in `project.godot` and bake shaders. If the browser
+starts in Compatibility instead, check the
+[WebGPU requirements](/configuration/new-tricks/webgpu#browser-requirements).
 
 ## Precompression
 
@@ -66,13 +71,20 @@ copies on the next publish.
 
 ### Compression in the page
 
-For static hosts that never compress responses, enable client-side gzip inflation via [`DecompressionStream`](https://developer.mozilla.org/docs/Web/API/DecompressionStream) in `wwwroot/index.html` (Chrome's `DecompressionStream` does not support Brotli):
+If the server doesn't compress responses, let the browser unpack gzip
+files with [`DecompressionStream`](https://developer.mozilla.org/docs/Web/API/DecompressionStream).
+Keep `gz` in `TwoDogWebPrecompressFormats`. In
+`MyGame.web/wwwroot/index.html`, change the existing constant before
+publishing again.
 
 ```javascript
 const TWODOG_PCK_GZ = true;
 ```
 
-The loader fetches `.gz` copies of `godot.wasm`, `godot.pck`, and `_framework/` binaries (falling back to originals if missing); scripts and HTML stay uncompressed. Do not enable on servers that already compress responses.
+The loader requests the `.gz` copies of `godot.wasm`, `godot.pck` and
+the `_framework/` binaries. If a copy is missing, it tries the original.
+The page loads scripts and HTML as usual. Leave this option off if the
+server already compresses responses.
 
 ## Web hosting with upload limits
 

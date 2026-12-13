@@ -1,7 +1,7 @@
 ---
 title: twodog.fixture.AssemblyPreloader
-description: "API reference for AssemblyPreloader, which preloads game assemblies into the default AssemblyLoadContext before Godot starts."
-tagline: "Learn how to load your game assemblies before Godot starts."
+description: "Load C# game assemblies before starting Godot in a custom desktop host."
+tagline: "Let your host and Godot use the same C# game types."
 ---
 
 # `twodog.fixture.AssemblyPreloader`
@@ -40,7 +40,7 @@ own build output. It skips other configurations and stale assemblies from
 before a rename.
 
 Otherwise it looks under `.godot/mono/temp/bin/` and chooses the first
-nonempty directory in this order: `Debug`, `Release`, then `Editor`.
+nonempty directory. It checks `Debug` first, then `Release`, then `Editor`.
 
 Check the console for discovery or load errors. A failed assembly doesn't
 stop the preloader from trying the others.

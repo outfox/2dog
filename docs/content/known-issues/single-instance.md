@@ -54,4 +54,10 @@ private static FastNoiseLite Noise =>
 
 ## Concurrent Engines
 
-The repository includes experimental, unpublished `twodog.hosting*` projects for concurrent desktop engines. Each instance requires its own `AssemblyLoadContext` and physical copy of `libgodot`; CWD, environment variables, and signal handlers remain process-global, and macOS hosting is unsupported.
+To run two engines at the same time on Windows or Linux, build the
+experimental `twodog.hosting` projects from the repository. They aren't
+on NuGet and don't support macOS.
+
+Give each engine a separate `AssemblyLoadContext` and a physical copy
+of `libgodot`. The engines still share the working directory, environment
+variables and process signal handlers.

@@ -23,7 +23,8 @@ dotnet run --project MyGame.blazor
 
 ## Customize It
 
-Edit `MyGame.blazor/Client/Pages/Home.razor`, keeping WebAssembly rendering with prerendering disabled:
+Open `MyGame.blazor/Client/Pages/Home.razor`. Keep prerendering off so
+`GodotView` starts in the browser.
 
 ```razor
 @page "/"
@@ -34,7 +35,8 @@ Edit `MyGame.blazor/Client/Pages/Home.razor`, keeping WebAssembly rendering with
 ```
 
 Use `Started` to get the engine and `OnFrame` to run code each frame.
-Place child content inside `GodotView` to draw HTML over the game.
+To draw HTML over the game, change the self-closing tag to a pair of
+`<GodotView>` and `</GodotView>` tags and put your content between them.
 
 ## Publish the server and client {#publish-it}
 

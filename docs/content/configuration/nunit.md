@@ -6,12 +6,11 @@ tagline: "Learn how to configure NUnit hosts, engine variants, and Editor bindin
 
 # NUnit Configuration
 
-To run the [NUnit host](/hosts/nunit) with coverage, start in the directory
-containing `project.godot`. The second command writes results to
-`TestResults/`.
+From the folder containing `project.godot`, run the
+[NUnit host](/hosts/nunit) with `--coverage`. Look for the report in
+`TestResults/`. Omit the flag for a regular test run.
 
 ```bash
-dotnet test --project MyGame.nunit
 dotnet test --project MyGame.nunit --coverage
 ```
 

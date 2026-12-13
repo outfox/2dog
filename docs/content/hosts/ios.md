@@ -34,7 +34,7 @@ order so the host's `global.json` selects .NET 10 for the workload.
 ```bash
 cd MyGame.ios
 dotnet workload install ios
-dnx 2dog doctor
+dnx 2dog doctor ..
 dotnet build -c Debug -r iossimulator-arm64
 ```
 

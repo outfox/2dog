@@ -1,7 +1,7 @@
 ---
 title: MSBuild Configuration
-description: "Shared 2dog settings, package versions, and configuration references for each host."
-tagline: "Learn how to tune 2dog's MSBuild settings for every host."
+description: "Set MSBuild properties for one 2dog host or share them across your solution."
+tagline: "Choose what to include when you publish your game."
 ---
 
 # MSBuild Configuration
@@ -58,7 +58,9 @@ differ, so use the matching property for each reference.
 </PropertyGroup>
 ```
 
-Hosts reference these properties:
+In the host's `.csproj`, use `TwoDogVersion` for the managed engine and
+`TwoDogNativesVersion` for a native package. The brackets pin the native
+package to that exact version.
 
 ```xml
 <PackageReference Include="2dog.engine" Version="$(TwoDogVersion)"/>
@@ -101,7 +103,10 @@ it for your framework.
 | `PublishAot` | `false` | Compile host and managed game code to a [native executable](#native-aot) |
 | `PublishReadyToRun` | `false` | Precompile host and engine assemblies for [faster startup](#readytorun) |
 
-Generated desktop hosts build as `WinExe` to hide the Windows console (generic hosts do this only in Release). Set `OutputType=Exe` to keep console output. Linux and macOS treat `WinExe` as `Exe`.
+If you need console output on Windows, set `OutputType` to `Exe` in the
+host project. The generated desktop UI hosts use `WinExe` to hide the
+console. The generic host does this in Release builds. Linux and macOS
+treat `WinExe` as `Exe`.
 
 ## Native AOT
 
@@ -126,19 +131,24 @@ requires the NDK. [Web](/configuration/web#trimming-and-aot) and
 
 ## Single-file
 
-A [single-file](https://learn.microsoft.com/dotnet/core/deploying/single-file/overview) publish packs the .NET runtime and managed code into the executable on generic, Avalonia, WinForms, and WinUI 3 hosts. Combine with `TwoDogEmbedPack=true` to embed the game pack too:
+For generic, Avalonia, WinForms and WinUI 3 hosts, a
+[single-file publish](https://learn.microsoft.com/dotnet/core/deploying/single-file/overview)
+bundles the .NET runtime and managed code in the executable. Add
+`TwoDogEmbedPack=true` to include the game pack. Native libraries still
+ship separately unless you [enable extraction](#single-file-executable).
 
 ```bash
 dotnet publish MyGame.2dog -c Release -r win-x64 \
   -p:PublishSingleFile=true -p:TwoDogEmbedPack=true
 ```
 
-Publish output (Windows; Linux uses `.so`, macOS builds a `.app` bundle):
+On Windows, distribute the files below together. On Linux, look for
+`.so` libraries. On macOS, distribute the `.app` bundle.
 
 | File | Contents |
 | --- | --- |
 | `MyGame.2dog.exe` | .NET runtime, managed code, and embedded game pack |
-| `libgodot-release.dll` | Godot engine and adjacent graphics libraries |
+| `libgodot-release.dll` and adjacent graphics libraries | Godot engine and graphics dependencies |
 | `licenses` | Third-party license texts to ship with your game |
 | GDExtension libraries | Present only if your game uses GDExtensions |
 
@@ -154,19 +164,25 @@ default bundle ID, `com.example.MyGame.2dog`.
 
 ### Sign after you publish
 
-Sign the executable or `.app` last, using [SignTool](https://learn.microsoft.com/dotnet/framework/tools/signtool-exe) on Windows or [codesign](https://developer.apple.com/documentation/security/notarizing-macos-software-before-distribution) on macOS. On Windows, signing covers the embedded pack; 2dog refuses to embed a pack into an already-signed executable.
+On Windows, 2dog refuses to embed a pack in an already signed executable.
+Publish first so your signature covers the pack. Sign the finished
+executable with [SignTool](https://learn.microsoft.com/dotnet/framework/tools/signtool-exe)
+or the macOS app with [codesign](https://developer.apple.com/documentation/security/notarizing-macos-software-before-distribution).
 
 ### Single-file executable
+
+To bundle the native libraries too, add `IncludeNativeLibrariesForSelfExtract`.
+The first launch extracts them to disk. Keep the `licenses/` folder beside
+the executable.
 
 ```bash
 dotnet publish MyGame.2dog -c Release -r win-x64 \
   -p:PublishSingleFile=true -p:TwoDogEmbedPack=true -p:IncludeNativeLibrariesForSelfExtract=true
 ```
 
-With `IncludeNativeLibrariesForSelfExtract` enabled, the executable also
-contains Godot and native GDExtension libraries. Ship the `licenses/`
-folder alongside it. Keep any GDExtension data files beside the executable
-and test extensions that locate companion libraries by path.
+The executable includes native GDExtension libraries. Keep their data
+files beside the executable and test extensions that locate companion
+libraries by path.
 
 On first launch, .NET extracts about 110 MB plus your extensions. It
 creates a new directory for each update and leaves older copies on disk.
@@ -265,7 +281,9 @@ single-file publishing.
 
 ## ReadyToRun
 
-Generic, Avalonia, WinForms, and WinUI 3 hosts support [ReadyToRun](https://learn.microsoft.com/dotnet/core/deploying/ready-to-run) with a RID:
+To precompile a generic, Avalonia, WinForms or WinUI 3 host with
+[ReadyToRun](https://learn.microsoft.com/dotnet/core/deploying/ready-to-run),
+specify the target runtime with `-r`. This example targets Windows x64.
 
 ```bash
 dotnet publish MyGame.2dog -c Release -r win-x64 -p:PublishReadyToRun=true

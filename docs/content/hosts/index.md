@@ -52,7 +52,7 @@ See [MSBuild Configuration](/configuration) for shared settings.
 | Host                     | Flag       | Purpose                                                           |
 |--------------------------|------------|-------------------------------------------------------------------|
 | [Blazor](/hosts/blazor)  | `--blazor` | Game inside a Blazor page                                         |
-| [Web](/hosts/web)        | `--web`    | WASM / HTML5 browser bundle (e.g. for [itch.io](https://itch.io)) |
+| [Web](/hosts/web)        | `--web`    | Static website (e.g. for [itch.io](https://itch.io)) |
 | [WebXR](/hosts/webxr)    | `--webxr`  | Browser VR and AR                                                 |
 
 ### Mobile
@@ -61,12 +61,12 @@ See [MSBuild Configuration](/configuration) for shared settings.
 |----------------------------|-------------|-----------------------------------------------------------------------|
 | [Android](/hosts/android)  | `--android` | Android APK (experimental)                                            |
 | [iOS](/hosts/ios)          | `--ios`     | iOS app built on a Mac (experimental)                                 |
-| [MAUI](/hosts/maui)        | `--maui`    | Windows, Android, and iOS (experimental) UI with embedded Godot view  |
+| [MAUI](/hosts/maui)        | `--maui`    | Godot view on Windows, Android or iOS (experimental on iOS)  |
 
 ### Testing
 
 | Host                     | Flag       | Purpose                                         |
 |--------------------------|------------|-------------------------------------------------|
-| [GdUnit](/hosts/gdunit)  | `--gdunit` | GDScript suites through embedded Godot and MTP  |
+| [GdUnit](/hosts/gdunit)  | `--gdunit` | GDScript suites run with `dotnet test`  |
 | [NUnit](/hosts/nunit)    | `--nunit`  | NUnit tests that use the Godot engine           |
 | [xUnit](/hosts/xunit)    | `--xunit`  | xUnit tests that use the Godot engine           |

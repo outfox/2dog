@@ -15,9 +15,15 @@ To hide the window itself while keeping GPU rendering active, use
 
 ## Try it with a desktop host {#usage}
 
+From the game directory, start the [generic host](/hosts/generic).
+
 ```bash
 dotnet run --project MyGame.2dog -- --no-taskbar
 ```
+
+You should see your game window. On Windows, check that it has its
+usual borders but no taskbar button. If you minimize it, look for a
+small title bar near the bottom left of the desktop.
 
 In your own host, pass the flag when you create the engine.
 
@@ -35,16 +41,22 @@ the flag.
 
 ## Platform behavior
 
-| Platform | Behavior |
+| Platform | What changes |
 | --- | --- |
-| Windows | Godot omits `WS_EX_APPWINDOW` and assigns a hidden owner to unowned windows at creation. This prevents a taskbar button from flashing while preserving normal window borders. |
-| Linux (X11) | Godot sets `_NET_WM_STATE_SKIP_TASKBAR` and `_NET_WM_STATE_SKIP_PAGER` before mapping each window. |
-| Linux (Wayland) | The flag has no effect because `xdg-shell` has no client-side hint for hiding taskbar entries. |
-| macOS | When Godot owns `NSApplication`, it sets `NSApplicationActivationPolicyAccessory` to hide the Dock icon and Cmd-Tab entry. |
+| Windows | The window opens without flashing a taskbar button. |
+| Linux (X11) | Godot asks the window manager to omit the window from the taskbar and workspace pager. |
+| Linux (Wayland) | The window still appears in the taskbar. |
+| macOS | When Godot owns the application, it hides the Dock icon and the Cmd-Tab entry. |
 
-On Windows, minimizing a window without a taskbar button leaves a small
-title bar near the bottom-left corner of the desktop. This matches the
-standard Windows behavior for `ShowInTaskbar = false`.
+::: details Window manager settings
+On Windows, Godot omits `WS_EX_APPWINDOW` and gives unowned windows a
+hidden owner. Minimizing works like `ShowInTaskbar = false`.
+
+On X11, Godot sets `_NET_WM_STATE_SKIP_TASKBAR` and
+`_NET_WM_STATE_SKIP_PAGER` before mapping each window. Wayland's
+`xdg-shell` has no equivalent hint. On macOS, Godot sets
+`NSApplicationActivationPolicyAccessory` when it owns `NSApplication`.
+:::
 
 `--no-taskbar` is specific to 2dog's Godot fork. Official Godot builds
 may ignore or reject it.

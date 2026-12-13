@@ -1,7 +1,7 @@
 ---
 title: API Reference
-description: "Overview of the deliberately small 2dog API: twodog.Engine, Godot.GodotInstance, the twodog.Testing fixtures, xUnit collections, and object lifetimes at a glance."
-tagline: "Take a quick tour of the small API that puts Godot in your .NET app."
+description: "Use the 2dog API to run Godot in a .NET app or test fixture."
+tagline: "Choose the classes you need to run or test your game."
 ---
 
 # API Reference
@@ -49,8 +49,10 @@ with `2dog.nunit`.
 
 ## Lifetime at a glance
 
-Call `Start()` once. Use `Update()` for a single frame or `Run()` for the
-whole loop. Call `RequestQuit()` to ask Godot to stop.
+Call [`Start()`](/api/engine#start) once. Choose
+[`Update()`](/api/engine#update) if your app decides when to run each
+frame. To let the engine run the loop, call [`Run()`](/api/engine#run).
+Call [`RequestQuit()`](/api/engine#requestquit) to ask Godot to stop.
 
 On desktop, dispose the engine after the loop. In a browser, await
 `DisposeAsync()`. Wait for `Completion` before

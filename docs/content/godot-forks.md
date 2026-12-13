@@ -32,7 +32,7 @@ cd 2dog
 git lfs pull
 ```
 
-## Merge Your Engine Changes
+## Merge your engine changes
 
 Create a branch at the pinned `godot/` commit and merge your engine
 changes into it. Replacing the whole submodule would lose the hosting
@@ -56,15 +56,16 @@ your 2dog fork, update `.gitmodules` and the submodule pointer.
 
 A local build uses the unpublished revision `950` by default. To recognize
 your packages in a restore log, set `TwoDogBuildSuffix` in the outer
-`Directory.Build.props`.
+`Directory.Build.props`. Put it in the first property group, before MSBuild
+calculates the package versions.
 
 ```xml
 <TwoDogBuildSuffix>myfork.1</TwoDogBuildSuffix>
 ```
 
-This replaces the local revision with a suffix on `TwoDogVersion` and
-`NativesVersion`. `GodotVersion` stays at the engine SDK version. For a
-single build you can also pass `-p:TwoDogBuildSuffix=myfork.1`.
+MSBuild calculates the managed and native revisions separately before
+adding the suffix. The suffix leaves the Godot SDK version unchanged.
+For a single MSBuild invocation, you can pass `-p:TwoDogBuildSuffix=myfork.1`.
 
 If you prefer numbered builds, leave the suffix unset and increase
 `TwoDogLocalRevision` each time, for example to `951`.
@@ -79,16 +80,16 @@ that a local restore can succeed.
 uv run --locked poe build-all
 ```
 
-This builds the editor, Mono glue, C# assemblies, `libgodot` (`editor`/`debug`/`release`) for the host OS, and packs the NuGet feeds:
+The build produces the editor, Mono glue, C# assemblies and all three
+`libgodot` variants for your platform. Check both local NuGet feeds
+before switching back to your game.
 
 | Directory | Contents |
 | --- | --- |
 | `2dog/packages/` | `2dog`, `2dog.engine`, bindings, integrations, and native packages |
 | `2dog/godot/bin/GodotSharp/Tools/nupkgs/` | `Godot.NET.Sdk`, `Godot.SourceGenerators`, and GodotSharp packages |
 
-
-
-## Configure Local Feeds in Your Game
+## Configure local feeds in your game
 
 In the game directory, create or update `nuget.config`. Replace the
 example paths with your local feeds.
@@ -126,9 +127,11 @@ NuGet from reusing public packages already in its cache.
 </configuration>
 ```
 
-Add `.packages-local-fork/` to `.gitignore`, and check for `NUGET_PACKAGES` or `RestorePackagesPath` overrides if NuGet still reads another cache.
+Add `.packages-local-fork/` to `.gitignore`. If NuGet still uses another
+cache, check whether `NUGET_PACKAGES` or `RestorePackagesPath` overrides
+the directory you set.
 
-## Add Hosts & Pin Exact Versions
+## Add hosts and pin exact versions {#add-hosts-pin-exact-versions}
 
 For a new host, run the tool from your 2dog checkout with the game
 directory as your working directory. This uses the versions you just
@@ -138,26 +141,35 @@ built. The ordinary `dnx 2dog` command runs a [published tool](/cli/pinning).
 dotnet run --project /absolute/path/to/2dog/twodog -- add --generic
 ```
 
-Use `--gdunit`, `--xunit`, or other [host flags](/dnx-2dog#host-flags) as needed. For existing hosts, update the **game's** `Directory.Build.props` to match the versions emitted into `2dog/packages/` (for example):
+Choose other [host flags](/dnx-2dog#host-flags) as needed.
 
-```xml
-<PropertyGroup Label="2dog">
-  <TwoDogVersion>:2dog-version:-myfork.1</TwoDogVersion>
-  <TwoDogNativesVersion>:natives-version:-myfork.1</TwoDogNativesVersion>
-  <TwoDogGodotVersion>:godot-version:</TwoDogGodotVersion>
-</PropertyGroup>
+For existing hosts, get the versions from your 2dog checkout. Run this
+in the checkout root with the same build properties you used to pack.
+
+```bash
+dotnet msbuild twodog/twodog.csproj -getProperty:TwoDogVersion,NativesVersion,GodotVersion
 ```
+
+Copy the values into the game's `Directory.Build.props`. The property
+names differ between the two projects.
+
+| MSBuild output | Property in the game |
+| --- | --- |
+| `TwoDogVersion` | `TwoDogVersion` |
+| `NativesVersion` | `TwoDogNativesVersion` |
+| `GodotVersion` | `TwoDogGodotVersion` |
 
 Use exact version ranges in the game, its hosts and any libraries that
 reference Godot. Put `[$(TwoDogVersion)]` on each managed `2dog.*` package
 and `[$(TwoDogNativesVersion)]` on explicit native references.
 
-In `MyGame.csproj`, match `Sdk="Godot.NET.Sdk/:godot-version:"` to the
-version in your local Godot feed.
+In `MyGame.csproj`, set the version after `Godot.NET.Sdk/` in the
+`Sdk` attribute to the `GodotVersion` value.
 
-## Verify & Iterate
+## Check which build the game loads {#verify-iterate}
 
-From the game's root:
+From the game directory, restore the packages, check their versions
+and launch the generic host.
 
 ```bash
 dotnet restore --force-evaluate

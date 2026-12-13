@@ -72,7 +72,9 @@ await timeout.WaitAsync(godot);
 timeout.AssertEmitted();
 ```
 
-Use `global::Godot.Timer` (or `using Timer = Godot.Timer;`) to avoid collisions with `System.Threading.Timer` or NUnit's `Godot` compatibility property.
+Use `global::Godot.Timer` or add `using Timer = Godot.Timer;` at the
+top of the file. This avoids conflicts with `System.Threading.Timer`
+and NUnit's `Godot` compatibility property.
 
 | Call | Meaning |
 |------|---------|
@@ -98,9 +100,12 @@ For a signal with multiple arguments, connect a typed callable and use
 
 ## Clean up native objects
 
-Free nodes in a `finally` block so cleanup still runs after assertion failures (disposing a C# node wrapper does not free the native node). Also dispose test resources and signal expectations.
+Free nodes in a `finally` block so cleanup runs even if an assertion fails.
+Disposing the C# wrapper leaves the native node alive. Dispose resources
+and signal expectations with `using`.
 
-`QueueFree()` schedules deletion; verify it completed with `FreedAsync`:
+If the game calls `QueueFree()`, deletion happens later. Wait for
+`FreedAsync` before checking that the node is gone.
 
 ```csharp
 node.QueueFree();
@@ -108,7 +113,9 @@ await GodotAssert.FreedAsync(godot, node);
 ```
 
 ::: tip Tree exit and deletion are separate
-`TreeExiting` fires while a node is still in the tree, and `TreeExited` after it leaves. Removing a node from its parent does not free it.
+`TreeExiting` fires while the node is still in the tree. `TreeExited`
+fires after it leaves. A node you remove from its parent stays alive
+until you free it.
 :::
 
 ## Expect Godot errors
@@ -132,14 +139,15 @@ before leaving each test. The fixture checks again after shutdown.
 xUnit reports late cleanup errors as collection failures.
 
 ::: details Opting out of automatic error checks
-Prefer `Errors.Expect(...)` so unrelated errors still fail the test. To opt out:
+Prefer `Errors.Expect(...)` so unrelated errors still fail the test.
 
 | Framework | Opt out |
 |-----------|---------|
 | xUnit | `[AllowGodotErrors]` on a test/class, or `<TwoDogFailOnGodotErrors>false</TwoDogFailOnGodotErrors>` |
 | NUnit | `[AllowGodotErrors]` on a test/class, or override `FailOnGodotErrors => false` |
 
-`[AllowGodotErrors]` clears reports after the test; project- or fixture-wide opt-out leaves reports in `Errors` for manual inspection.
+`[AllowGodotErrors]` clears reports after the test. If you disable checks
+for a whole project or fixture, inspect the reports in `Errors` yourself.
 :::
 
 ## Run locally or in CI

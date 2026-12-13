@@ -30,7 +30,17 @@ If the root [test runner](/testing/#test-runners) is still VSTest, run
 
 ### Run a single test
 
-List the tests first, then filter by name.
+Open `MyGame.gdunit/tests/example_test.gd` to see the generated test.
+
+```gdscript
+extends GdUnitTestSuite
+
+func test_answer() -> void:
+    assert_int(21 * 2).is_equal(42)
+```
+
+List the tests and look for `test_answer`. The second command selects
+that test by name.
 
 ```bash
 dotnet test --project MyGame.gdunit --list-tests

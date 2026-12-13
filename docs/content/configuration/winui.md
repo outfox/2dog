@@ -1,7 +1,7 @@
 ---
 title: WinUI 3 Configuration
-description: "MSBuild settings for WinUI 3 hosts: desktop packs, self-contained Windows App SDK deployment, and Native AOT."
-tagline: "Learn how to configure WinUI 3 hosts, from game packs to Native AOT."
+description: "Publish a WinUI 3 host with its own Windows App SDK runtime."
+tagline: "Build a self-contained Windows app with Native AOT."
 ---
 
 # WinUI 3 Configuration
@@ -9,6 +9,15 @@ tagline: "Learn how to configure WinUI 3 hosts, from game packs to Native AOT."
 Build and publish the [WinUI 3 host](/hosts/winui) on Windows. The
 generated app runs unpackaged on Windows x64 and includes the
 [Windows App SDK runtime](https://learn.microsoft.com/windows/apps/package-and-deploy/self-contained-deploy/deploy-self-contained-apps).
+
+If the app starts but the controls have no templates, open
+`MyGame.winui/MyGame.winui.csproj` and check these settings.
+
+| Property | Generated value | Purpose |
+| --- | --- | --- |
+| `EnableMsixTooling` | `true` | Publish the `.pri` index that locates control templates |
+| `WindowsPackageType` | `None` | Run without installing an MSIX package |
+| `WindowsAppSDKSelfContained` | `true` | Include the Windows App SDK runtime |
 
 ## Publish with Native AOT
 

@@ -1,7 +1,7 @@
 ---
 title: Pinning
-description: "Choose which version of the 2dog tool to run and keep your project's package versions fixed."
-tagline: "Learn how to pin the 2dog tool and keep your package versions steady."
+description: "Run a specific 2dog CLI release and control which package versions your game uses."
+tagline: "Set a specific tool version or update your game."
 ---
 
 # Pinning a tool version
@@ -35,7 +35,7 @@ next Godot version.
 
 ## Print the version
 
-Use the `version` subcommand under `dnx`:
+To confirm which release `dnx` selected, run the `version` command.
 
 ```bash
 dnx 2dog@:2dog-version: version
@@ -47,7 +47,9 @@ A global install also accepts `2dog --version`.
 
 ## Keep the project's package versions
 
-Projects store shared package versions in `Directory.Build.props` and reference `$(TwoDogVersion)` (and sibling properties) in host `.csproj` files:
+Look for the `2dog` property group in `Directory.Build.props`. Host
+projects use `$(TwoDogVersion)` for managed packages. This excerpt shows
+just that property.
 
 ```xml
 <Project>

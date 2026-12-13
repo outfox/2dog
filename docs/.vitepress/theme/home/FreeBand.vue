@@ -25,7 +25,8 @@ const links = [
         </p>
         <h2 id="free-title" class="home-h2">Free &amp; libre, as Godot itself.<a class="home-anchor" href="#open-source" aria-label="Permalink to this section">#</a></h2>
         <p class="home-intro">
-          2dog is MIT licensed. Use it in commercial games, fork it, read every line, throw us a <s>ball</s> patch. It's just a good dog.
+          2dog uses the MIT license. You can use it in commercial and closed-source games and
+          build your own version with a custom Godot fork.
         </p>
         <div class="home-actions free-actions">
           <a class="home-btn primary" :href="repo">

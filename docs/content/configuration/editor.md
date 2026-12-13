@@ -1,7 +1,7 @@
 ---
 title: Editor Configuration
-description: "MSBuild settings for the Editor host: its default Editor configuration, the editor native variant, and the Debug game build it reloads."
-tagline: "Learn how the Editor host picks its build configuration and engine variant."
+description: "The Editor host normally builds in Editor and reloads a Debug build of the game."
+tagline: "Find out why your C# changes might be missing after a rebuild."
 ---
 
 # Editor Configuration
@@ -30,13 +30,14 @@ references the game, `2dog.engine` and `2dog.godotsharp.editor`.
 
 ## Reload game scripts
 
-If **Build** succeeds but you still see the old behavior, check that the
-host loads the game from the directory where Godot built it.
+If **Build** succeeds but your script still behaves as it did before,
+compare the game's output directory with the path in `Program.cs`.
+Both should point to `.godot/mono/temp/bin/Debug` under the game folder.
 
 | File in `MyGame.editor` | What to check |
 | --- | --- |
 | `MyGame.editor.csproj` | The game's `ProjectReference` sets `SetConfiguration` to `Configuration=Debug`. |
-| `Program.cs` | `ProjectAssemblyDir` points to `.godot/mono/temp/bin/Debug` under the game directory. |
+| `Program.cs` | `ProjectAssemblyDir` uses the game directory from `Engine.ResolveProjectDir()`. |
 
 Keep `ReferenceOutputAssembly="false"` on the game reference. Otherwise
 the host can load a second copy that stays in use after the rebuild.

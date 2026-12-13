@@ -5,7 +5,7 @@ tagline: "Learn how to publish your Godot C# game to the web."
 keywords: "Godot web export C#, Godot HTML5 export C#, WebGPU, browser-wasm"
 ---
 
-# Web
+# Godot C# Web Export {#web}
 
 Publish your Godot game as a static website. The browser runs both Godot
 and your C# code. You can upload the result to a host that serves ordinary
@@ -25,6 +25,10 @@ dnx dotnet-serve -- -d dist/MyGame.web
 
 Open the URL printed by `dotnet-serve`. Your main scene should appear in
 the browser. Look in the browser console for game output.
+
+If you see a
+[missing workload error](/troubleshooting#dotnet-restore-failed) during
+publish, install `wasm-tools` and repeat the publish command.
 
 ## Change the page {#customize-it}
 

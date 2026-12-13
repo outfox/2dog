@@ -1,7 +1,7 @@
 ---
 title: iOS Configuration
-description: "MSBuild configuration for experimental iOS hosts: native variants, game packs, signing, trimming, and the interpreter."
-tagline: "Learn how to configure, sign and slim down your iOS builds."
+description: "Set the target, game pack and compiler options for the experimental iOS host."
+tagline: "Configure a Simulator build or sign an app for your device."
 ---
 
 # iOS Configuration
@@ -31,9 +31,10 @@ or `release`.
 ## What's in the app
 
 The iOS build exports and bundles `game.pck` automatically. Leave
-`TwoDogExportPack` disabled. The generated initializer registers scripts
-through `IosHost`, so the build sets `TwoDogSkipGodotApiCopy` and omits
-`GodotPlugins.dll`. It uses `ForceLoad` for the engine archive and links the Swift runtime.
+`TwoDogExportPack` disabled. If you're adapting a custom host, keep the generated
+settings that register scripts through `IosHost`. The build sets
+`TwoDogSkipGodotApiCopy` and omits `GodotPlugins.dll`. It also uses
+`ForceLoad` for the engine archive and links the Swift runtime.
 
 ## Trimming and AOT
 

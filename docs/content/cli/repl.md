@@ -38,17 +38,23 @@ dnx 2dog repl exec 'root.GetChildren()'
 | `--pipe <name>` | Select a host by its `--repl-listen` pipe name |
 | `--json` | Structured output with per-submission `results`, top-level `errors`, logs, and node `tree` (`name`, `type`, `children`, `hidden`) |
 
-Also accepts the [global and output options](/dnx-2dog#global-options) (`--json` applies to `exec`, `sessions`, and `close`, not interactive attach).
+You can use [global options](/dnx-2dog#global-options) with `repl`.
+For JSON output, choose `exec`, `sessions` or `close`. An interactive
+prompt doesn't support `--json`.
 
 ## Finding the host
 
-Terminal-launched hosts listen automatically. For scripts and agents, pass `--repl-listen` so the host stays running when stdin closes:
+A host started in a terminal listens automatically. If a script closes
+standard input, keep the host running by naming its pipe at startup.
 
 ```bash
 dotnet run --project MyGame.repl -- --headless --repl-listen mygame
 ```
 
-`2dog repl` picks the host for the current project, or the sole running host; pass `--pipe <name>` when multiple hosts qualify. See [local connections](/configuration/repl#local-connections) for host options.
+In another terminal, run `dnx 2dog repl --pipe mygame` to connect.
+If you omit `--pipe`, the tool selects the host for the current project
+or the sole running host. Specify the [pipe name](/configuration/repl#local-connections)
+when several hosts match.
 
 ## Execution, sessions, and exit codes
 
@@ -106,8 +112,11 @@ close once any remaining work finishes.
 
 ## Examples
 
+In Bash, use a named session to move a 3D node called `Player` up one
+unit. Replace `$Player` with a child of your scene. The final expression
+prints the change in position.
+
 ```bash
-dnx 2dog repl                                          # attach interactively
 dnx 2dog repl exec -s agent --timeout 30 'cd scene'
 dnx 2dog repl exec -s agent --timeout 30 '$Player.Position'
 dnx 2dog repl exec -s agent --timeout 30 - <<'EOF'

@@ -14,22 +14,28 @@ use [Avalonia](/hosts/avalonia), [Qt Quick](/hosts/qt) or [MAUI](/hosts/maui).
 ![Illustration by Diego Rago of Lucky sitting with an arm around Dogbot](../img/2dog-harmony.png)
 *"How about we stay embed today?"*
 
-## Use It
+## Run the window {#use-it}
 
-On Windows, run these commands from your Godot project directory:
+On Windows, open a terminal in the folder containing `project.godot`.
 
 ```bash
 dnx 2dog add --winui
 dotnet run --project MyGame.winui
 ```
 
-## Customize It
+Click **Pause** in the toolbar. The button changes to **Resume**.
+Click it again to continue playing.
 
-Edit the generated host to add controls. Its UI thread runs Godot frames, so
-event handlers can access the scene tree directly through `_engine.Tree`. The
-app runs unpackaged without an MSIX package.
+## Connect a control to the game {#customize-it}
 
-## Publish It
+Open `MyGame.winui/MainWindow.cs` and find `OnPauseClicked`. The
+handler sets `_engine!.Tree.Paused` to pause gameplay. Your own button
+handlers can also access `_engine.Tree` directly because the UI thread
+runs Godot's frames.
+
+## Publish for Windows {#publish-it}
+
+The generated app runs unpackaged. You can distribute it without MSIX.
 
 ```bash
 dotnet publish MyGame.winui -c Release
@@ -37,7 +43,7 @@ dotnet publish MyGame.winui -c Release
 
 ## Limitations
 
-This host runs on Windows. If your game checks whether Godot is embedded
-in the editor, `Engine.IsEmbeddedInEditor()` also returns `true` here.
+If your game checks `Engine.IsEmbeddedInEditor()`, it returns `true` in
+this host too.
 
 See [WinUI 3 Configuration](/configuration/winui).

@@ -1,7 +1,7 @@
 ---
 title: Android
 description: "Package your Godot C# game as an Android APK with the experimental Android host."
-tagline: "Learn how to ship your Godot C# game as an Android app."
+tagline: "Build a Godot APK and install it on a device or emulator."
 keywords: "Godot C# Android, .NET for Android"
 ---
 
@@ -30,13 +30,19 @@ name. The command also creates an Android export preset.
 
 ## Build and install the APK {#build-and-install}
 
-For an ARM64 device, publish the host and install the signed APK with
-`adb`.
+Connect your ARM64 device and check that `adb devices` lists it.
+For a release you plan to distribute, [configure signing](/configuration/android#signing)
+before publishing. Otherwise the build can fall back to a debug key.
+
+These commands use the default .NET 10 target. If you changed the target
+framework, use the matching folder in the install command.
 
 ```bash
 dotnet publish MyGame.android -r android-arm64
 adb install MyGame.android/bin/Release/net10.0-android/android-arm64/publish/*-Signed.apk
 ```
+
+Open the installed app on the device to check that your main scene loads.
 
 For an x64 emulator, start it with `-gpu swangle` or `-gpu host`. Replace
 `android-arm64` with `android-x64` in both commands.

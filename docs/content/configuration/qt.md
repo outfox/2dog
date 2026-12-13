@@ -19,7 +19,8 @@ the path on each build.
 dotnet build MyGame.qt -p:QtDir=/path/to/qt6
 ```
 
-See the [Qt Bridge documentation](https://github.com/qt/qtbridge-csharp) for Qt Bridge MSBuild settings such as export mode and resource packaging.
+For export mode and resource packaging, see the
+[Qt Bridge documentation](https://github.com/qt/qtbridge-csharp).
 
 ## The TwoDog QML module
 
@@ -39,13 +40,8 @@ and engine variant.
 
 ## Session properties
 
-Configure `QtGodotSession` at startup:
-
-| Property | Default | Purpose |
-| --- | --- | --- |
-| `PresentationMode` | `Auto` | Prefer GPU texture sharing (Direct3D 11 on Windows) with CPU fallback; `Gpu` requires sharing, `Cpu` forces readback |
-| `ActiveMode` | `null` | Read-only: `Gpu` or `Cpu` while frames are presented |
-| `IsPaused` | `false` | Gameplay pause; set before startup or on the GUI thread |
+If the game appears blank, try copying frames through the CPU for one
+run. Set `PresentationMode` when creating the session in `Program.cs`.
 
 ```csharp
 using var session = new QtGodotSession("MyGame", args: args)
@@ -53,6 +49,14 @@ using var session = new QtGodotSession("MyGame", args: args)
     PresentationMode = QtPresentationMode.Cpu,
 };
 ```
+
+After startup, check `session.ActiveMode` to see which mode Qt is using.
+
+| Property | Default | Purpose |
+| --- | --- | --- |
+| `PresentationMode` | `Auto` | Prefer GPU texture sharing (Direct3D 11 on Windows) with CPU fallback; `Gpu` requires sharing, `Cpu` forces readback |
+| `ActiveMode` | `null` | Read-only: `Gpu` or `Cpu` while frames are presented |
+| `IsPaused` | `false` | Gameplay pause; set before startup or on the GUI thread |
 
 ## Publishing
 

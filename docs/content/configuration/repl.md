@@ -1,7 +1,7 @@
 ---
 title: REPL Configuration
 description: "Configure REPL native variants, headless runs, local connections, and publishing."
-tagline: "Learn how to configure the C# REPL for headless runs and publishing."
+tagline: "Connect another terminal to your running game."
 ---
 
 # REPL Configuration
@@ -63,10 +63,12 @@ the listening host for all clients.
 
 ## Publishing
 
-Because the REPL compiles C# at runtime, keep `PublishAot`, `PublishTrimmed`, and `PublishSingleFile` set to `false`:
+The REPL compiles C# as you type. In the host project, keep `PublishAot`,
+`PublishTrimmed` and `PublishSingleFile` set to `false` before publishing.
 
 ```bash
 dotnet publish MyGame.repl -c Release
 ```
 
-See the [C# REPL host guide](/hosts/repl) for prompt commands, scratch worlds, and coding-agent workflows.
+See the [C# REPL guide](/hosts/repl) to inspect a scene, try another
+viewport or connect a coding agent.

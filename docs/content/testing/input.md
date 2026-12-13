@@ -86,19 +86,21 @@ finally { godot.Input.PushToViewport(up, gameViewport); }
 Touch, drag, and wheel events work the same way. Dispose custom events you create.
 
 ::: details Hover in a standalone SubViewport
-For a manually managed `SubViewport`, call `viewport.NotifyMouseEntered()` and `NotifyMouseExited()` yourself; windows and `SubViewportContainer` normally send those notifications during forwarding.
+Windows and `SubViewportContainer` normally notify the viewport when the
+pointer enters or leaves. If you manage a `SubViewport` yourself, call
+`viewport.NotifyMouseEntered()` before sending motion events and
+`viewport.NotifyMouseExited()` when the pointer leaves.
 :::
 
 ## Test code that polls Input
-
-Choose the delivery method based on what your game reads:
 
 | Method | Delivery | Updates global `Godot.Input` state? |
 |--------|----------|-------------------------------------|
 | `Click` / `PushToViewport` | Local viewport routing | No |
 | `Send` | Godot's input server and window routing | Yes |
 
-Use `Send` when code polls `IsKeyPressed`, `IsMouseButtonPressed`, or input actions:
+Use `Send` when your game polls `IsKeyPressed`, `IsMouseButtonPressed`
+or input actions. This example holds F13 for one frame.
 
 ```csharp
 using var down = new InputEventKey { Keycode = Key.F13, Pressed = true };
@@ -114,7 +116,8 @@ finally { godot.Input.Send(up); }
 
 ## Spoof mouse movement
 
-Send `InputEventMouseMotion` to test hover, `_Input`, or code polling the root viewport's mouse position:
+To test hover or `_Input`, send an `InputEventMouseMotion`. This example
+moves the pointer ten pixels to the right, ending at (80, 40).
 
 ```csharp
 using var motion = new InputEventMouseMotion
@@ -140,5 +143,11 @@ Neither method moves the OS cursor. Send each event through one route
 only and release held actions and mouse buttons in `finally`.
 
 ::: details Input-server behavior
-`Send` calls `Input.ParseInputEvent` and immediately calls `Input.FlushBufferedEvents()`, applying project input emulation and window routing. Consuming an event in GUI does not clear global polling state. See Godot's [`Viewport.PushInput`](https://docs.godotengine.org/en/stable/classes/class_viewport.html#class-viewport-method-push-input) and [`Input.ParseInputEvent`](https://docs.godotengine.org/en/stable/classes/class_input.html#class-input-method-parse-input-event) docs.
+When a control consumes an event, your game can still read the key or
+button state through `Godot.Input`. `Send` calls `Input.ParseInputEvent`
+and immediately flushes buffered events with `Input.FlushBufferedEvents()`.
+Godot applies the project's input emulation and window routing settings.
+
+See Godot's [`Viewport.PushInput`](https://docs.godotengine.org/en/stable/classes/class_viewport.html#class-viewport-method-push-input) and
+[`Input.ParseInputEvent`](https://docs.godotengine.org/en/stable/classes/class_input.html#class-input-method-parse-input-event) docs.
 :::

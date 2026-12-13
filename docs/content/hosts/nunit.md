@@ -13,14 +13,18 @@ use Windows or Linux, or [xUnit](/hosts/xunit) on macOS.
 
 ![Illus. Moritz Voss: a white anthro dog in a hacker hoodie and their robot dog sniffing the ground](../img/2dog-investigation.png)
 
-Run these commands from your Godot project directory (or
-`dnx 2dog new MyGame --nunit` for a new project):
+From the folder containing `project.godot`, add the host once and run
+the generated tests.
 
 ```bash
 dnx 2dog add --nunit
 dotnet test --project MyGame.nunit
 ```
 
-Start with `MyGame.nunit/BasicTests.cs`, then follow
-[Testing with NUnit](/testing/nunit) to write tests. See
-[NUnit Configuration](/configuration/nunit).
+Open `MyGame.nunit/BasicTests.cs` and find `MainScene_CanBeInstantiated`.
+It loads the main scene and checks that its root joins the scene tree.
+If the test is skipped, check whether you set a main scene in Godot.
+
+To start a new game with NUnit, run `dnx 2dog new MyGame --nunit` in the
+parent directory. See [Testing with NUnit](/testing/nunit) to add a test
+and [NUnit Configuration](/configuration/nunit) for coverage settings.

@@ -1,7 +1,7 @@
 ---
 title: Fixtures
-description: "API reference for 2dog's test fixtures and xUnit collections: FixtureBase, HeadlessFixture, Fixture, HeadlessCollection and RenderingCollection."
-tagline: "Learn how test fixtures own a Godot instance for your tests."
+description: "Choose a Godot fixture for headless or windowed tests in xUnit and NUnit."
+tagline: "Share a running engine across tests or pass your own startup arguments."
 ---
 
 # Fixtures
@@ -12,9 +12,9 @@ frames. The fixture starts Godot for the tests that share it.
 
 | Type | Package | Use |
 |------|---------|-----|
-| [`HeadlessFixture`](#headlessfixture) | `2dog.engine` | Starts Godot with `--headless`; default for logic, scenes, resources, and CI |
-| [`Fixture`](#fixture) | `2dog.engine` | Starts Godot with rendering, for displays, rendered frames, or windows |
-| [`FixtureBase`](#fixturebase) | `2dog.engine` | Base class; derive from it to pass custom Godot arguments |
+| [`HeadlessFixture`](#headlessfixture) | `2dog.engine` | Test scenes and game logic without a display |
+| [`Fixture`](#fixture) | `2dog.engine` | Test windows or rendered frames |
+| [`FixtureBase`](#fixturebase) | `2dog.engine` | Pass custom Godot arguments |
 | [`HeadlessCollection`, `RenderingCollection`](#collections) | `2dog.xunit` | Non-parallel xUnit collections sharing one fixture across test classes |
 | [`GodotTestFixture`, `GodotRenderingTestFixture`](#nunit-fixtures) | `2dog.nunit` | Sequential NUnit base classes owning one engine per fixture class |
 
@@ -24,8 +24,7 @@ frames. The fixture starts Godot for the tests that share it.
 public abstract class FixtureBase : IDisposable
 ```
 
-**Package:** `2dog.engine`  
-**Namespace:** `twodog.Testing`
+Use `twodog.Testing` from the `2dog.engine` package.
 
 The fixture locates your game and preloads its C# assemblies. It starts
 Godot with error capture on and skips the configured main scene.
@@ -35,7 +34,9 @@ Load the scene you want to test explicitly.
 protected FixtureBase(params string[] cmdLineArgs)
 ```
 
-Passes arguments to Godot unchanged. One process supports either headless or rendering fixtures, not both; switching modes throws `InvalidOperationException`.
+Pass any extra Godot arguments to the base constructor. Keep headless and
+rendering fixtures in separate test projects. Switching modes in the same
+process throws `InvalidOperationException`, even after disposal.
 
 ### Properties
 
@@ -59,7 +60,9 @@ if reports remain unchecked. See [Expect Godot errors](/testing/writing-tests#ex
 
 ### `Dispose`
 
-Disposes the owned `Engine` and, when `CheckErrorsOnDispose` is `true`, throws `GodotErrorException` if unconsumed errors remain. Let the test framework invoke it.
+Let the test framework call `Dispose()`. It shuts down the engine, then
+checks for remaining reports if `CheckErrorsOnDispose` is `true`. Any
+unchecked reports cause a `GodotErrorException`.
 
 ## `HeadlessFixture` {#headlessfixture}
 
@@ -75,7 +78,10 @@ Starts Godot with `--headless`.
 public class Fixture : FixtureBase
 ```
 
-Starts Godot with rendering enabled.
+Starts Godot with rendering enabled and [`--no-taskbar`](/configuration/new-tricks/no-taskbar).
+To render without a visible window, pass
+[`--hidden-window`](/configuration/new-tricks/hidden-window) to a custom
+fixture derived from `FixtureBase`.
 
 ## xUnit Collections {#collections}
 
@@ -84,12 +90,13 @@ public class HeadlessCollection : ICollectionFixture<HeadlessFixture>
 public class RenderingCollection : ICollectionFixture<Fixture>
 ```
 
-**Package:** `2dog.xunit`  
-**Namespace:** `twodog.Testing.Xunit`
+The `2dog.xunit` package compiles both collections into your test assembly
+so xUnit can discover them. Import `twodog.Testing.Xunit` and
+[choose a collection](/testing/xunit) to share one fixture across test
+classes. Tests in the collection run in sequence.
 
-Compiled into your test assembly for xUnit discovery. Each collection is non-parallel and shares one fixture across its test classes; see [Testing with xUnit](/testing/xunit).
-
-To pass custom Godot arguments, derive from `FixtureBase` and define a non-parallel collection:
+To pass custom Godot arguments, derive from `FixtureBase`. For example,
+this collection runs rendering tests with OpenGL.
 
 ```csharp
 using twodog.Testing;
@@ -109,10 +116,7 @@ public abstract class GodotTestFixture
 public abstract class GodotRenderingTestFixture : GodotTestFixture
 ```
 
-**Package:** `2dog.nunit`  
-**Namespace:** `twodog.Testing.NUnit`
-
-
+Import `twodog.Testing.NUnit` from the `2dog.nunit` package.
 Derive from `GodotTestFixture` for a headless test or
 `GodotRenderingTestFixture` for a window. Tests in each class run in
 sequence and share `EngineFixture`. Override `CreateFixture()` to pass

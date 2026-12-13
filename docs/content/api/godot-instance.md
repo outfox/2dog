@@ -1,14 +1,21 @@
 ---
 title: Godot.GodotInstance
-description: "API reference for Godot.GodotInstance, the borrowed compatibility handle returned by Engine.Start()."
-tagline: "Learn what Engine.Start() hands you, and how to use it safely."
+description: "Engine.Start() returns a GodotInstance that accepts focus, pause and resume events."
+tagline: "Tell Godot when your app loses focus or pauses."
 ---
 
 # `Godot.GodotInstance`
 
 If your UI framework owns the window, use the handle returned by
 [`Engine.Start()`](/api/engine#start) to tell Godot when the app gains
-focus, pauses or resumes.
+focus, pauses or resumes. Save the handle when you start the engine.
+
+```csharp
+var instance = engine.Start();
+```
+
+For example, call `instance.FocusOut()` when your window loses focus and
+`instance.FocusIn()` when it regains focus.
 
 ```csharp
 public partial class GodotInstance : GodotObject
@@ -29,7 +36,9 @@ to the `Godot` namespace. It isn't available in stock Godot.
 public bool Iteration()
 ```
 
-Processes one main-loop frame and returns `true` when Godot requests exit. In new host code, call [`Engine.Update()`](/api/engine#update) instead (which returns `false` on exit).
+Advances one frame and returns `true` when Godot requests exit. If you're
+switching to [`Engine.Update()`](/api/engine#update), reverse the loop
+condition. `Update()` returns `false` on exit.
 
 ### `IsStarted`
 
@@ -46,7 +55,8 @@ public void FocusIn()
 public void FocusOut()
 ```
 
-Notify Godot that the host gained or lost focus. Generic desktop hosts let Godot's display server handle focus automatically.
+Forward focus changes from your window. In the generic desktop host,
+Godot's display server handles focus automatically.
 
 ### `Pause` and `Resume`
 
@@ -55,4 +65,5 @@ public void Pause()
 public void Resume()
 ```
 
-Notify Godot that the host application paused or resumed. Useful when an outer UI framework owns the window lifecycle.
+Call `Pause()` when your UI framework suspends the app and `Resume()`
+when it resumes.

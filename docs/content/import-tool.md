@@ -1,13 +1,14 @@
 ---
 title: Resource Import
-description: "How 2dog imports Godot resources and exports game packs during MSBuild: incremental imports driven by GodotProjectDir, the twodog.import helper, pack contents, and troubleshooting."
-tagline: "Learn how 2dog imports your Godot resources while you build."
+description: "A 2dog host imports changed Godot resources at build time and packs them when you publish."
+tagline: "Reimport assets from the command line or use your own Godot editor."
 ---
 
 # Resource Import
 
-Build your host to import changed scenes, scripts and assets. You don't
-need to open the Godot editor or run `godot --import` first.
+After adding a texture or editing a script, build your host from the
+folder containing `project.godot`. The build imports changed resources
+even when the Godot editor is closed.
 
 ```bash
 dotnet build MyGame.2dog
@@ -83,8 +84,15 @@ the host output.
 
 ### No import capability, or `GodotTools.dll` not found
 
-MSBuild could not locate `2dog.<rid>.editor`, `twodog.import`, or `2dog.tools`. Restore `2dog.engine` (which brings in all three), or point `<GodotEditor>` at an external Godot editor binary.
+Run `dotnet restore MyGame.2dog` to restore `2dog.engine` and its import
+tools. If the message persists, check the restore log for
+`2dog.<rid>.editor`, `twodog.import` and `2dog.tools`. You can also
+[use an external editor](#use-an-external-editor).
 
 ### No `.uid` files generated
 
-Check the build output for `TwoDog: Imported Godot project` and confirm the import ran with an `editor`-variant `libgodot` or external editor binary.
+[Force an import](#automatic-import-msbuild) and look for
+`TwoDog: Imported Godot project` in the build output. If the message is
+missing, check that the host sets `GodotProjectDir` and that
+`TwoDogAutoImport` is enabled. Import requires the editor build of
+`libgodot` or an external Godot editor.

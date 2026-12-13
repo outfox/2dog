@@ -1,7 +1,7 @@
 ---
 title: Android Configuration
-description: "MSBuild configuration for experimental Android hosts: native variants, game packs, signing, trimming, and Native AOT."
-tagline: "Learn how to configure, sign and slim down your Android builds."
+description: "Configure game packs, signing and ahead-of-time compilation for the experimental Android host."
+tagline: "Check which key signs your APK and keep the code your game loads."
 ---
 
 # Android Configuration
@@ -56,7 +56,9 @@ it explicitly.
 
 ## Native AOT
 
-Experimental Native AOT supports `debug` and `release` variants and requires the Android NDK (replace the example version with your installed NDK):
+Install the Android NDK to try Native AOT with the `debug` or `release`
+engine. Replace the NDK version in this command with the name of the
+directory under `$ANDROID_HOME/ndk/`. Native AOT on Android is experimental.
 
 ```bash
 dotnet publish MyGame.android -c Release -p:PublishAot=true \

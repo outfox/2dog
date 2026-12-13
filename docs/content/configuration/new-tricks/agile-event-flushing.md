@@ -21,8 +21,11 @@ iOS and the web. Which inputs can arrive between ticks depends on the
 
 ## Enable it
 
-In **Project Settings**, turn on **Advanced Settings**. Under **Input Devices**
-open **Buffering** and enable **Agile Event Flushing**. It's off by default.
+Agile event flushing is off by default.
+
+1. In **Project Settings**, turn on **Advanced Settings**.
+2. Under **Input Devices**, open **Buffering**.
+3. Enable **Agile Event Flushing**.
 
 You can also set it in `project.godot`.
 

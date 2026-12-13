@@ -1,7 +1,7 @@
 ---
 title: Spaced Project Names
-description: "Whitespace in the game project's .NET name makes dotnet publish silently drop its NuGet dependencies from 2dog hosts - an upstream .NET SDK bug 2dog guards against."
-tagline: "Learn why spaces in project names break publishing, and how to avoid it."
+description: "Spaces in a .NET project name can cause dotnet publish to omit NuGet dependencies."
+tagline: "Rename the project and keep the title players see."
 ---
 
 # Project Names With Spaces Break Publish
@@ -39,12 +39,16 @@ when its `PackageId`, `AssemblyName` or project filename contains whitespace.
 A 2dog host references the game this way. Stock Godot publishes the game
 as the root project, so the same project can export successfully there.
 
-## Fixing an Affected Project by Hand
+## Rename a project that already has hosts {#fixing-an-affected-project-by-hand}
 
 1. Close the Godot editor.
 2. Rename `Fast Dragon.csproj` to `FastDragon.csproj`.
 3. Set `project/assembly_name="FastDragon"` under `[dotnet]` in `project.godot`.
 4. Update the `.csproj` path in your solution file.
-5. In each host `.csproj`, update the `ProjectReference`, `TrimmerRootAssembly`, and `RootNamespace` entries using the old name.
+5. In each host's `.csproj`, replace the old name in `ProjectReference`,
+   `TrimmerRootAssembly` and `RootNamespace` wherever it appears.
+6. Publish the host again and check for the missing assembly.
 
-Alternatively, duplicate the game's `PackageReference`s directly in the host `.csproj` (the SDK does not drop direct references), though renaming is easier to maintain.
+If you can't rename the game, copy the affected `PackageReference`
+entries into the host's `.csproj`. The SDK includes direct references.
+You'll need to keep the versions in sync in both projects.

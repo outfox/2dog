@@ -1,7 +1,7 @@
 ---
 title: 2dog pack
-description: "Reference for 2dog pack: inspect exported .pck files and embedded packs without an engine or project."
-tagline: "Learn how to peek inside your exported .pck files."
+description: "List the files in an exported Godot pack or executable in order of size."
+tagline: "Find the largest resources in your published game."
 ---
 
 # `2dog pack`
@@ -10,23 +10,18 @@ Find the largest resources in an exported Godot game without opening
 the project. Pass a `.pck` file or an
 [executable containing the pack](/configuration#pack-inside-the-app).
 
-```bash
-2dog pack list <pck>
-```
+## Inspect a web build {#examples}
 
-| Argument | Description |
-|----------|-------------|
-| `<pck>` | Path to a `.pck` file or an executable with an embedded `.pck` |
-
-The first line gives the pack format and Godot version. Entries follow
-in descending order of size. For scripts, use `--json` or another
-[output option](/dnx-2dog#output).
-
-## Examples
+After [publishing the Web host](/hosts/web), run this from your game
+directory.
 
 ```bash
 dnx 2dog pack list dist/MyGame.web/godot.pck
 ```
+
+The first line gives the pack format and Godot version. Entries follow
+in descending order of size. In this example, the imported texture takes
+more space than its source SVG.
 
 ```text
 dist/MyGame.web/godot.pck: pack format v4 (Godot 4.7), 19 file(s), 0.0 MiB content
@@ -37,3 +32,12 @@ dist/MyGame.web/godot.pck: pack format v4 (Godot 4.7), 19 file(s), 0.0 MiB conte
          316  spinning_cube.gdc
 ...
 ```
+
+## Command syntax
+
+```bash
+2dog pack list <pck>
+```
+
+Replace `<pck>` with the path to the pack or executable. To process the
+list in a script, use [`--json`](/dnx-2dog#output).

@@ -34,7 +34,7 @@ const groups: { label: string; icon: string; hue: string; hosts: Host[]; soon?: 
       {
         name: 'WebXR',
         flag: '--webxr',
-        text: 'VR and AR sessions, right in the browser or on device.',
+        text: 'Start a VR or AR session in the browser.',
         link: '/hosts/webxr',
         brand: 'webxr',
         size: 30,
@@ -78,7 +78,7 @@ const groups: { label: string; icon: string; hue: string; hosts: Host[]; soon?: 
       {
         name: 'Avalonia',
         flag: '--avalonia',
-        text: 'An Avalonia control, zero-copy on the GPU.',
+        text: 'Draw Avalonia controls over your game.',
         link: '/hosts/avalonia',
         brand: 'avaloniaui',
       },
@@ -200,8 +200,8 @@ const glyphStyle = (h: Host) => ({ '--gd-icon': brIconUrl(h.brand!), '--glyph': 
           </p>
           <h2 id="hosts-title" class="home-h2">Every Dog has its Day<a class="home-anchor" href="#hosts" aria-label="Permalink to this section">#</a></h2>
           <p class="home-intro">
-            A host is a small .NET project that starts Godot and runs your game.<br />
-            Add as many as you like with <code>dnx 2dog add</code>. They're just tiny sidecar projects!
+            A host is a .NET app that runs your Godot project.<br />
+            Run <code>dnx 2dog add</code> in your game folder to create one or more hosts.
           </p>
         </div>
         <a class="hosts-more" :href="withBase('/hosts/')">What's a host? <span aria-hidden="true">→</span></a>

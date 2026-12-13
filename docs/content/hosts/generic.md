@@ -22,6 +22,10 @@ dnx 2dog add --generic
 dotnet run --project MyGame.2dog
 ```
 
+Check the terminal for the name of the running scene. If you see
+`no run/main_scene set in project.godot`, choose a main scene in Godot
+and run the host again.
+
 ### Run without a window
 
 Pass Godot arguments after `--`. This example runs 300 iterations without
@@ -32,14 +36,20 @@ a display and exits. If you need rendered frames, use
 dotnet run --project MyGame.2dog -- --headless --quit-after 300
 ```
 
-## Customize It
+## Run code before the first frame {#customize-it}
 
-Edit `MyGame.2dog/Program.cs` to add your own C# startup code or frame loop, and
-run or debug from your IDE or the `dotnet` CLI. See [Engine](/api/engine) for
-the frame loop API and [Build Variants](/build-variants) to pick an engine
-build.
+Open `MyGame.2dog/Program.cs`. Just after `engine.Start()`, the host
+prints the scene name. To see the whole tree, add this line there.
 
-## Publish It
+```csharp
+engine.Tree.Root.PrintTree();
+```
+
+For code that runs once per frame, use the loop that calls
+[`engine.Update()`](/api/engine#update). To use editor APIs, select
+the [editor variant](/build-variants#editor-variants).
+
+## Publish the game {#publish-it}
 
 ```bash
 dotnet publish MyGame.2dog -c Release

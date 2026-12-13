@@ -20,8 +20,9 @@ dotnet test --project MyGame.nunit
 
 ## Your first test
 
-In `BasicTests.cs`, derive your test class from `GodotTestFixture`.
-Use `EngineFixture` to reach the running game.
+Create `MyGame.nunit/TimerTests.cs` beside `BasicTests.cs`. Derive the
+class from `GodotTestFixture` to access the running engine through
+`EngineFixture`.
 
 ```csharp
 using Godot;
@@ -63,7 +64,6 @@ You can also write `global::Godot.Timer`.
 | `GodotTestFixture` | Headless (`--headless`); Windows, Linux, macOS |
 | `GodotRenderingTestFixture` | Rendering; Windows (STA + comctl32) and Linux (requires display) |
 
-
 Both fixtures expose `Engine`, `GodotInstance`, `Tree`, `Input` and `Errors`
 through `EngineFixture`.
 
@@ -75,7 +75,8 @@ Use separate projects for headless and rendering tests. Switching display
 modes when restarting Godot can crash the process, so 2dog rejects it.
 
 ::: details Custom engine arguments
-Override `CreateFixture()` in either base class to pass custom Godot arguments:
+Override `CreateFixture()` in either base class. This rendering fixture
+selects OpenGL for the tests in `UiTests`.
 
 ```csharp
 public class OpenGl3Fixture()
@@ -125,6 +126,9 @@ the fixture.
 
 ## Next steps
 
-- [Writing engine tests](/testing/writing-tests): frame waits, signals, cleanup, and error assertions
-- [Simulating input](/testing/input): clicking controls and sending input events
-- [NUnit configuration](/configuration/nunit): packages, MTP settings, and Editor API tests
+To wait for a frame or check how often a signal fires, see
+[Writing engine tests](/testing/writing-tests). For a test that clicks
+a button, see [Simulating input](/testing/input#click-a-control).
+
+To collect coverage or use editor APIs, see
+[NUnit configuration](/configuration/nunit).

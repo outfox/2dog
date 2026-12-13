@@ -1,7 +1,7 @@
 ---
 title: 2dog doctor
-description: "Reference for 2dog doctor: check a 2dog project and the machine, apply fixes, explain build failures - options, exit codes, every check id."
-tagline: "Learn how to check your project and let 2dog fix what it finds."
+description: "Check a project, diagnose build errors and choose repairs with 2dog doctor."
+tagline: "Automated diagnostics for your 2dog project."
 ---
 
 # `2dog doctor`
@@ -56,7 +56,7 @@ Also accepts the [global and output options](/dnx-2dog#global-options). `-v` inc
 
 Use `--fix` for safe repairs. To include changes such as installing required
 workloads, select them in the interactive checklist or pass `--fix-all`.
-Migrating a solution to `.slnx` keeps a numbered `.sln.old` backup.
+Before migrating a solution to `.slnx`, the tool saves a `.sln.old` backup.
 
 A missing toolchain is informational until you build a host that needs it.
 For example, a solution build can skip a mobile host, but an explicit build
@@ -83,12 +83,17 @@ dnx 2dog doctor --build MyGame.web -c Release           # build one host and exp
 dnx 2dog doctor --build MyGame.web/MyGame.web.csproj    # project path also works
 dnx 2dog doctor --log build.log                         # explain an existing log
 dotnet build 2>&1 | dnx 2dog doctor --log -             # explain a piped log
-dnx 2dog doctor --json --strict | jq '.doctor.summary'  # CI: exit 3 on any warning
+dnx 2dog doctor --json --strict > doctor.json           # CI: exit 3 on any warning
 ```
+
+To read the summary from the saved report, run
+`jq '.doctor.summary' doctor.json`. Check the exit code of `doctor` in
+your CI job before running another command.
 
 ## Checks
 
-Check IDs are stable; pass `--ignore <id>` to suppress one.
+To suppress a finding, pass its stable ID to `--ignore`. For example,
+`dnx 2dog doctor --ignore env.godot4` skips the VS Code editor path check.
 
 ### Environment
 
@@ -174,7 +179,13 @@ Check IDs are stable; pass `--ignore <id>` to suppress one.
 
 ### Versions
 
-Custom engine versions (such as a fork suffix) trigger `ver.custom-versions`: doctor checks full labels for consistency and numeric parts for the Godot line, skips public upgrade comparisons, and cannot verify GDExtension compatibility. 2dog's own Godot prereleases are checked like releases, including native and `Godot.NET.Sdk` labels.
+If you see `ver.custom-versions` for a [custom fork](/godot-forks), check
+GDExtension compatibility yourself. The tool compares the full package
+labels and checks the numeric Godot version, but skips comparisons with
+public releases.
+
+For 2dog's own Godot prereleases, the tool also checks the native package
+and `Godot.NET.Sdk` labels as it does for stable releases.
 
 | Id | Passes when |
 |----|-------------|
@@ -211,7 +222,9 @@ Custom engine versions (such as a fork suffix) trigger `ver.custom-versions`: do
 
 ## Log signatures
 
-`--build` and `--log` match these failures, printing a title, matching log line, and fix command (unmatched errors follow):
+For each failure that `--build` or `--log` recognizes, you get a title,
+the matching log line and a suggested command. Look below those matches
+for errors the tool couldn't identify.
 
 | Id | Failure |
 |----|---------|

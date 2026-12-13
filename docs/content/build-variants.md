@@ -1,7 +1,7 @@
 ---
 title: Build Variants
-description: "Choosing debug, release and editor variants with single or double precision."
-tagline: "Learn how to pick debug, release or editor builds, in single or double precision."
+description: "Match the native Godot engine to your build configuration and precision."
+tagline: "Choose a build for development, release or editor tools."
 keywords: "Godot double precision C#, 2dog build variants, TwoDogVariant, Godot editor variant"
 ---
 
@@ -31,23 +31,18 @@ For a test project that uses the editor API, run `dotnet test -c Editor`.
 
 ### Override the default
 
-If a custom configuration needs the debug engine, set `TwoDogVariant`
-in the host project. An explicit setting wins over the configuration.
-Unrecognized configurations otherwise use `release`.
+For a custom build configuration, set `TwoDogVariant` in the host's
+`.csproj`. For example, to keep assertions enabled in a configuration
+called `Playtest`, add this group inside `<Project>`.
 
 ```xml
-<Project Sdk="Microsoft.NET.Sdk">
-  <PropertyGroup>
-    <OutputType>Exe</OutputType>
-    <TargetFramework>net10.0</TargetFramework>
-    <TwoDogVariant>debug</TwoDogVariant>
-  </PropertyGroup>
-
-  <ItemGroup>
-    <PackageReference Include="2dog.engine" Version=":2dog-version:"/>
-  </ItemGroup>
-</Project>
+<PropertyGroup Condition="'$(Configuration)' == 'Playtest'">
+  <TwoDogVariant>debug</TwoDogVariant>
+</PropertyGroup>
 ```
+
+An explicit value overrides the configuration. If 2dog doesn't recognize
+the configuration and you haven't set a variant, it uses `release`.
 
 Web hosts use `TwoDogWebVariant`. The `2dog.browser-wasm` package restores
 both debug and release builds and requires both at build time.

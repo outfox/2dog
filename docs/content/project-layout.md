@@ -1,7 +1,7 @@
 ---
 title: Project Layout
-description: "The recommended 2dog layout: the directory that contains project.godot is the .NET solution root, and small host projects for desktop, browser, and tests sit in folders that Godot ignores."
-tagline: "Learn how to keep your game, hosts and tests in one tidy solution."
+description: "Keep your game and its .NET hosts in one solution beside project.godot."
+tagline: "Find the files you edit in Godot and the projects you run in your IDE."
 ---
 
 # Project Layout
@@ -29,6 +29,11 @@ working in the Godot :godot-version: .NET editor.
 ## Run and publish {#run-publish}
 
 Run these commands from the solution root for the hosts you've added.
+Replace `MyGame.2dog`, `MyGame.web` and `MyGame.xunit` with your host
+folder names.
+
+Desktop publish profiles clear `dist/MyGame.2dog/<platform>/` before
+writing the new build. Keep your own files outside that folder.
 
 | Task | Command |
 | --- | --- |
@@ -38,9 +43,8 @@ Run these commands from the solution root for the hosts you've added.
 | Publish for Windows | `dotnet publish MyGame.2dog -p:PublishProfile=win-x64` |
 | Publish a website | `dotnet publish MyGame.web` |
 
-The website goes in `dist/MyGame.web/`. Desktop profiles clean their target
-folder before writing to `dist/MyGame.2dog/<platform>/`. Keep your own
-files outside that folder.
+The website goes in `dist/MyGame.web/`. Edit the page in `MyGame.web/wwwroot/`
+so your changes survive the next publish.
 
 Choose a [publish profile](/configuration#publish-profiles) in Visual Studio
 or look in `MyGame.2dog/Properties/PublishProfiles/`. The desktop profiles

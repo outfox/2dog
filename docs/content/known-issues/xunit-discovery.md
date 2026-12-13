@@ -12,7 +12,9 @@ inside the test, after the fixture starts the engine.
 
 ## Pass a path as a string {#workarounds}
 
-This keeps a separate Test Explorer entry for each row.
+In a [test class with a Godot fixture](/testing/xunit#your-first-test),
+pass a string for each path. Test Explorer can list each row separately
+because it doesn't need to construct a `NodePath` to read the data.
 
 ```csharp
 public static IEnumerable<object[]> Paths = [["/root"], ["/root/Main"]];
@@ -21,7 +23,7 @@ public static IEnumerable<object[]> Paths = [["/root"], ["/root/Main"]];
 [MemberData(nameof(Paths))]
 public void CanLogNodePath(string value)
 {
-    var path = new NodePath(value);
+    using var path = new NodePath(value);
     GD.Print(path);
 }
 ```

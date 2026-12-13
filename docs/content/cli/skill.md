@@ -1,14 +1,17 @@
 ---
 title: 2dog skill
-description: "Reference for 2dog skill: write the REPL working guide where Claude Code, Codex and other coding agents read project instructions."
-tagline: "Learn how to teach your coding agent to work with a live Godot game."
+description: "Install the 2dog REPL guide for Claude Code or Codex in your game project."
+tagline: "Give your coding agent instructions for working with a running game."
 ---
 
 # `2dog skill`
 
-To give a coding agent instructions for working with a running game,
-run `dnx 2dog skill --codex` for Codex or `dnx 2dog skill` for Claude Code.
-To read the guide yourself, enter `:help agents` at the REPL prompt.
+Run `dnx 2dog skill --codex` next to `project.godot` to add the REPL guide
+to `AGENTS.md`. The default command, `dnx 2dog skill`, installs the guide
+for Claude Code.
+
+To read it without writing files, type `:help agents` at the
+[REPL prompt](/hosts/repl).
 
 The guide covers [running code](/cli/repl), selecting nodes, timing work
 between frames and sharing a host across agent sessions.

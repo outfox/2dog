@@ -1,7 +1,7 @@
 ---
 title: dnx 2dog
-description: "Reference for the 2dog command-line tool: installation, commands, host flags, global and output options, exit codes, version pinning."
-tagline: "Learn how to install and use the 2dog command-line tool."
+description: "Use the 2dog CLI to create a game, add hosts or diagnose build failures."
+tagline: "Choose host flags and preview changes to your project."
 ---
 
 # `dnx 2dog`
@@ -14,7 +14,8 @@ project. To check a project that won't build, run `dnx 2dog doctor`.
 
 ## Installation
 
-The .NET SDK's `dnx` command runs the [2dog tool](https://www.nuget.org/packages/2dog/)
+The [.NET 10 SDK](https://dotnet.microsoft.com/download) includes `dnx`, short for `dotnet tool execute`.
+This command runs the [2dog tool](https://www.nuget.org/packages/2dog/)
 on demand. For example, preview the changes for a Web host without
 writing files.
 
@@ -72,7 +73,16 @@ To update installed workloads, run `dnx 2dog update --update-workloads`.
 
 ## Host flags
 
-`new` and `add` accept one flag per host with an optional folder name; repeat a flag to add another host of the same kind. Only `--generic` and `--web` are in the default unattended set; all other hosts (including tests) are opt-in.
+Already know what you want? Pass a flag to `new` or `add` for each host you want. To create two of
+the same kind, repeat the flag with different folder names.
+
+```bash
+dnx 2dog add --generic MyGame.client --generic MyGame.server
+```
+
+Without host flags, the tool asks you to choose. In unattended runs it
+adds the generic and Web hosts by default. Include a test flag explicitly
+if you want tests.
 
 | Option | Description |
 |--------|-------------|
@@ -96,7 +106,8 @@ To update installed workloads, run `dnx 2dog update --update-workloads`.
 
 ## Build options
 
-Shared flags for `new` and `add` (`--dotnet` applies to `new` and `update`):
+Choose precision and browser threading with `new` or `add`. Use `--dotnet`
+with `new` or `update`.
 
 | Option | Description |
 |--------|-------------|
@@ -109,13 +120,15 @@ When adding a host, 2dog matches the game's .NET version and preserves
 its precision unless you explicitly change it. Double precision also
 requires a matching Godot editor.
 
-Set `WasmEnableThreads` separately in each Web or Blazor project.
+To change threading later, set `WasmEnableThreads` in the Web or Blazor
+project.
 [Threaded sites](/hosts/web#multithreading) need cross-origin isolation
 headers on the server.
 
 ## Global options
 
-Valid with every verb, before or after the verb (`2dog --json add`):
+Put global options before or after the command name. For example,
+`2dog --json add` and `2dog add --json` have the same effect.
 
 | Option | Description |
 |--------|-------------|
@@ -123,7 +136,9 @@ Valid with every verb, before or after the verb (`2dog --json add`):
 | `-h, --help` | Show help, or help for the named verb |
 | `--version` | Print tool and package versions when installed globally; under `dnx`, use `dnx 2dog version` (`dnx` consumes `--version` itself) |
 
-Pass option values with a space or `=` (`--name Foo`, `--name=Foo`). `--` ends option parsing. Mistyped verbs and options suggest corrections.
+Separate a value from its option with a space or `=`, as in `--name MyGame`
+or `--name=MyGame`. Use `--` to end option parsing. If you mistype a
+command or option, the CLI suggests corrections.
 
 ## Output
 
@@ -162,4 +177,6 @@ for CI detection and color settings.
 
 ## Versions
 
-See [Pinning a tool version](/cli/pinning) to run a specific release, handle Godot prereleases, or pin project package versions.
+To run a specific release or try a Godot prerelease, [pin the tool
+version](/cli/pinning). The project stores its package versions separately
+in `Directory.Build.props`.

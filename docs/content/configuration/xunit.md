@@ -6,12 +6,11 @@ tagline: "Learn how to configure xUnit hosts, owner-thread settings, and Editor 
 
 # xUnit Configuration
 
-To run the [xUnit host](/hosts/xunit) with coverage, start in the directory
-containing `project.godot`. The second command writes results to
+To collect a Cobertura coverage report, run the [xUnit host](/hosts/xunit)
+from the folder containing `project.godot`. Look for the report in
 `TestResults/`.
 
 ```bash
-dotnet test --project MyGame.xunit
 dotnet test --project MyGame.xunit --coverage --coverage-output-format cobertura
 ```
 
@@ -32,8 +31,9 @@ The engine thread uses STA on Windows and the process main thread on
 macOS. Change `TwoDogGodotTestThread` only when supplying a
 [custom entry point or framework](/testing/xunit#threading-and-runner-rules).
 
-To allow an expected error in one test, [check its message](/testing/writing-tests#expect-godot-errors)
-before disabling error checks for the entire assembly.
+When one test deliberately triggers a Godot error, [check its
+message](/testing/writing-tests#expect-godot-errors) with `godot.Errors.Expect(...)`.
+That way other errors still fail the test.
 
 ## Editor API tests
 

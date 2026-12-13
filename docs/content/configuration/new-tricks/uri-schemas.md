@@ -17,7 +17,9 @@ Open `Program.cs` in your host and find the scheme passed to
 Avalonia, Qt, REPL, WinForms and WinUI 3 templates already include a handler
 that prints the link.
 
-Run the generic host from your project directory with a sample link.
+For the [generic host](/hosts/generic), try this from the directory
+containing `project.godot`. Pass the link in quotes so the shell keeps
+the query and fragment intact.
 
 ```bash
 dotnet run --project MyGame.2dog -- \
@@ -37,7 +39,8 @@ association for the current user without requiring administrator access.
 .\MyGame.2dog.exe --register-uri
 ```
 
-Press **Win+R**, paste the sample link and press **Enter**. Windows should
+The registration command exits without opening a game window. Press
+**Win+R**, paste the sample link and press **Enter**. Windows should
 open your game. Try the link again while the game is running.
 
 For registration from inside your app, use the same scheme as in
@@ -49,9 +52,9 @@ if (OperatingSystem.IsWindows() &&
     Console.Error.WriteLine("Links to MyGame are unavailable for this user.");
 ```
 
-Repeating registration for the same executable is safe. Registration can
-fail if another application owns the scheme or if the executable is
-`dotnet.exe`. Use the installed app so Windows records a lasting path.
+`TryRegisterUriScheme` returns `true` if the scheme already points to
+your executable. If it returns `false`, check whether another app owns
+the scheme or you launched through `dotnet.exe`.
 
 To accept links before the first launch, register the executable in your
 installer or declare the protocol in the [MSIX manifest](/configuration#msix-packages).

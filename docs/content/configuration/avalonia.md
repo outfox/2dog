@@ -1,15 +1,19 @@
 ---
 title: Avalonia Configuration
-description: "MSBuild settings for Avalonia hosts: shared engine settings, desktop pack export, and Native AOT."
-tagline: "Learn how to configure Godot in your Avalonia app, up to Native AOT."
+description: "Configure the display and publish a Godot game inside an Avalonia app."
+tagline: "Check display scaling or try Native AOT on Windows."
 ---
 
 # Avalonia Configuration
 
-If the game and your controls scale differently, check that
-`MyGame.avalonia.csproj` still uses the generated app manifest. For GPU
-presentation or Linux EGL problems, set
-[`TWODOG_AVALONIA_DIAG=1`](/configuration/environment-variables#debugging-and-diagnostics).
+If the game and your controls scale differently, open
+`MyGame.avalonia/MyGame.avalonia.csproj`. Check that `ApplicationManifest`
+points to the generated `app.manifest`.
+
+To diagnose a blank viewport, set
+[`TWODOG_AVALONIA_DIAG=1`](/configuration/environment-variables#diagnose-avalonia-rendering)
+and look for `2DOG_GPU:` in the terminal. On Windows, change `OutputType`
+from `WinExe` to `Exe` to see the log.
 
 ## Publish with Native AOT
 

@@ -6,8 +6,9 @@ tagline: "Found a problem? See the known issues and how to work around them."
 
 # Known Issues
 
-Find the symptom that matches your project. For a failed build or restore,
-start with [Troubleshooting](/troubleshooting).
+If the project won't build or restore, start with
+[Troubleshooting](/troubleshooting). For problems that appear when you
+launch the game or run tests, look for the symptom below.
 
 | Symptom | What to try |
 | --- | --- |

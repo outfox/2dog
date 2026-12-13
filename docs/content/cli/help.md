@@ -1,14 +1,17 @@
 ---
 title: 2dog help
-description: "Reference for 2dog help: show the tool's usage, or the help for one verb."
-tagline: "Learn how to get help for 2dog and each of its commands."
+description: "List 2dog commands or look up the options for one command."
+tagline: "Find a command's options in your terminal."
 ---
 
 # `2dog help`
 
-Run `dnx 2dog help` to list the commands. For the options of one command,
-use `dnx 2dog help add` or `dnx 2dog add --help`. Running `2dog` alone
-also prints the version.
+Run `dnx 2dog help` to list the commands. Add a command name to see its
+arguments and options. For example, `dnx 2dog help add` lists the host
+flags you can use in an existing game.
+
+If you installed the tool globally, running `2dog` without arguments also
+prints the version.
 
 ```bash
 2dog help [verb]

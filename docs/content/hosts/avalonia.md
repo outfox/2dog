@@ -14,22 +14,29 @@ or later on Windows, Linux or macOS.
 ![Illustration by Diego Rago of Lucky sitting with an arm around Dogbot](../img/2dog-harmony.png)
 *"How about we stay embed today?"*
 
-## Use It
+## Run the Avalonia window {#use-it}
 
-Run these commands from your Godot project directory:
+Start in the folder containing `project.godot`.
 
 ```bash
 dnx 2dog add --avalonia
 dotnet run --project MyGame.avalonia
 ```
 
-## Customize It
+Click **Pause** over the game. The status changes to **Paused**.
+Click **Resume** to keep playing.
+
+## Add an overlay {#customize-it}
+
+Open `MyGame.avalonia/MainWindow.cs`. Look for `_pauseButton` to see
+where to add another control and `OnPauseClicked` to see how a button
+changes the session's `IsPaused` property.
 
 `GodotSession` owns the engine and runs frames on the UI thread. `GodotControl`
 displays the viewport and forwards input. UI event handlers can access game
-state directly through `session.Engine.Tree`.
+state directly through `_session.Engine.Tree`.
 
-## Publish It
+## Publish the app {#publish-it}
 
 ```bash
 dotnet publish MyGame.avalonia -c Release

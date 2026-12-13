@@ -46,7 +46,8 @@ MAUI doesn't support Native AOT.
 
 ## View properties
 
-Set startup properties before adding `GodotView` to a page:
+Set these properties before adding `GodotView` to the page. Once the
+view starts, read `ActivePresentationMode` to check how it displays frames.
 
 | Property | Default | Purpose |
 | --- | --- | --- |
@@ -62,6 +63,9 @@ in this mode. Set `PresentationMode` to `Gpu` to require sharing or `Cpu`
 to force readback.
 
 ## Publish
+
+From the game directory, choose the command for your target. For iOS,
+replace `Apple Development` with your signing identity.
 
 ```bash
 dotnet publish MyGame.maui -f net10.0-windows10.0.19041.0 -c Release

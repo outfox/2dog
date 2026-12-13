@@ -1,7 +1,7 @@
 ---
 title: Blazor Configuration
-description: "MSBuild configuration for the Blazor WebAssembly client: game packs, native symbols, memory, and SDK-managed compression."
-tagline: "Learn how to configure Godot in Blazor, from game packs to compression."
+description: "Configure the Blazor WebAssembly client and publish it with the server."
+tagline: "Choose which project gets your game settings."
 ---
 
 # Blazor Configuration
@@ -53,16 +53,20 @@ the client reference to `2dog.engine` still has `Publish="true"`.
 
 ## Publishing, trimming, and AOT
 
-Publish the server project to include its client:
+To compile the browser client ahead of time with Mono, pass
+`RunAOTCompilation=true` when you publish the server project.
 
 ```bash
 dotnet publish MyGame.blazor -c Release -p:RunAOTCompilation=true
 ```
 
-`RunAOTCompilation` enables Mono's browser AOT compiler. See [Trimming](/configuration#trimming) for reflection-only assemblies.
+If the game loads assemblies through reflection,
+[preserve them when trimming](/configuration#trimming).
 
 ## Experimental WebGPU
 
-See [WebGPU](/configuration/new-tricks/webgpu#blazor) for `GodotView` renderer settings and fallback, and [Forward+ and Mobile on the web](/configuration/new-tricks/web-renderers) for renderer selection and shader baking.
+To use Forward+ or Mobile, [choose a renderer and bake shaders](/configuration/new-tricks/web-renderers).
+To override that choice for one `GodotView`, set
+[`RenderingDriver`](/configuration/new-tricks/webgpu#blazor).
 
 See the [Blazor host guide](/hosts/blazor) for `GodotView` setup and hosting.

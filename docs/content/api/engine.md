@@ -1,7 +1,7 @@
 ---
 title: twodog.Engine
-description: "API reference for configuring and running an embedded Godot instance with twodog.Engine, registering custom URI schemes, and handling incoming links."
-tagline: "Learn how to configure, start and run Godot from your own .NET code."
+description: "Use twodog.Engine to start Godot, advance frames and handle incoming links."
+tagline: "Run Godot from your own C# entry point."
 ---
 
 # `twodog.Engine`
@@ -39,8 +39,10 @@ The [generic host](/hosts/generic) includes this loop. Pass standard
 [Godot arguments](https://docs.godotengine.org/en/stable/tutorials/editor/command_line_tutorial.html)
 through `args`. For example, use `--headless` to run without a display,
 `--audio-driver Dummy` to silence audio or `--rendering-driver opengl3`
-to select OpenGL. If your app doesn't
-need to control individual frames, call [`Run()`](#run) after `Start()`.
+to select OpenGL.
+
+If your app doesn't need to control individual frames, call
+[`Run()`](#run) after `Start()`.
 
 ## Type declaration
 
@@ -103,7 +105,8 @@ exact `libgodot` file you want to load. Setting a path in a browser makes
 public string? ProjectAssemblyDir { get; init; }
 ```
 
-Preferred directory for the game's C# assembly. Defaults to `AppContext.BaseDirectory`; set it only in custom isolated hosts.
+The engine looks for the game's C# assembly in `AppContext.BaseDirectory`
+by default. Set this property if your isolated host loads it elsewhere.
 
 ### `Completion`
 
@@ -164,7 +167,9 @@ appear after garbage collection. Setting this property on desktop throws
 public event Action? Exited;
 ```
 
-Fires once after a started instance is destroyed. Disposing before `Start()` completes `Completion` without raising `Exited`.
+The engine raises `Exited` once after destroying a running instance.
+If you dispose the engine without calling `Start()`, the `Completion`
+task finishes without an `Exited` event.
 
 ## Methods
 
@@ -236,7 +241,9 @@ An explicit interval advances immediately.
 public bool Iteration()
 ```
 
-Deprecated; use `Update()`. Returns `true` when Godot requests exit (the inverse of `Update()`).
+Use `Update()` in new code. When replacing `Iteration()` in a loop,
+change `while (!engine.Iteration())` to `while (engine.Update())`.
+The two methods return opposite values on exit.
 
 ### `RequestQuit`
 
@@ -294,7 +301,8 @@ metadata exists, the method throws `InvalidOperationException`.
 public static string ResolveProjectDir()
 ```
 
-Returns the absolute `GodotProjectDir` embedded in loaded assembly metadata, or throws `InvalidOperationException` when absent.
+Returns the absolute path from the loaded assembly's `GodotProjectDir`
+metadata. If the metadata is missing, it throws `InvalidOperationException`.
 
 ### `RegisterWebPluginsInitializer`
 

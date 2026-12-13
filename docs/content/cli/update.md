@@ -1,7 +1,7 @@
 ---
 title: 2dog update
-description: "Reference for 2dog update: bring a project's 2dog packages to the running tool's versions - arguments, options, examples."
-tagline: "Learn how to bring your project's 2dog packages up to date."
+description: "Use 2dog update to match the project's packages to the CLI version you run."
+tagline: "Preview package changes and update your game and its hosts."
 ---
 
 # `2dog update`
@@ -18,7 +18,7 @@ If the plan looks right, run `dnx 2dog update`. It aligns the managed
 packages, native packages and `Godot.NET.Sdk` with the running tool. If
 files changed, it runs `dotnet restore`.
 
-### Moving to an older version
+## Moving to an older version
 
 Running an [older tool](/cli/pinning) can downgrade all three sets of
 packages. Newer companion packages such as Avalonia keep their versions.
@@ -47,7 +47,9 @@ and check your scripts and assets.
 | `--install-android-workload` | Install missing `android` workload for Android hosts |
 | `--update-workloads` | Install missing host workloads, then run `dotnet workload update` for the project's SDK |
 
-Also accepts the [global and output options](/dnx-2dog#global-options). There is no `--to` flag; [pin the tool version](/cli/pinning) instead.
+To target a specific release, [pin the tool version](/cli/pinning).
+There is no `--to` flag. For unattended updates, see the
+[global and output options](/dnx-2dog#global-options).
 
 ### Update workloads separately
 

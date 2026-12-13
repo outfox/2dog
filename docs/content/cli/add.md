@@ -1,7 +1,7 @@
 ---
 title: 2dog add
-description: "Reference for 2dog add: add .NET hosts to an existing Godot project in place - arguments, host flags, options, examples."
-tagline: "Learn how to add .NET hosts to the Godot project you already have."
+description: "Add .NET hosts to an existing C# or GDScript project with 2dog add."
+tagline: "Run your game on another platform or add a test project."
 ---
 
 # `2dog add`
@@ -61,7 +61,8 @@ New hosts use the running tool's versions. The tool can raise the game's
 It won't lower them. If the Godot version line changes, open the game once
 in the matching editor.
 
-Migrating a `.sln` to `.slnx` keeps a numbered `.sln.old` backup. If your
+Before converting a `.sln` to `.slnx`, 2dog saves a `.sln.old` backup.
+If a backup already exists, it adds a number to the filename. If your
 .NET project name has spaces, [rename it](/known-issues/spaced-project-names)
 before creating your first host.
 
@@ -87,7 +88,10 @@ before creating your first host.
 | `--install-wasm-tools` | Install missing `wasm-tools` for browser hosts without prompting |
 | `--install-android-workload` | Install missing `android` workload for Android hosts without prompting |
 
-Also accepts the shared [host flags](/dnx-2dog#host-flags), [build options](/dnx-2dog#build-options) (`--double-precision`, `--web-threads`), and [global/output options](/dnx-2dog#global-options). See [`dnx 2dog`](/dnx-2dog#commands) for interactive workload prompts and restore-failure behavior.
+Choose the [hosts](/dnx-2dog#host-flags) to create and set
+[`--double-precision` or `--web-threads`](/dnx-2dog#build-options) as needed.
+Before running `add` unattended, check the [global options](/dnx-2dog#global-options)
+and [workload prompts](/dnx-2dog#install-missing-workloads).
 
 ## Examples
 

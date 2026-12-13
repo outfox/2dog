@@ -1,7 +1,7 @@
 ---
 title: GdUnit Configuration
 description: "Configure GdUnit host packages, private resource roots, execution limits, and artifacts."
-tagline: "Learn how to configure GdUnit runs, limits and test artifacts."
+tagline: "Choose where GdUnit looks for tests and writes its logs."
 ---
 
 # GdUnit Configuration
@@ -26,7 +26,9 @@ the .NET 10 SDK with `rollForward` set to `latestFeature`.
 
 ## Execution options
 
-Configure `GdUnitOptions` in `Program.cs`:
+Edit `GdUnitOptions` in `MyGame.gdunit/Program.cs`. The generated host
+sets `TestRoots` to `["MyGame.gdunit/tests"]`. If your suites live in
+`tests/` beside `project.godot`, use `["tests"]` instead.
 
 | Property | Default | Purpose |
 | --- | --- | --- |
@@ -46,7 +48,8 @@ aren't supported.
 
 ## Artifacts
 
-Each request writes to a fresh subdirectory under `ArtifactsDirectory` and retains it for inspection:
+Open the newest folder under `ArtifactsDirectory` to inspect the last
+run. Listing tests also creates a folder, so check the timestamp.
 
 | Artifact | Contents |
 | --- | --- |

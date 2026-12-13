@@ -1,7 +1,7 @@
 ---
 title: 2dog new
-description: "Reference for 2dog new: create a Godot project with 2dog hosts - arguments, host flags, options, examples."
-tagline: "Learn how to start a fresh Godot game with .NET hosts in one command."
+description: "Create a Godot game and its .NET hosts with 2dog new."
+tagline: "Start a new game with a desktop window and tests."
 ---
 
 # `2dog new`
@@ -54,7 +54,11 @@ can run all the test hosts.
 | `--install-wasm-tools` | Install missing `wasm-tools` for browser hosts without prompting |
 | `--install-android-workload` | Install missing `android` workload for Android hosts without prompting |
 
-Also accepts the shared [host flags](/dnx-2dog#host-flags), [build options](/dnx-2dog#build-options) (`--double-precision`, `--web-threads`, `--dotnet`), and [global/output options](/dnx-2dog#global-options). See [`dnx 2dog`](/dnx-2dog#commands) for interactive workload prompts and restore-failure behavior.
+Use [host flags](/dnx-2dog#host-flags) to select projects. Choose precision,
+threading and the .NET version with [build options](/dnx-2dog#build-options)
+(`--double-precision`, `--web-threads`, `--dotnet`). For unattended setup,
+see [global options](/dnx-2dog#global-options) and
+[workload prompts](/dnx-2dog#install-missing-workloads).
 
 ## Examples
 
@@ -72,14 +76,17 @@ See [Project Layout](/project-layout) for the folders each command creates.
 
 ## Use the .NET template
 
-The same scaffold is available through `dotnet new` via [`2dog.templates`](https://www.nuget.org/packages/2dog.templates/):
+If you use `dotnet new`, install [`2dog.templates`](https://www.nuget.org/packages/2dog.templates/)
+once. This example creates a game without a Web host.
 
 ```bash
 dotnet new install 2dog.templates
 dotnet new 2dog -n MyGame --web false
 ```
 
-Omit `--web false` to include the Web host (requires `wasm-tools` to build or publish). The template also accepts `--double-precision true`, `--web-threads true`, `--xunit true`, `--gdunit true`, and `--nunit true`.
+Omit `--web false` to include the Web host. You'll need `wasm-tools` to
+build or publish it. The template also accepts `--double-precision true`,
+`--web-threads true`, `--xunit true`, `--gdunit true` and `--nunit true`.
 
 ## VS Code debugging
 

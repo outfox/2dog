@@ -9,7 +9,8 @@ keywords: "Godot WebXR C#, Godot VR in the browser, WebXR"
 
 Use the WebXR host to start a VR or AR session from your game in a
 browser. It includes Godot's WebXR support and the WebXR Layers polyfill.
-Keep this host single-threaded.
+Use WebGL and a single browser thread. To test on another device,
+serve the page over HTTPS.
 
 ## Prepare the scene {#set-up-your-scene}
 
@@ -37,9 +38,11 @@ dnx dotnet-serve -- -d dist/MyGame.webxr
 
 ## Requirements
 
-Open the printed URL in an XR-capable browser on a supported device, or
-use the [Immersive Web Emulator](https://chromewebstore.google.com/detail/immersive-web-emulator/cgffilbpcibhmcfbgggfhfolhkfbhmik).
-Serve the game over HTTPS when testing outside `localhost`.
+Open the local URL in an XR-capable browser or use the
+[Immersive Web Emulator](https://chromewebstore.google.com/detail/immersive-web-emulator/cgffilbpcibhmcfbgggfhfolhkfbhmik).
+Press the button you connected to `WebXRInterface` and grant permission
+if prompted. If the session won't start, check that the browser is
+using `localhost` or HTTPS.
 
 ## Limitations
 

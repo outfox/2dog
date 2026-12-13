@@ -14,20 +14,26 @@ use [Avalonia](/hosts/avalonia), [Qt Quick](/hosts/qt) or [MAUI](/hosts/maui).
 ![Illustration by Diego Rago of Lucky sitting with an arm around Dogbot](../img/2dog-harmony.png)
 *"How about we stay embed today?"*
 
-## Use It
+## Run the form {#use-it}
 
-On Windows, run from your Godot project directory:
+On Windows, open a terminal in the folder containing `project.godot`.
 
 ```bash
 dnx 2dog add --winforms
 dotnet run --project MyGame.winforms
 ```
 
-## Customize It
+Click **Pause** in the toolbar. The button changes to **Resume**.
+Click it again to continue playing.
 
-Edit the generated form to add controls. Its UI thread runs Godot frames, so event handlers can access the scene tree directly through `_engine.Tree`.
+## Connect a control to the game {#customize-it}
 
-## Publish It
+Open `MyGame.winforms/MainForm.cs` and find `OnPauseClicked`. The
+handler sets `_engine!.Tree.Paused` to pause gameplay. Your own button
+handlers can also access `_engine.Tree` directly because the UI thread
+runs Godot's frames.
+
+## Publish for Windows {#publish-it}
 
 ```bash
 dotnet publish MyGame.winforms -c Release -r win-x64
@@ -35,7 +41,7 @@ dotnet publish MyGame.winforms -c Release -r win-x64
 
 ## Limitations
 
-This host runs on Windows. If your game checks whether Godot is embedded
-in the editor, `Engine.IsEmbeddedInEditor()` also returns `true` here.
+If your game checks `Engine.IsEmbeddedInEditor()`, it returns `true` in
+this host too.
 
 See [WinForms Configuration](/configuration/winforms).

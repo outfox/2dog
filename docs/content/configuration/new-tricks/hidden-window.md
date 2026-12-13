@@ -17,12 +17,15 @@ and rendering drivers with dummy drivers, so you won't get rendered frames.
 
 ## Render without showing a window {#usage}
 
-To try it with the generic host, run the game for 300 iterations and quit.
-The process runs without opening a game window.
+From the folder containing `project.godot`, run the
+[generic host](/hosts/generic) with a limit of 300 iterations.
 
 ```bash
 dotnet run --project MyGame.2dog -- --hidden-window --quit-after 300
 ```
+
+Watch the terminal. The host should print the scene name and then
+"Shutting down..." without opening a game window.
 
 In your own host, pass the flag when you create the engine.
 
@@ -36,12 +39,15 @@ For an off-screen rendering test, derive from
 
 ## Platform behavior
 
-| Platform | Behavior |
+| Platform | What to expect |
 | --- | --- |
-| Windows | Godot skips `ShowWindow` at startup and when window modes or flags change. The host controls mouse capture. |
-| Linux (X11) | Godot keeps the window unmapped and ignores foreground requests that would show it. |
-| Linux (Wayland) | Wayland requires the main window to be mapped at creation. Godot logs a warning and falls back to X11. |
-| macOS | Godot keeps the `NSWindow` unmapped, suppresses focus and pointer warping, and preserves the logical window mode. |
+| Windows | The window stays hidden when you change modes or flags. Your host controls mouse capture. |
+| Linux (X11) | Requests to bring the window forward leave it hidden. |
+| Linux (Wayland) | Godot logs a warning and falls back to X11. |
+| macOS | The window keeps its logical mode without taking focus or moving the pointer. |
+
+Wayland requires the main window to be visible when it's created.
+If you see the fallback warning, check that X11 is available.
 
 On Windows and X11, the hidden window has no taskbar entry. On macOS, add
 [`--no-taskbar`](/configuration/new-tricks/no-taskbar) to hide the Dock icon

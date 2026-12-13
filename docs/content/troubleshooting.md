@@ -1,22 +1,24 @@
 ---
 title: Troubleshooting
-description: "Learn what 2dog's exit codes and errors mean, how the tool behaves in CI and pipes, and how to fix restore, build and runtime problems."
-tagline: "Learn how to fix common problems with 2dog, .NET and Godot."
+description: "Diagnose 2dog build, restore and startup failures by error message or code."
+tagline: "Find a fix in your build log or check your setup with 2dog doctor."
 ---
 
 # Troubleshooting
 
-To diagnose a failed build, run [`2dog doctor`](/cli/doctor) with
-`--build` in the folder containing `project.godot`. It builds your solution
-and suggests fixes for errors it recognizes.
+In the folder containing `project.godot`, choose the
+[`2dog doctor` command](/cli/doctor) that matches the problem.
 
-```bash
-dnx 2dog doctor --build
-```
+| What you need | Command |
+| --- | --- |
+| Check your setup and choose repairs | `dnx 2dog doctor` |
+| Explain a saved log without rebuilding | `dnx 2dog doctor --log build.log` |
+| Reproduce a failed solution build | `dnx 2dog doctor --build` |
+| Check a Web host that the solution build skips | `dnx 2dog doctor --build MyGame.web -c Release` |
 
-If you saved the log, run `dnx 2dog doctor --log build.log` to inspect it
-without rebuilding. To check your setup and choose repairs interactively,
-run `dnx 2dog doctor`.
+For a publish error, pass the saved publish log to `--log`. The
+`--build` option runs `dotnet build`, which can succeed even when a
+later publish step fails.
 
 ![Illus. Diego Rago: a white anthro dog in a hacker hoodie faceplanting in front of their robot dog](img/2dog-trouble.png)
 
@@ -32,11 +34,12 @@ pass `--force`, which can overwrite them.
 ## `dotnet restore` failed
 
 A failed restore leaves the generated files in place and returns exit code
-`2`. Find the error code in the restore log.
+`2`. Find the error code in the restore log. After fixing the problem,
+run `dotnet restore` again.
 
 ### NETSDK1147: missing workload
 
-Install the workload named in the error. For a browser build, run
+Install the workload named in the error. Browser builds need `wasm-tools`.
 
 ```bash
 dotnet workload install wasm-tools
@@ -56,15 +59,15 @@ allows nuget.org. If the pinned version is unavailable, run
 In the host's `.csproj`, reference `2dog.engine`. The `2dog` package is
 the CLI tool.
 
-After correcting the error, run `dotnet restore` again.
-
 ## "dotnet not found"
 
-Add the directory containing `dotnet` to `PATH`, or set `DOTNET_HOST_PATH` to the full `dotnet` executable path.
+Add the directory containing `dotnet` to `PATH`, or set
+`DOTNET_HOST_PATH` to the full path of the `dotnet` executable.
 
 ## Godot cannot load `System.Runtime` (NixOS and pinned runtimes)
 
-After `dnx 2dog add`, opening the project in a stock Godot editor may fail with:
+If the official editor shows this error after `dnx 2dog add`, check which
+.NET runtime the editor loads.
 
 ```text
 System.IO.FileNotFoundException: Could not load file or assembly
@@ -72,7 +75,7 @@ System.IO.FileNotFoundException: Could not load file or assembly
 .NET: Failed to load project assembly.
 ```
 
-Check which runtime the editor loads. A .NET 10 game needs a compatible
+A .NET 10 game needs a compatible
 runtime in the editor even when `dotnet --list-sdks` shows .NET 10 in your
 terminal. A launcher or wrapper can pin an older runtime.
 
@@ -95,7 +98,7 @@ Apply your Nix configuration and restart Godot before rebuilding.
 
 ## Emscripten `emcc` cannot find an existing file (Windows path limit)
 
-Browser publishes on Windows can fail during native linking:
+On Windows, look for a long relative path in the publish log.
 
 ```text
 emcc : error ../../../../../../../../Program Files/dotnet/packs/Microsoft.NET.Runtime.Emscripten.3.1.56.Sdk.win-x64/...: No such file or directory
@@ -115,11 +118,11 @@ where relative paths can exceed the 260-character Windows limit.
 For a 2dog host, match the game's SDK and bindings to the host's Godot
 version. Stock editor builds and exports still use the editor's bindings.
 
-| Code | Cause | Fix |
+| Code | Conflict | Fix |
 |------|-------|-----|
 | `TDG001` | A dependency targets a different Godot version | Align the dependency or `Godot.NET.Sdk` with the engine's Godot version |
-| `TDG002` | `GodotSharpEditor` without `2dog.godotsharp.editor` | Reference `2dog.godotsharp.editor` at the engine version; remove stock packages/HintPaths |
-| `TDG003` | A referenced `GodotSharp` assembly is not 2dog's | Remove the conflicting reference/HintPath and rebuild against `2dog.godotsharp` |
+| `TDG002` | `GodotSharpEditor` without `2dog.godotsharp.editor` | Replace stock packages or `HintPath` entries with `2dog.godotsharp.editor` at the engine version |
+| `TDG003` | A referenced `GodotSharp` assembly is not 2dog's | Replace the reference or `HintPath` with `2dog.godotsharp` |
 | `TDG004` | Core and editor binding package versions differ | Pin all `2dog.*` binding packages to one version |
 | `TDG005` | An editor export build found no stock `GodotSharp` | Build the game with `Godot.NET.Sdk` |
 

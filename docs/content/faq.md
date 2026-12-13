@@ -1,7 +1,7 @@
 ---
 title: FAQ
-description: "Frequently asked questions about 2dog: how it differs from godot-dotnet, GodotSharp compatibility, separate tool and engine packages, and frame rate caps in the browser."
-tagline: "Curious about 2dog? Find quick answers to the most common questions."
+description: "Compare 2dog with godot-dotnet, choose the right NuGet package and check browser frame limits."
+tagline: "Find out how 2dog works with your existing GodotSharp code."
 ---
 
 # FAQ
@@ -16,13 +16,8 @@ Use 2dog when you want a .NET app to start Godot. For example, you can
 embed a game in a desktop UI, publish it for a browser or run it under
 `dotnet test`. In a regular Godot game, Godot starts first and loads .NET.
 
-```text
-Classic Godot (godot-mono)          2dog
-godot-mono  <- drives engine        your .NET app  <- drives engine
-├── GodotSharp (your code)          └── libgodot
-└── GDExtensions                        ├── GodotSharp (your code)
-                                        └── GDExtensions
-```
+See [the startup diagram](/concepts#startup) to compare who controls the
+game loop in each case.
 
 For a native GDExtension written in .NET, see
 [`godot-dotnet`](https://github.com/godotengine/godot-dotnet). It provides
@@ -74,4 +69,6 @@ Rendering Updates near 60fps** and restart Safari.
 
 ---
 
-Have a question not answered here? Ask on [Discord](https://discord.gg/GAXdbZCNGT) or [open an issue on GitHub](https://github.com/outfox/2dog/issues).
+For a failed build, start with [Troubleshooting](/troubleshooting).
+You can also ask on [Discord](https://discord.gg/GAXdbZCNGT) or
+[report a bug](https://github.com/outfox/2dog/issues).

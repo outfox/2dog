@@ -13,14 +13,14 @@ import { iconUrl } from './icons'
       </p>
       <h2 id="love-dogs-and-robots-title" class="home-h2">Love, Dogs + Robots<a class="home-anchor" href="#love-dogs-and-robots" aria-label="Permalink to this section">#</a></h2>
       <p class="home-intro">
-        In addition to the pre-made hosts, you get unlimited customization options.
+        Your .NET code can run the game loop or load a single scene for a test.
       </p>
       <div class="why-grid">
         <article class="why-card">
           <h3>Wait, I have a Main Loop now?</h3>
           <p>
-            Start Godot from your own <code>Main()</code>, run each frame when you choose, and reach every
-            node from C#.
+            Start Godot in <code>Main()</code>. Each call to <code>Update()</code> runs one frame.
+            Close the game window to end the loop.
           </p>
           <pre class="why-code" tabindex="0" aria-label="C# host loop"><code><span class="k">using var</span> engine = <span class="k">new</span> <span class="t">Engine</span>(<span class="s">"MyGame"</span>, args: args);
 engine.<span class="f">Start</span>();
@@ -34,10 +34,10 @@ engine.<span class="f">Start</span>();
         </article>
 
         <article class="why-card">
-          <h3>Test it in your IDE or Test Platform</h3>
+          <h3>Test a scene in your IDE</h3>
           <p>
-            Load scenes, await signals and assert on real engine state with xUnit, NUnit or GdUnit, in your
-            IDE and in CI.
+            This xUnit test loads <code>main.tscn</code> without opening a window
+            and checks that the scene joins the tree.
           </p>
           <pre class="why-code" tabindex="0" aria-label="xUnit test"><code>[<span class="t">Collection</span>&lt;<span class="t">HeadlessCollection</span>&gt;]
 <span class="k">public class</span> <span class="t">SceneTests</span>(<span class="t">HeadlessFixture</span> godot)
@@ -45,11 +45,14 @@ engine.<span class="f">Start</span>();
     [<span class="t">Fact</span>]
     <span class="k">public void</span> <span class="f">MainSceneLoads</span>()
     {
-        <span class="k">var</span> main = <span class="t">GD</span>.<span class="f">Load</span>&lt;<span class="t">PackedScene</span>&gt;(<span class="s">"res://main.tscn"</span>)
-            .<span class="f">Instantiate</span>();
-        godot.Tree.Root.<span class="f">AddChild</span>(main);
-        <span class="t">Assert</span>.<span class="f">True</span>(main.<span class="f">IsInsideTree</span>());
-        main.<span class="f">Free</span>();
+        <span class="k">using var</span> scene = <span class="t">GD</span>.<span class="f">Load</span>&lt;<span class="t">PackedScene</span>&gt;(<span class="s">"res://main.tscn"</span>);
+        <span class="k">var</span> main = scene.<span class="f">Instantiate</span>();
+        <span class="k">try</span>
+        {
+            godot.Tree.Root.<span class="f">AddChild</span>(main);
+            <span class="t">Assert</span>.<span class="f">True</span>(main.<span class="f">IsInsideTree</span>());
+        }
+        <span class="k">finally</span> { main.<span class="f">Free</span>(); }
     }
 }</code></pre>
           <a class="why-link" :href="withBase('/testing/')">Testing guide <span aria-hidden="true">→</span></a>

@@ -20,8 +20,9 @@ dotnet test --project MyGame.xunit
 
 ## Your first test
 
-In `BasicTests.cs`, add the test class to `HeadlessCollection` and take a
-`HeadlessFixture` in the constructor.
+Create `MyGame.xunit/SceneTests.cs` beside `BasicTests.cs`. Add the class
+to `HeadlessCollection` so xUnit passes the running `HeadlessFixture` to
+its constructor.
 
 ```csharp
 using Godot;
@@ -46,12 +47,12 @@ public class SceneTests(HeadlessFixture godot)
 }
 ```
 
-The fixture gives you access to the running engine through `godot`.
-The `finally` block frees the node even if the assertion fails, so the
-next test starts with a clean tree.
+Run `dotnet test --project MyGame.xunit` again. `NodeEntersTree` checks
+that adding a node to the root puts it in the scene tree. The `finally`
+block frees the node even if the assertion fails.
 
-The fixture exposes `Engine`, `GodotInstance`, `Tree`, `Input` and `Errors`.
-Run the same test command again to check your new test.
+Use `godot.Tree` to reach the scene tree. The [fixture](/api/fixture-base#properties)
+also exposes `Engine`, `GodotInstance`, `Input` and `Errors`.
 
 ## Choose a fixture
 
@@ -68,7 +69,9 @@ Switching display modes on restart can crash Godot, so 2dog rejects
 that change in the same process.
 
 ::: details Custom engine arguments
-Derive from `FixtureBase` and define a non-parallel collection in your test assembly (xUnit does not discover collections inside referenced DLLs):
+Define the collection in your test assembly so xUnit can discover it.
+This example passes OpenGL arguments to `FixtureBase` and prevents the
+collection from running in parallel.
 
 ```csharp
 using twodog.Testing;
@@ -110,16 +113,28 @@ and create the objects when the test runs.
 
 ## Threading and runner rules
 
-2dog keeps tests, async continuations, and fixture disposal on the engine's owner thread. Avoid `Task.Run` and `ConfigureAwait(false)` around Godot access.
+2dog runs tests, async continuations and fixture cleanup on the thread
+that started Godot. Avoid `Task.Run` and `ConfigureAwait(false)` when
+you need to access Godot objects.
 
 ::: details Custom entry points and test frameworks
-On Windows, the collection thread is STA and 2dog supplies a comctl32 v6 manifest unless you set `ApplicationManifest`. On macOS, 2dog wraps xUnit's generated entry point so Godot collections run on the process main thread; if you supply your own entry point, call `GodotTestThread.RunMain`.
+On Windows, the collection thread uses STA. 2dog supplies a comctl32 v6
+manifest unless you set `ApplicationManifest`.
 
-To use another xUnit test framework, set `<TwoDogGodotTestThread>false</TwoDogGodotTestThread>`, call `GodotTestThread.RunMain` from your entry point on macOS, and run collections through `GodotTestThread.Run`.
+On macOS, 2dog wraps xUnit's generated entry point so Godot collections
+run on the process main thread. If you supply your own entry point,
+call `GodotTestThread.RunMain` there.
+
+To use another xUnit test framework, set `TwoDogGodotTestThread` to
+`false` in the test project and run collections through
+`GodotTestThread.Run`. On macOS, keep the call to `RunMain`.
 :::
 
 ## Next steps
 
-- [Writing engine tests](/testing/writing-tests): frame waits, signals, cleanup, and error assertions
-- [Simulating input](/testing/input): clicking controls and sending input events
-- [xUnit configuration](/configuration/xunit): packages, MTP settings, and Editor API tests
+To wait for a frame or check how often a signal fires, see
+[Writing engine tests](/testing/writing-tests). For a test that clicks
+a button, see [Simulating input](/testing/input#click-a-control).
+
+To collect coverage or use editor APIs, see
+[xUnit configuration](/configuration/xunit).

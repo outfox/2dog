@@ -1,7 +1,7 @@
 ---
 title: WebXR Configuration
-description: "MSBuild configuration for WebXR hosts, using the Web host's browser engine, pack, compression, and AOT settings."
-tagline: "Learn how to configure your WebXR builds for VR and AR in the browser."
+description: "WebXR uses the Web host's pack and compression settings with single-threaded WebGL."
+tagline: "Choose build settings for VR and AR in a browser."
 ---
 
 # WebXR Configuration
@@ -10,6 +10,10 @@ Use the [Web host settings](/configuration/web#properties) in
 `MyGame.webxr.csproj`. WebXR defaults to Release and uses a single
 browser thread with WebGL. Leave `WasmEnableThreads` off. Experimental
 WebGPU doesn't apply to WebXR.
+
+If the page loads but the game doesn't enter VR or AR, check
+`xr/shaders/enabled.web` in `project.godot` and
+[how the scene starts the session](/hosts/webxr#set-up-your-scene).
 
 ## Compile ahead of time
 

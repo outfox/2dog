@@ -6,10 +6,19 @@ tagline: "Learn how to configure Godot in your Windows Forms app."
 
 # WinForms Configuration
 
-Keep `ApplicationHighDpiMode` set to `SystemAware` and retain the generated
-app manifest so WinForms and Godot use the same display scaling. The
-[WinForms host](/hosts/winforms) targets `net10.0-windows` with
-`UseWindowsForms` enabled.
+If the game and the form scale differently, check the following
+properties in `MyGame.winforms/MyGame.winforms.csproj`. Keep the generated
+`app.manifest` beside the project file.
+
+```xml
+<PropertyGroup>
+  <ApplicationHighDpiMode>SystemAware</ApplicationHighDpiMode>
+  <ApplicationManifest>app.manifest</ApplicationManifest>
+</PropertyGroup>
+```
+
+The [WinForms host](/hosts/winforms) targets `net10.0-windows` by default
+and sets `UseWindowsForms` to `true`.
 
 ## Publish for Windows
 

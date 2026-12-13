@@ -50,7 +50,8 @@ editor for those operations, set the [`GodotEditor` project property](/import-to
 
 ## CLI output and automation
 
-Applies to the [`2dog` CLI](/dnx-2dog):
+Use these settings to control the [`2dog` CLI](/dnx-2dog#output) in a
+terminal or build script.
 
 | Variable | Enabling value | Effect |
 | --- | --- | --- |
@@ -60,7 +61,10 @@ Applies to the [`2dog` CLI](/dnx-2dog):
 | `TERM` | `dumb` (case-insensitive) | Plain output without ANSI sequences and accessible prompts (same as `--plain`) |
 | `CI` | Any non-empty value except `0` or `false` | Disables interactive prompts and animated progress |
 
-`false` is case-insensitive. The CLI also treats `GITHUB_ACTIONS`, `TF_BUILD`, `GITLAB_CI`, `TEAMCITY_VERSION`, `BUILD_NUMBER`, `JENKINS_URL`, `BUILDKITE`, `CIRCLECI`, `TRAVIS`, and `APPVEYOR` as CI switches using the same rule.
+The CLI ignores capitalization when it checks for `false`. It applies
+the same rule as `CI` to `GITHUB_ACTIONS`, `TF_BUILD`, `GITLAB_CI`,
+`TEAMCITY_VERSION`, `BUILD_NUMBER`, `JENKINS_URL`, `BUILDKITE`, `CIRCLECI`,
+`TRAVIS` and `APPVEYOR`.
 
 ## Godot assembly paths
 

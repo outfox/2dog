@@ -11,15 +11,20 @@ tagline: "Missing GD.Print output in your tests? Learn how to see it again."
 Run the test host directly to see `GD.Print` messages alongside the engine
 and fixture logs. Choose the command for your test project.
 
-```bash
-dotnet run --project MyGame.xunit
-dotnet run --project MyGame.nunit
-dotnet run --project MyGame.gdunit
-```
+| Host | Command |
+| --- | --- |
+| xUnit | `dotnet run --project MyGame.xunit` |
+| NUnit | `dotnet run --project MyGame.nunit` |
+| GdUnit | `dotnet run --project MyGame.gdunit` |
 
 Godot writes to the process's standard output. Microsoft.Testing.Platform
 hides that output by default under `dotnet test`. This also applies to
 GDScript's `print()` in GdUnit.
+
+If you need to keep using `dotnet test` in CI, set
+[`TWODOG_GODOT_LOG_DIR`](/configuration/environment-variables#debugging-and-diagnostics)
+to save a log per xUnit or NUnit fixture. For GdUnit, open
+[`godot.log`](/configuration/gdunit#artifacts) in the run's artifact directory.
 
 ## Attach output to a test result {#prefer-per-test-output-apis}
 

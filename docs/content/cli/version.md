@@ -1,7 +1,7 @@
 ---
 title: 2dog version
-description: "Reference for 2dog version: print the tool version and every package a setup references, checked against nuget.org."
-tagline: "Learn how to check your 2dog versions against the latest on nuget.org."
+description: "Check the CLI's package versions against releases on nuget.org."
+tagline: "See which engine and bindings the 2dog tool uses."
 ---
 
 # `2dog version`
@@ -10,14 +10,14 @@ Run `dnx 2dog version` to see the tool version and the package versions
 it uses for setup. The tool checks nuget.org for updates and waits up to
 2.5 seconds for a response.
 
+To see which versions your game uses, check the
+[shared package properties](/configuration#packages-and-versions) in
+`Directory.Build.props`. They can differ from the tool's versions.
+
 With a global install, `2dog --version` also works. Under `dnx`,
 `--version` selects [which tool to run](/cli/pinning#print-the-version).
 
-```bash
-2dog version
-```
-
-Also accepts the [global and output options](/dnx-2dog#global-options).
+For machine-readable output, use [`--json`](/dnx-2dog#output).
 
 ## Output
 
