@@ -7,12 +7,14 @@ keywords: "embed Godot in .NET, Godot C# web export"
 
 # Let's take Godot for a walk!
 
-**2dog** embeds **Godot** inside **.NET** applications. Build games, apps, and tools for **desktop**, **web**, and **mobile**, integrate with .NET **UI** frameworks and **web servers**, and run automated **tests** right in your IDE.
+**2dog** embeds **Godot** inside **.NET** applications. Build games, apps, and
+tools for **desktop**, **web**, and **mobile**, integrate with **UI** frameworks
+and **web servers**, and run **tests** right in your IDE.
 
 ![Illus. Diego Rago: a white anthro dog in a hacker hoodie and glasses walking their blue Godot robot dog](img/2dog-walkies-big.png)
 *(illustration by [Diego Rago](https://diegorago.com) - Dogbot and Lucky!)*
 
-## From stock Godot to the browser!
+## Finally, Godot C# on the web! {#from-stock-godot-to-the-browser}
 
 ::: tip Prerequisites: the [.NET 10 SDK](https://dotnet.microsoft.com/download) and any Godot project (.NET or GDScript).
 
@@ -43,7 +45,11 @@ keywords: "embed Godot in .NET, Godot C# web export"
 
 ## Developing
 
-Use Godot alongside your favorite .NET IDE. 2dog builds with [MSBuild](https://learn.microsoft.com/en-us/visualstudio/msbuild/walkthrough-using-msbuild), which runs everywhere; 2dog's native desktop packages target Windows x64, Linux x64, and macOS ARM64.
+Use official Godot, and your favorite .NET IDE.
+
+2dog builds with [MSBuild](https://learn.microsoft.com/en-us/visualstudio/msbuild/walkthrough-using-msbuild),
+which runs everywhere. 2dog's native desktop packages target Windows x64,
+Linux x64, and macOS ARM64.
 
 `dnx 2dog` backs up any existing `.sln` file to `.sln.old` and upgrades it to `.slnx`. Both Godot and modern .NET IDEs open `.slnx` directly. Added hosts appear as regular .NET projects in the solution, so you can edit, run, and debug them with your IDE or the `dotnet` CLI.
 
@@ -57,7 +63,9 @@ Explore [Hosts](/hosts/) for desktop, mobile, and UI app types, and [Testing wit
 
 ## Updating & Fixing
 
-Your project's 2dog packages stay pinned until you update them. Run the latest CLI to update packages or diagnose issues:
+Your project's 2dog package versions stay pinned until you update them.
+
+Run the latest CLI to update packages or diagnose issues:
 
 ```bash
 dnx 2dog update

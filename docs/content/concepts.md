@@ -23,7 +23,7 @@ In a stock Godot app, Godot owns the process and loads .NET inside it. 2dog flip
 
 Because your .NET process is in charge, you can run your game as a desktop app, a browser WebAssembly site, a mobile app, a control inside Avalonia/WinUI/Qt/MAUI, or a headless xUnit/NUnit test suite – all from the same Godot project.
 
-## One project, many hosts
+## Many, many hosts {#one-project-many-hosts}
 
 Hosts sit in `.gdignore` subfolders next to `project.godot` so the Godot editor ignores them while your `.slnx` solution builds everything together. Each host references your existing `MyGame.csproj` and pulls `2dog.engine` plus platform-specific `libgodot` binaries from NuGet.
 

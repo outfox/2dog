@@ -6,28 +6,47 @@ tagline: "Learn how the Editor host picks its build configuration and engine var
 
 # Editor Configuration
 
-Set properties in `MyGame.editor/MyGame.editor.csproj`, which references your
-game, `2dog.engine` and `2dog.godotsharp.editor`.
-[Global settings](/configuration#properties) control the game directory, resource
-import, and analyzers.
+The [Editor host](/hosts/editor) builds in `Editor` by default. It builds your
+game in `Debug` so Godot can reload your scripts when you click **Build**.
 
-| Setting | Where | Default | Purpose |
-| --- | --- | --- | --- |
-| `Configuration` | `MyGame.editor/Directory.Build.props` | `Editor` | The host's build configuration when you pass no `-c` |
-| `TwoDogVariant` | `MyGame.editor.csproj` | `editor` | [Native variant](/build-variants) in every configuration, so `-c Debug` still opens the editor |
-| `SetConfiguration` | Game `ProjectReference` | `Configuration=Debug` | The game's build configuration, the one the editor's **Build** button uses |
-| `ProjectAssemblyDir` | `Program.cs` | `.godot/mono/temp/bin/Debug` | Where Godot loads the game from, so rebuilds reload it |
+## Build the host
+
+To run the host in `Debug` for one session, pass `-c Debug` from your game
+directory. This still opens the Godot editor.
 
 ```bash
-dotnet run --project MyGame.editor -c Debug
+dotnet run -c Debug \
+  --project MyGame.editor
 ```
 
-The default must be set in `Directory.Build.props`, because the .NET SDK reads
-`Configuration` before the project file. That file also imports the nearest
-`Directory.Build.props` above it, so your shared settings still apply.
+Two settings in the `MyGame.editor` folder control the host build.
 
-The game reference sets `ReferenceOutputAssembly="false"`, so the host never
-loads its own copy of the game. A copy loaded by host code would stay in use
-after a rebuild.
+- **`Configuration`** defaults to `Editor` in `Directory.Build.props`.
+  Change the default here because the .NET SDK reads it before the project
+  file. The host also imports the nearest parent `Directory.Build.props` so
+  your shared settings still apply.
 
-See the [Editor host guide](/hosts/editor) for its arguments.
+- **`TwoDogVariant`** selects the [native engine variant](/build-variants).
+  `MyGame.editor.csproj` sets it to `editor` for every build configuration.
+  The project references your game, `2dog.engine` and `2dog.godotsharp.editor`.
+
+## Reload game scripts
+
+The host builds the game and loads it from the same directory that Godot's
+**Build** button writes to. Keep these two settings in sync.
+
+- **`SetConfiguration`** on the game's `ProjectReference` in
+  `MyGame.editor.csproj` sets `Configuration=Debug` for the game, even when
+  the host builds in `Editor`.
+
+- **`ProjectAssemblyDir`** in `Program.cs` tells Godot where to load the
+  game assembly. It defaults to `.godot/mono/temp/bin/Debug` under your game
+  directory.
+
+The game reference also sets `ReferenceOutputAssembly="false"` so the host
+doesn't load a second copy of the game. That copy would stay in use after
+a rebuild.
+
+See [Global settings](/configuration#properties) for the game directory,
+resource import, and analyzers, and the [Editor host guide](/hosts/editor)
+for command-line arguments.

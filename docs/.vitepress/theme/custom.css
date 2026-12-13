@@ -207,6 +207,11 @@
   --vp-c-danger-soft: rgba(255, 107, 107, 0.1);
 }
 
+/* JetBrains Mono can paint the dots in `..</` outside a wrapped inline code span. */
+.vp-doc :not(pre) > code {
+  font-variant-ligatures: none;
+}
+
 /* ---------- Godot pictogram icons ---------- */
 
 /* Rendered by plugins/godot-icons.mts (:gd-name@tint:) and by inline HTML in
