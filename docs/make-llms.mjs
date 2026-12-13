@@ -78,7 +78,8 @@ const SECTIONS = [
   ]],
   ['New Tricks', [
     'configuration/new-tricks/index.md', 'configuration/new-tricks/agile-event-flushing.md',
-    'configuration/new-tricks/inspector-docs.md', 'configuration/new-tricks/web-renderers.md', 'configuration/new-tricks/window-visibility.md',
+    'configuration/new-tricks/inspector-docs.md', 'configuration/new-tricks/web-renderers.md',
+    'configuration/new-tricks/hidden-window.md', 'configuration/new-tricks/no-taskbar.md',
     'configuration/new-tricks/uri-schemas.md', 'configuration/new-tricks/webgpu.md',
   ]],
   ['MSBuild Configuration', [
@@ -111,6 +112,7 @@ const SECTIONS = [
 
 // Redirect stubs and other pages that should not be indexed.
 const EXCLUDE = new Set([
+  'configuration/new-tricks/window-visibility.md',
   'add.md', 'templates.md', 'convert.md', 'web.md', 'testing.md', 'agents.md',
   'api/fixture.md', 'api/headless-fixture.md', 'api/headless-collection.md', 'api/rendering-collection.md',
 ]);

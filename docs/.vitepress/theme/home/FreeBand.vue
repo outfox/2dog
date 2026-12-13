@@ -12,7 +12,7 @@ const repo = 'https://github.com/outfox/2dog'
 const links = [
   { text: 'Browse the source', href: repo, icon: 'code' },
   { text: 'Report an issue', href: `${repo}/issues`, icon: 'bug' },
-  { text: 'Meet the contributors', href: `${repo}/graphs/contributors`, icon: 'happy_face' },
+  { text: 'Made by Humans', href: `${repo}/graphs/contributors`, icon: 'happy_face' },
 ]
 </script>
 
@@ -44,7 +44,7 @@ const links = [
           <span class="brand-glyph" :style="{ '--gd-icon': brIconUrl('github') }" aria-hidden="true"></span>
           outfox/2dog
         </a>
-        <p class="repo-desc">Godot as a library for .NET: hosts, templates, test fixtures and a CLI.</p>
+        <p class="repo-desc">Godot as a library for .NET</p>
         <ul class="repo-meta" aria-label="Repository facts">
           <li><span class="repo-dot lic" aria-hidden="true"></span>MIT License</li>
           <li><span class="repo-dot cs" aria-hidden="true"></span>C#</li>

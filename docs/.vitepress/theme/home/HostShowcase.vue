@@ -200,8 +200,8 @@ const glyphStyle = (h: Host) => ({ '--gd-icon': brIconUrl(h.brand!), '--glyph': 
           </p>
           <h2 id="hosts-title" class="home-h2">Every Dog has its Day<a class="home-anchor" href="#hosts" aria-label="Permalink to this section">#</a></h2>
           <p class="home-intro">
-            A host is a small .NET project that starts Godot and runs your game. Add as many as you like
-            with <code>dnx 2dog add</code>. They're just tiny sidecar projects!
+            A host is a small .NET project that starts Godot and runs your game.<br />
+            Add as many as you like with <code>dnx 2dog add</code>. They're just tiny sidecar projects!
           </p>
         </div>
         <a class="hosts-more" :href="withBase('/hosts/')">What's a host? <span aria-hidden="true">→</span></a>

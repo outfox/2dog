@@ -17,7 +17,7 @@ import { iconUrl } from './icons'
       </p>
       <div class="why-grid">
         <article class="why-card">
-          <h3>You can have a custom Main Loop</h3>
+          <h3>Wait, I have a Main Loop now?</h3>
           <p>
             Start Godot from your own <code>Main()</code>, run each frame when you choose, and reach every
             node from C#.

@@ -35,32 +35,32 @@ defineProps<{ name: Diagram }>()
   <svg class="trick-svg" viewBox="0 0 288 144" width="288" height="144" aria-hidden="true">
     <template v-if="name === 'inspector-docs'">
       <g class="c-net">
-        <rect class="f" x="4" y="24" width="130" height="96" rx="7" />
-        <text x="15" y="43">Player.cs</text>
-        <path class="s fine" d="M4 51 H134" />
-        <text class="mono c-hot" x="15" y="70">/// Glow radius.</text>
-        <text class="mono" x="15" y="89">[Export]</text>
-        <text class="mono ink" x="15" y="106">float Radius;</text>
+        <rect class="f" x="3" y="20" width="124" height="96" rx="7" />
+        <text x="12" y="39">Player.cs</text>
+        <path class="s fine" d="M3 47 H127" />
+        <text class="mono c-hot" x="12" y="66">/// Glow radius.</text>
+        <text class="mono" x="12" y="85">[Export]</text>
+        <text class="mono ink" x="12" y="102">float Radius;</text>
       </g>
       <g class="c-hot">
-        <path class="s flow" d="M140 72 H158" />
-        <path class="s" d="M154 68 l4 4 -4 4" />
+        <path class="s flow" d="M132 74 H146" />
+        <path class="s" d="M142 70 l4 4 -4 4" />
       </g>
       <g class="c-mute">
-        <rect class="f" x="164" y="6" width="120" height="132" rx="7" />
-        <text class="ink" x="176" y="25">Inspector</text>
-        <path class="s fine" d="M164 33 H284" />
-        <text x="176" y="52">Color</text>
-        <rect class="d c-scene" x="238" y="40" width="36" height="15" rx="3" />
-        <text x="176" y="74">Radius</text>
-        <rect class="f" x="238" y="61" width="36" height="18" rx="4" />
-        <text class="mono" x="246" y="74">2.5</text>
+        <rect class="f" x="151" y="10" width="106" height="96" rx="7" />
+        <text class="ink" x="160" y="29">Inspector</text>
+        <path class="s fine" d="M151 37 H257" />
+        <text x="160" y="56">Color</text>
+        <rect class="d c-scene" x="218" y="44" width="31" height="15" rx="3" />
+        <text x="160" y="78">Radius</text>
+        <rect class="f" x="218" y="65" width="31" height="18" rx="4" />
+        <text class="mono" x="224" y="78">2.5</text>
       </g>
       <g class="c-hot">
-        <path class="d" d="M220 70 V84 l4 -4 3 6 3 -1.5 -3 -6 h6 Z" />
-        <rect class="f" x="174" y="90" width="100" height="40" rx="5" />
-        <text x="185" y="106">Radius</text>
-        <text class="ink regular" x="185" y="122">Glow radius.</text>
+        <path class="d" d="M204 74 V88 l4 -4 3 6 3 -1.5 -3 -6 h6 Z" />
+        <rect class="f tooltip" x="198" y="92" width="87" height="40" rx="5" />
+        <text x="206" y="108">Radius</text>
+        <text class="ink regular" x="206" y="124">Glow radius.</text>
       </g>
     </template>
 
@@ -340,13 +340,22 @@ defineProps<{ name: Diagram }>()
 /* A game's own scene, warm against the cool Godot and .NET hues. */
 .trick-svg .c-scene { color: var(--hue-amber); }
 
-/* f: tinted shape, z: tinted area without outline, s: line, d: solid mark. The f tint stays opaque, so lines
-   behind a shape do not show through. */
-.trick-svg .f {
-  stroke-linejoin: round;
-  fill: color-mix(in srgb, currentColor 9%, var(--trick-panel));
+/* Keep outlines at the same weight as the panel border as the drawing scales. */
+.trick-svg .f,
+.trick-svg .s {
+  vector-effect: non-scaling-stroke;
   stroke: currentColor;
-  stroke-width: 1.25;
+  stroke-width: 1;
+  stroke-linejoin: round;
+}
+
+/* The tint stays opaque so lines behind a shape do not show through. */
+.trick-svg .f {
+  fill: color-mix(in srgb, currentColor 9%, var(--trick-panel));
+}
+
+.trick-svg .tooltip {
+  filter: drop-shadow(0 2px 2px rgb(0 0 0 / 24%));
 }
 
 .trick-svg .z {
@@ -355,19 +364,14 @@ defineProps<{ name: Diagram }>()
 
 .trick-svg .s {
   fill: none;
-  stroke: currentColor;
-  stroke-width: 1.25;
   stroke-linecap: round;
-  stroke-linejoin: round;
 }
 
 .trick-svg .s.fine {
-  stroke-width: 1;
   opacity: 0.55;
 }
 
 .trick-svg .s.dash {
-  stroke-width: 1;
   stroke-dasharray: 3 3;
 }
 

@@ -33,25 +33,6 @@ type Trick = {
 // .NET violet the editor's C# tricks.
 const groups: { label: string; icon: string; hue: string; tricks: Trick[] }[] = [
   {
-    label: 'Editor',
-    icon: 'EditorInspector',
-    hue: 'var(--id-dotnet)',
-    tricks: [
-      {
-        id: 'inspector-docs',
-        title: 'C# docs in the inspector',
-        summary: 'Tooltips and help pages for your C# exports.',
-        text: "Godot's C# module documents no scripts, so the stock editor shows no descriptions for C# exports. In 2dog's editor host, XML doc comments and <code>[Description]</code> attributes become inspector tooltips and <b>Search Help</b> pages, as with GDScript.",
-        file: 'Terminal',
-        code: '<span class="f">dnx</span> 2dog add <span class="t">--editor</span>\n<span class="f">dotnet</span> run <span class="t">--project</span> MyGame.editor',
-        on: ['Windows', 'Linux', 'macOS'],
-        note: 'Only 2dog editor hosts show the docs; the stock Godot editor opens the same project without them. Release builds of your game carry none.',
-        more: 'Document your exports',
-        href: '/configuration/new-tricks/inspector-docs',
-      },
-    ],
-  },
-  {
     label: 'Web',
     icon: 'globe',
     hue: 'var(--hue-teal)',
@@ -85,6 +66,25 @@ const groups: { label: string; icon: string; hue: string; tricks: Trick[] }[] = 
     ],
   },
   {
+    label: 'Editor',
+    icon: 'EditorInspector',
+    hue: 'var(--id-dotnet)',
+    tricks: [
+      {
+        id: 'inspector-docs',
+        title: 'C# docs in the inspector',
+        summary: 'Tooltips and help pages for your C# exports.',
+        text: "Godot's C# module documents no scripts, so the stock editor shows no descriptions for C# exports. In 2dog's editor host, XML doc comments and <code>[Description]</code> attributes become inspector tooltips and <b>Search Help</b> pages, as with GDScript.",
+        file: 'Terminal',
+        code: '<span class="f">dnx</span> 2dog add <span class="t">--editor</span>\n<span class="f">dotnet</span> run <span class="t">--project</span> MyGame.editor',
+        on: ['Windows', 'Linux', 'macOS'],
+        note: 'Only 2dog editor hosts show the docs. The stock Godot editor opens the same project without them. Editor docs are excluded from release builds.',
+        more: 'Document your exports',
+        href: '/configuration/new-tricks/inspector-docs',
+      },
+    ],
+  },
+  {
     label: 'Engine',
     icon: 'cog',
     hue: 'var(--id-godot)',
@@ -92,7 +92,7 @@ const groups: { label: string; icon: string; hue: string; tricks: Trick[] }[] = 
       {
         id: 'agile-flushing',
         title: 'Agile event flushing',
-        summary: 'Fresh input before every physics and idle step.',
+        summary: 'Fresh input before every physics & idle step.',
         text: "Official Godot's agile event flushing works on Android only. 2dog pumps platform input and joypads before each extra physics step and before <code>_process</code>, lowering input latency on every platform.",
         file: 'project.godot',
         code: '[<span class="t">input_devices</span>]\n\n<span class="f">buffering/agile_event_flushing</span>=<span class="k">true</span>',
@@ -170,14 +170,14 @@ const groups: { label: string; icon: string; hue: string; tricks: Trick[] }[] = 
       {
         id: 'window-visibility',
         title: 'Hidden window & no taskbar',
-        summary: 'Render off-screen, or keep visible windows off your taskbar.',
+        summary: 'Render off-screen or discreetly.',
         text: 'Pass <code>--hidden-window</code> to render on the GPU without showing a window. With <code>--no-taskbar</code>, the window stays visible but has no entry in the taskbar, Dock or switcher.',
         file: 'Program.cs',
-        code: '<span class="k">using var</span> engine = <span class="k">new</span> <span class="t">Engine</span>(<span class="s">"MyGame"</span>, args: [<span class="s">"--no-taskbar"</span>]);',
+        code: '<span class="k">using var</span> engine = <span class="k">new</span> <span class="t">Engine</span>(<span class="s">"MyGame"</span>, args: [<span class="s">"--hidden-window"</span>]);',
         on: ['Windows', 'Linux (X11)', 'macOS'],
         note: 'Rendering test fixtures pass <code>--no-taskbar</code> by default; Avalonia and Qt hosts pass <code>--hidden-window</code> automatically.',
-        more: 'Read about window visibility',
-        href: '/configuration/new-tricks/window-visibility',
+        more: 'Read about Hidden Window',
+        href: '/configuration/new-tricks/hidden-window',
       },
       {
         id: 'single-file',
@@ -222,8 +222,7 @@ async function copyTrick(trick: Trick, e: MouseEvent) {
       <div class="hosts-head">
         <div>
           <p class="home-kicker">
-            <span class="gd-icon" :style="{ '--gd-icon': iconUrl('magic_wand') }" aria-hidden="true"></span>Experimental
-            &amp; power-user features
+            <span class="gd-icon" :style="{ '--gd-icon': iconUrl('magic_wand') }" aria-hidden="true"></span>Power-User Features
           </p>
           <h2 id="new-tricks-title" class="home-h2">New Tricks<a class="home-anchor" href="#new-tricks" aria-label="Permalink to this section">#</a></h2>
           <p class="home-intro">
@@ -424,7 +423,8 @@ async function copyTrick(trick: Trick, e: MouseEvent) {
 }
 
 .trick-fig .trick-svg {
-  width: min(100%, 576px);
+  /* At 4:3 scale the labels match the 17px body and 15px inline code. */
+  width: min(100%, 384px);
   height: auto;
 }
 

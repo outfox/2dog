@@ -267,7 +267,8 @@ export default defineConfig<ThemeConfig>({
               { text: 'Agile Event Flushing', link: '/configuration/new-tricks/agile-event-flushing' },
               { text: 'C# Docs in the Inspector', link: '/configuration/new-tricks/inspector-docs' },
               { text: 'Forward+ & Mobile (Web)', link: '/configuration/new-tricks/web-renderers' },
-              { text: 'Hidden Window & No Taskbar', link: '/configuration/new-tricks/window-visibility' },
+              { text: 'Hidden Window', link: '/configuration/new-tricks/hidden-window' },
+              { text: 'No Taskbar', link: '/configuration/new-tricks/no-taskbar' },
               { text: 'URI Schemes', link: '/configuration/new-tricks/uri-schemas' },
               { text: 'WebGPU', link: '/configuration/new-tricks/webgpu' }
             ]
