@@ -77,7 +77,7 @@ export function createSocialMetadata(generateImage) {
     // Limit the image search to the article: the navbar's logo comes first in HTML.
     // Pages without local artwork use the default Lucky and Dogbot illustration.
     const article = content.match(/<main\b[^>]*class="main"[^>]*>([\s\S]*?)<\/main>/)?.[1];
-    const illustration = article?.match(/<img\b[^>]*>/)?.[0];
+    const illustration = article?.match(/<img\b[^>]*>/g)?.find(tag => !/\sdata-screenshot\b/.test(tag));
     const src = attribute(illustration, 'src');
     const sourceUrl = src && !src.startsWith('data:') ? new URL(src, url) : undefined;
     const hasIllustration = sourceUrl?.origin === siteUrl && sourceUrl.pathname.startsWith(siteData.base);

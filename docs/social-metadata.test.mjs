@@ -90,7 +90,7 @@ test('uses a composed fallback for the homepage, pages without illustrations, an
   }
 });
 
-test('resolves illustrations to emitted local assets under the deployment base', async () => {
+test('skips screenshots and resolves the first illustration under the deployment base', async () => {
   const calls = [];
   const transform = createSocialMetadata(async (...args) => {
     calls.push(args);
@@ -101,7 +101,8 @@ test('resolves illustrations to emitted local assets under the deployment base',
     siteData: { base: '/docs/', lang: 'en-US' },
     siteConfig: { outDir: '/docs/dist' },
     title: 'Hosts | 2dog', description: 'Host Godot.',
-    content: '<main class="main"><img src="/docs/assets/2dog-squirrel.ABC123.png" alt=""></main>'
+    content: '<main class="main"><img src="/docs/assets/inspector.png" data-screenshot>' +
+      '<img src="/docs/assets/2dog-squirrel.ABC123.png"></main>'
   });
   assert.deepEqual(calls, [[
     join('/docs/dist', 'assets/2dog-squirrel.ABC123.png'), '/docs/dist',
