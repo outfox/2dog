@@ -900,6 +900,20 @@ jobs:
             exit 1
           fi
 
+      # Inspector tooltips and class reference pages built from C# doc comments and attributes.
+      - name: Check C# script docs in the editor
+        shell: bash
+        run: |
+          status=0
+          dotnet run --project demos/showcase/showcase.editor -c Editor -- \
+            --headless -- --2dog-smoke-markers > editor-docs-smoke.log 2>&1 || status=$?
+          cat editor-docs-smoke.log
+          [ "$status" -eq 0 ]
+          grep -q '2DOG_EDITOR_DOCS_SMOKE_PASSED' editor-docs-smoke.log
+          if grep -Eq '^ERROR:|^WARNING:' editor-docs-smoke.log; then
+            exit 1
+          fi
+
       - name: Verify WebGPU headless startup and the 4.7 double-precision rejection
         if: runner.os == 'Linux'
         shell: bash

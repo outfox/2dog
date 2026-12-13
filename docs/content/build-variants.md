@@ -69,7 +69,9 @@ The `editor` variant enables editor APIs in desktop hosts. To launch the interac
 dotnet run --project MyGame.2dog -c Editor -- --editor
 ```
 
-The generic host forwards `--editor` and pumps the editor's main loop. Custom hosts must continue pumping the engine loop and must not assume a game scene is active in editor mode.
+The generic host passes its arguments to Godot unchanged, so it opens the editor only when you pass `--editor`, and its frame loop then pumps the editor's main loop. The [Editor host](/hosts/editor) always opens the editor and builds in the Editor configuration by default. Custom hosts must continue pumping the engine loop and must not assume a game scene is active in editor mode.
+
+2dog editor hosts show the XML docs and `[Description]` attributes of C# exports as inspector tooltips; see [C# Docs in the Inspector](/configuration/new-tricks/inspector-docs).
 
 Resource import runs separately at build time; see [Resource Import](/import-tool). The embedded editor's export dialog edits the presets used by `dotnet publish`, but cannot build playable executables directly – **Export Project**, **Export All**, one-click deploy, and `--export-release`/`--export-debug` are disabled inside a host. PCK/ZIP and patch exports remain available for resource-only packs; see [Pack export](/import-tool#pack-export).
 

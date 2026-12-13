@@ -1,0 +1,37 @@
+<Project Sdk="Microsoft.NET.Sdk">
+    <PropertyGroup>
+        <TargetFramework>net10.0</TargetFramework>
+        <!-- The editor logs to the console in every configuration -->
+        <OutputType>Exe</OutputType>
+        <ImplicitUsings>enable</ImplicitUsings>
+        <Nullable>enable</Nullable>
+        <IsPackable>false</IsPackable>
+        <!-- The assembly keeps the folder name, but 'TPLRAWNAME.editor' may not
+             be a valid C# namespace. -->
+        <RootNamespace>Company.Product1</RootNamespace>
+        <!-- comctl32 v6 + long paths for Godot's Windows display server -->
+        <ApplicationManifest>app.manifest</ApplicationManifest>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <PackageReference Include="2dog.engineTWODOG_PRECISION_SUFFIX" Version="$(TwoDogVersion)"/>
+        <!-- The editor's own bindings: the game's references stay out of this host -->
+        <PackageReference Include="2dog.godotsharp.editorTWODOG_PRECISION_SUFFIX" Version="$(TwoDogVersion)"/>
+    </ItemGroup>
+
+    <ItemGroup>
+        <!-- Builds the game in Debug, as the editor's Build button does (Debug defines TOOLS), without copying it here:
+             Program.cs loads it from the editor's build output, so rebuilds reload. Host code that used game types
+             would pin the first copy. -->
+        <ProjectReference Include="../TPLRAWNAME.csproj" SetConfiguration="Configuration=Debug" ReferenceOutputAssembly="false"/>
+    </ItemGroup>
+
+    <!-- Godot project = the parent directory (solution root); nested hosts are hidden from the Godot editor by
+         their .gdignore -->
+    <PropertyGroup>
+        <GodotProjectDir>..</GodotProjectDir>
+        <!-- The editor natives in every configuration -->
+        <TwoDogVariant>editor</TwoDogVariant>
+        <TwoDogRemoveDuplicateGodotAnalyzers>true</TwoDogRemoveDuplicateGodotAnalyzers>
+    </PropertyGroup>
+</Project>

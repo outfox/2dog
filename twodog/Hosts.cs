@@ -18,6 +18,7 @@ internal enum HostKind
     Maui,
     Qt,
     Ios,
+    Editor,
 }
 
 /// <summary>Picker groups by the kind of application a host creates.</summary>
@@ -43,24 +44,26 @@ internal sealed record ExistingHost(HostKind Kind, string Folder);
 internal static class Hosts
 {
     public static readonly IReadOnlyList<HostKind> All =
-        [HostKind.Desktop, HostKind.Web, HostKind.WebXr, HostKind.Tests, HostKind.NUnit, HostKind.GdUnit, HostKind.Repl, HostKind.WinForms,
+        [HostKind.Desktop, HostKind.Editor, HostKind.Web, HostKind.WebXr, HostKind.Tests, HostKind.NUnit, HostKind.GdUnit, HostKind.Repl, HostKind.WinForms,
          HostKind.WinUi, HostKind.Avalonia, HostKind.Qt, HostKind.Blazor, HostKind.Android, HostKind.Maui, HostKind.Ios];
 
     /// <summary>
     /// Whether a bare run without host flags creates this kind. Opt-in: WinForms/WinUI (Windows-only), Avalonia
     /// (pulls in the whole UI framework), Qt (needs a C++ toolchain), WebXr (needs project-side XR setup), Blazor (a
     /// server + client pair),
-    /// Android (needs the android workload), iOS (needs the ios workload and a Mac), REPL (runtime C# compiler), xUnit and NUnit (choose a test framework explicitly).
+    /// Android (needs the android workload), iOS (needs the ios workload and a Mac), REPL (runtime C# compiler), xUnit and NUnit (choose a test framework explicitly),
+    /// Editor (the generic host already opens the editor with --editor).
     /// All remain available via flags/prompts.
     /// </summary>
     public static bool InDefaultSet(HostKind kind) =>
-        kind is not (HostKind.WebXr or HostKind.WinForms or HostKind.WinUi or HostKind.Avalonia or HostKind.Qt
+        kind is not (HostKind.Editor or HostKind.WebXr or HostKind.WinForms or HostKind.WinUi or HostKind.Avalonia or HostKind.Qt
             or HostKind.Blazor or HostKind.Android or HostKind.Maui or HostKind.Ios or HostKind.Tests or HostKind.NUnit or HostKind.GdUnit or HostKind.Repl);
 
     /// <summary>The template subtree suffix - also the default folder suffix.</summary>
     public static string Suffix(HostKind kind) => kind switch
     {
         HostKind.Desktop => "2dog",
+        HostKind.Editor => "editor",
         HostKind.Web => "web",
         HostKind.WebXr => "webxr",
         HostKind.Tests => "xunit",
@@ -82,6 +85,7 @@ internal static class Hosts
     public static string Id(HostKind kind) => kind switch
     {
         HostKind.Desktop => "generic",
+        HostKind.Editor => "editor",
         HostKind.Web => "browser",
         HostKind.WebXr => "webxr",
         HostKind.Tests => "tests",
@@ -112,6 +116,7 @@ internal static class Hosts
     public static string Blurb(HostKind kind) => kind switch
     {
         HostKind.Desktop => "your own Main(), runs the game as a .NET app",
+        HostKind.Editor => "opens the Godot editor on the project, with your C# docs",
         HostKind.Web => "WebAssembly host, published as a static bundle",
         HostKind.WebXr => "WebAssembly host with the WebXR Layers polyfill for VR",
         HostKind.Tests => "xUnit project driving a headless engine",
@@ -133,6 +138,7 @@ internal static class Hosts
     public static string Flag(HostKind kind) => kind switch
     {
         HostKind.Desktop => "--generic",
+        HostKind.Editor => "--editor",
         HostKind.Web => "--web",
         HostKind.WebXr => "--webxr",
         HostKind.Tests => "--xunit",
@@ -186,6 +192,7 @@ internal static class Hosts
     public static string HelpText(HostKind kind) => kind switch
     {
         HostKind.Desktop => "Generic .NET host (your own Main entry point)",
+        HostKind.Editor => "Editor host that always opens the Godot editor, in the Editor configuration by default (opt-in)",
         HostKind.Web => "Browser (WebAssembly) host",
         HostKind.WebXr => "Browser host with the WebXR Layers polyfill wired into its page (opt-in)",
         HostKind.Tests => "xUnit test project (opt-in)",
@@ -210,7 +217,7 @@ internal static class Hosts
 
     public static HostGroup Group(HostKind kind) => kind switch
     {
-        HostKind.Desktop => HostGroup.Generic,
+        HostKind.Desktop or HostKind.Editor => HostGroup.Generic,
         HostKind.WinForms or HostKind.WinUi or HostKind.Avalonia or HostKind.Qt or HostKind.Repl => HostGroup.Desktop,
         HostKind.Web or HostKind.WebXr or HostKind.Blazor => HostGroup.Browser,
         HostKind.Android or HostKind.Maui or HostKind.Ios => HostGroup.Mobile,
@@ -401,6 +408,10 @@ internal static class HostScan
         // 2dog.qt catches scaffolded hosts, a Qt Bridge package hand-rolled ones.
         if (Package("2dog.qt") || packages.Any(p => p.StartsWith(Hosts.QtBridgePackagePrefix, StringComparison.OrdinalIgnoreCase)))
             return HostKind.Qt;
+        // Generic hosts pick the editor variant per configuration, editor hosts for all of them.
+        if (root.Descendants().Any(e => e.Name.LocalName == "TwoDogVariant" && e.Attribute("Condition") is null
+                && e.Parent?.Attribute("Condition") is null && e.Value.Trim().Equals("editor", StringComparison.OrdinalIgnoreCase)))
+            return HostKind.Editor;
         if (Property("OutputType") is { } outputType
             && (outputType.Equals("Exe", StringComparison.OrdinalIgnoreCase)
                 || outputType.Equals("WinExe", StringComparison.OrdinalIgnoreCase))) return HostKind.Desktop;
@@ -457,6 +468,8 @@ internal static class HostScan
             || csproj.Contains("Avalonia.Desktop", StringComparison.OrdinalIgnoreCase)) return HostKind.Avalonia;
         if (csproj.Contains("2dog.qt", StringComparison.OrdinalIgnoreCase)
             || csproj.Contains(Hosts.QtBridgePackagePrefix, StringComparison.OrdinalIgnoreCase)) return HostKind.Qt;
+        if (System.Text.RegularExpressions.Regex.IsMatch(csproj, @"<TwoDogVariant>\s*editor\s*</TwoDogVariant>",
+                System.Text.RegularExpressions.RegexOptions.IgnoreCase)) return HostKind.Editor;
         if (csproj.Contains("<OutputType>Exe</OutputType>", StringComparison.OrdinalIgnoreCase)
             || csproj.Contains("<OutputType>WinExe</OutputType>", StringComparison.OrdinalIgnoreCase)) return HostKind.Desktop;
 

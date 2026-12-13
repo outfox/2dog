@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+    <PropertyGroup>
+        <TargetFramework>net10.0</TargetFramework>
+        <!-- The editor reports to the console, including the smoke markers. -->
+        <OutputType>Exe</OutputType>
+        <ImplicitUsings>enable</ImplicitUsings>
+        <Nullable>enable</Nullable>
+        <IsPackable>false</IsPackable>
+        <RootNamespace>showcase</RootNamespace>
+        <ApplicationManifest>app.manifest</ApplicationManifest>
+        <GodotProjectDir>..</GodotProjectDir>
+        <!-- An editor host in every configuration -->
+        <TwoDogVariant>editor</TwoDogVariant>
+        <TwoDogRemoveDuplicateGodotAnalyzers>true</TwoDogRemoveDuplicateGodotAnalyzers>
+    </PropertyGroup>
+    <ItemGroup>
+        <PackageReference Include="2dog.engine$(TwoDogPackageSuffix)" Version="$(TwoDogVersion)" />
+        <!-- EditorInterface, for opening the annotated scene -->
+        <PackageReference Include="2dog.godotsharp.editor$(TwoDogPackageSuffix)" Version="$(TwoDogVersion)" />
+        <!-- Builds the game in Debug, as the editor's Build button does (Debug defines TOOLS), without copying it here:
+             Program.cs loads it from the editor's build output, so rebuilds reload. Host code that used game types
+             would pin the first copy. -->
+        <ProjectReference Include="../showcase.csproj" SetConfiguration="Configuration=Debug" ReferenceOutputAssembly="false" />
+    </ItemGroup>
+</Project>

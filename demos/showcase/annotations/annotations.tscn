@@ -1,0 +1,42 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://annotations/Beacon.cs" id="1_beacon"]
+[ext_resource type="Script" path="res://annotations/BeaconStyle.cs" id="2_style"]
+
+[sub_resource type="Resource" id="Resource_style"]
+script = ExtResource("2_style")
+Tint = Color(0.3, 0.8, 1, 1)
+Energy = 1.5
+
+[sub_resource type="SphereMesh" id="SphereMesh_bulb"]
+radius = 0.15
+height = 0.3
+
+[sub_resource type="PlaneMesh" id="PlaneMesh_floor"]
+size = Vector2(6, 6)
+
+[node name="Annotations" type="Node3D"]
+
+[node name="Beacon" type="OmniLight3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 0)
+script = ExtResource("1_beacon")
+Mode = 2
+ReportTo = 3
+Style = SubResource("Resource_style")
+
+[node name="Bulb" type="MeshInstance3D" parent="Beacon"]
+mesh = SubResource("SphereMesh_bulb")
+
+[node name="Beacon2" type="OmniLight3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.5, 1, -1)
+script = ExtResource("1_beacon")
+Style = SubResource("Resource_style")
+
+[node name="Bulb" type="MeshInstance3D" parent="Beacon2"]
+mesh = SubResource("SphereMesh_bulb")
+
+[node name="Floor" type="MeshInstance3D" parent="."]
+mesh = SubResource("PlaneMesh_floor")
+
+[node name="Camera3D" type="Camera3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 0.8660254, 0.5, 0, -0.5, 0.8660254, 0, 2.5, 4)

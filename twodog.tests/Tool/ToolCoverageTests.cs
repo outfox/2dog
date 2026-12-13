@@ -135,6 +135,7 @@ public class HostsCoverageTests
 {
     [Theory]
     [InlineData("2dog", ".NET (generic)", "your own Main(), runs the game as a .NET app", "--generic")]
+    [InlineData("editor", "editor", "opens the Godot editor on the project, with your C# docs", "--editor")]
     [InlineData("web", "web", "WebAssembly host, published as a static bundle", "--web")]
     [InlineData("webxr", "webxr", "WebAssembly host with the WebXR Layers polyfill for VR", "--webxr")]
     [InlineData("xunit", "xUnit", "xUnit project driving a headless engine", "--xunit")]

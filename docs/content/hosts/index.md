@@ -36,6 +36,7 @@ See [Project Layout](/project-layout) for generated files and
 | Host                                  | Flag        | Purpose                                              |
 |---------------------------------------|-------------|------------------------------------------------------|
 | [2dog (generic .NET)](/hosts/generic) | `--generic` | .NET console application (desktop or headless)       |
+| [Editor](/hosts/editor)               | `--editor`  | Godot editor on your project, with your C# docs      |
 | [REPL](/hosts/repl)                   | `--repl`    | Interactive C# inside the running game (experimental) |
 
 ### Desktop

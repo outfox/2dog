@@ -20,7 +20,7 @@
     </PropertyGroup>
     <ItemGroup>
         <!-- Share game source and scene paths, but restore and compile a separate precision graph. -->
-        <Compile Include="../../*.cs;../../signals/**/*.cs" />
+        <Compile Include="../../*.cs;../../signals/**/*.cs;../../annotations/**/*.cs" />
         <PackageReference Include="2dog.godotsharp.double" Version="$(TwoDogVersion)" />
         <PackageReference Include="2dog.godotsharp.editor.double" Version="$(TwoDogVersion)"
                           Condition="'$(Configuration)' == 'Debug' Or '$(Configuration)' == 'Editor'" />

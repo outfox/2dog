@@ -762,6 +762,7 @@ public class TemplateAssetsTests
     // needs public test methods, and the tool's types are internal.
     [Theory]
     [InlineData("2dog")]
+    [InlineData("editor")]
     [InlineData("web")]
     [InlineData("webxr")]
     [InlineData("xunit")]
@@ -790,6 +791,7 @@ public class TemplateAssetsTests
 
     [Theory]
     [InlineData("2dog")]
+    [InlineData("editor")]
     [InlineData("web")]
     [InlineData("webxr")]
     [InlineData("xunit")]
@@ -1320,6 +1322,8 @@ public class AddEndToEndTests
     // per-kind rows carry the flag, folder suffix, a csproj marker, and the expected files
     // (the kind itself comes from HostKinds.Of - internal types can't be theory parameters).
     [Theory]
+    [InlineData("--editor", "editor", "<TwoDogVariant>editor</TwoDogVariant>",
+        new[] { "Program.cs", "Directory.Build.props", "app.manifest" })]
     [InlineData("--winforms", "winforms", "<UseWindowsForms>true</UseWindowsForms>",
         new[] { "Program.cs", "MainForm.cs", "app.manifest" })]
     [InlineData("--winui", "winui", "<UseWinUI>true</UseWinUI>",
@@ -1616,6 +1620,7 @@ public class HostScanTests
 {
     [Theory]
     [InlineData("2dog")]
+    [InlineData("editor")]
     [InlineData("web")]
     [InlineData("webxr")]
     [InlineData("xunit")]
@@ -1648,7 +1653,7 @@ public class HostScanTests
         tmp.Write("project.godot", "config_version=5\n");
         foreach (var (kind, folder) in new[]
                  {
-                     (HostKind.Desktop, "MyGame.2dog"), (HostKind.Desktop, "MyGame.editor"),
+                     (HostKind.Desktop, "MyGame.2dog"), (HostKind.Desktop, "MyGame.server"), (HostKind.Editor, "MyGame.editor"),
                      (HostKind.Web, "MyGame.web"), (HostKind.WebXr, "MyGame.webxr"), (HostKind.Tests, "MyGame.xunit"),
                      (HostKind.WinForms, "MyGame.winforms"), (HostKind.WinUi, "MyGame.winui"),
                      (HostKind.Avalonia, "MyGame.avalonia"), (HostKind.Qt, "MyGame.qt"), (HostKind.Blazor, "MyGame.blazor"),
@@ -1666,7 +1671,7 @@ public class HostScanTests
         Assert.Equal(
             [("MyGame.2dog", HostKind.Desktop), ("MyGame.avalonia", HostKind.Avalonia),
              ("MyGame.blazor", HostKind.Blazor),
-             ("MyGame.editor", HostKind.Desktop), ("MyGame.qt", HostKind.Qt),
+             ("MyGame.editor", HostKind.Editor), ("MyGame.qt", HostKind.Qt), ("MyGame.server", HostKind.Desktop),
              ("MyGame.web", HostKind.Web), ("MyGame.webxr", HostKind.WebXr),
              ("MyGame.winforms", HostKind.WinForms), ("MyGame.winui", HostKind.WinUi), ("MyGame.xunit", HostKind.Tests)],
             hosts.Select(h => (h.Folder, h.Kind)).Order().ToArray());
@@ -1782,7 +1787,7 @@ public class CommandLineTests
     [InlineData(true, "new", "MyGame")]
     [InlineData(true, "add")]
     [InlineData(false, "add", "--generic")]
-    [InlineData(false, "add", "--generic", "MyGame.editor")]
+    [InlineData(false, "add", "--generic", "MyGame.server")]
     [InlineData(false, "add", "--no-web")]
     [InlineData(false, "new", "MyGame", "--xunit")]
     [InlineData(false, "add", "--yes")]

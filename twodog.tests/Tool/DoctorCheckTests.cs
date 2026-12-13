@@ -58,7 +58,8 @@ public class DoctorCheckTests : IDisposable
     private string Scaffold(params string[] hostFlags)
     {
         var dir = Path.Combine(_tmp.Dir, "Game");
-        Assert.Equal(0, CliConsole.Run(["new", "Game", dir, "--no-restore", .. hostFlags]).ExitCode);
+        var (exitCode, stdout, stderr) = CliConsole.Run(["new", "Game", dir, "--no-restore", .. hostFlags]);
+        Assert.True(exitCode == 0, $"new exited {exitCode}\n{stdout}\n{stderr}");
         return dir;
     }
 
@@ -347,7 +348,7 @@ public class DoctorCheckTests : IDisposable
         Edit(dir, "Game.web/Game.web.csproj", "<TargetFramework>net10.0</TargetFramework>", "<TargetFramework>net11.0</TargetFramework>");
         var stdout = Doctor(dir, "--json").Stdout;
         Issue(stdout, "host.global-json-band", "warn", fixable: true);
-        Assert.Empty(Findings(stdout, "host.target-framework").Where(f => f.GetProperty("severity").GetString() == "fail"));
+        Assert.DoesNotContain(Findings(stdout, "host.target-framework"), f => f.GetProperty("severity").GetString() == "fail");
 
         Doctor(dir, "--fix");
         Assert.Contains("\"11.0.100\"", File.ReadAllText(Path.Combine(dir, "Game.web", "global.json")));

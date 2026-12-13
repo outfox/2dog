@@ -49,6 +49,7 @@ Running `2dog` with no verb prints version info and usage. On an interactive ter
 | Option | Description |
 |--------|-------------|
 | `--generic [folder]` | [Generic .NET host](/hosts/generic) with your own `Main()` |
+| `--editor [folder]` | [Editor host](/hosts/editor) that always opens the Godot editor |
 | `--web [folder]` | [Web host](/hosts/web) |
 | `--webxr [folder]` | [WebXR host](/hosts/webxr) |
 | `--xunit [folder]` | [xUnit test project](/hosts/xunit) |
