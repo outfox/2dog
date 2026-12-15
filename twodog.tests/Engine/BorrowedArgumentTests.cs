@@ -1,3 +1,4 @@
+#if GODOT4_8_OR_GREATER
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using Godot;
@@ -146,7 +147,7 @@ public class BorrowedArgumentTests(HeadlessFixture godot)
             for (int i = 0; i < Tier1WarmupCalls; i++)
             {
                 emitter.EmitSignal(new StringName("probe"), Variant.From($"warmup-{i}"));
-                emitter.EmitSignal(new StringName("probe"), CreateTrackedVariantArray($"warmup-{i}", out _).AsSpan());
+                emitter.EmitSignal(new StringName("probe"), new[] { Variant.From($"warmup-{i}") }.AsSpan());
             }
 
             var signalArray = new StringName("probe");
@@ -198,6 +199,10 @@ public class BorrowedArgumentTests(HeadlessFixture godot)
         try
         {
             emitter.AddUserSignal("probe");
+            for (int i = 0; i < Tier1WarmupCalls; i++)
+            {
+                emitter.EmitSignal("probe", new[] { Variant.From($"warmup-{i}") });
+            }
 
             var sharedArgs = CreateTrackedVariantArray("shared-payload", out var originalRef);
             (bool Alive, string? Seen)? secondHandler = null;
@@ -233,7 +238,8 @@ public class BorrowedArgumentTests(HeadlessFixture godot)
                     """
             };
             Assert.Equal(Error.Ok, script.Reload());
-            using var receiver = (RefCounted)script.New();
+            using var receiverVariant = script.New();
+            using var receiver = receiverVariant.As<RefCounted>();
             var wideArgs = CreateWideTrackedVariantArray(out var wideFirstRef, out var wideLastRef);
             (bool FirstAlive, bool LastAlive, string FirstSeen, string LastSeen)? wideSecond = null;
 
@@ -260,20 +266,6 @@ public class BorrowedArgumentTests(HeadlessFixture godot)
                 () => Assert.Equal("wide-first", wideSecond.Value.FirstSeen),
                 () => Assert.Equal("wide-last", wideSecond.Value.LastSeen));
 
-            // Also verify Callable.Call retains the original owner if the callback overwrites the caller's array.
-            var callArgs = CreateTrackedVariantArray("callable-shared-payload", out var callOriginalRef);
-            bool? callAlive = null;
-            var callTarget = Callable.From((Variant _) =>
-            {
-                callArgs[0] = default;
-                GC.Collect();
-                GC.WaitForPendingFinalizers();
-                callAlive = callOriginalRef.IsAlive;
-            });
-            callTarget.Call(callArgs);
-            Assert.NotNull(callAlive);
-            Assert.True(callAlive.Value, "Original Variant owner was collected after Callable.Call callback replaced array element");
-
             Assert.Empty(godot.Errors.Drain());
         }
         finally
@@ -290,7 +282,7 @@ public class BorrowedArgumentTests(HeadlessFixture godot)
         for (int i = 0; i < Tier1WarmupCalls; i++)
         {
             noop.Call(Variant.From($"warmup-{i}"));
-            noop.Call(CreateTrackedVariantArray($"warmup-{i}", out _).AsSpan());
+            noop.Call(new[] { Variant.From($"warmup-{i}") }.AsSpan());
         }
 
         WeakReference? argArrayRef = null;
@@ -318,6 +310,20 @@ public class BorrowedArgumentTests(HeadlessFixture godot)
 
         Assert.NotNull(spanAlive);
         Assert.True(spanAlive.Value, "Variant vararg (span overload) was collected before Callable.Call returned");
+
+        var callArgs = CreateTrackedVariantArray("callable-shared-payload", out var callOriginalRef);
+        bool? callAlive = null;
+        var callTarget = Callable.From((Variant _) =>
+        {
+            callArgs[0] = default;
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+            callAlive = callOriginalRef.IsAlive;
+        });
+        callTarget.Call(callArgs);
+
+        Assert.NotNull(callAlive);
+        Assert.True(callAlive.Value, "Original Variant owner was collected after Callable.Call callback replaced array element");
         Assert.Empty(godot.Errors.Drain());
     }
 
@@ -328,12 +334,15 @@ public class BorrowedArgumentTests(HeadlessFixture godot)
         var stop = false;
         var collector = new Thread(() =>
         {
-            while (!stop)
+            while (!Volatile.Read(ref stop))
             {
                 GC.Collect();
                 GC.WaitForPendingFinalizers();
             }
-        });
+        })
+        {
+            IsBackground = true,
+        };
         collector.Start();
 
         try
@@ -349,7 +358,7 @@ public class BorrowedArgumentTests(HeadlessFixture godot)
         }
         finally
         {
-            stop = true;
+            Volatile.Write(ref stop, true);
             collector.Join();
         }
 
@@ -421,3 +430,4 @@ public class BorrowedArgumentTests(HeadlessFixture godot)
         return args;
     }
 }
+#endif
