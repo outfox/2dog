@@ -332,12 +332,16 @@ public class BorrowedArgumentTests(HeadlessFixture godot)
     public void HandwrittenCollectionAndVariantOpsSurviveConcurrentGc()
     {
         var stop = false;
+        var collections = 0;
+        using var collectorReady = new ManualResetEventSlim();
         var collector = new Thread(() =>
         {
+            collectorReady.Set();
             while (!Volatile.Read(ref stop))
             {
                 GC.Collect();
                 GC.WaitForPendingFinalizers();
+                Interlocked.Increment(ref collections);
             }
         })
         {
@@ -347,14 +351,26 @@ public class BorrowedArgumentTests(HeadlessFixture godot)
 
         try
         {
+            Assert.True(
+                collectorReady.Wait(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken),
+                "GC stress thread did not start");
+
             var payload = new byte[4096];
             for (int i = 0; i < payload.Length; i++)
                 payload[i] = (byte)(i * 31);
 
-            for (int round = 0; round < 300; round++)
+            int collectionsBefore = Volatile.Read(ref collections);
+            long deadline = System.Environment.TickCount64 + 10_000;
+            for (int round = 0;
+                 round < 300 || (Volatile.Read(ref collections) == collectionsBefore && System.Environment.TickCount64 < deadline);
+                 round++)
             {
                 RunHandwrittenRound(payload, round);
             }
+
+            Assert.True(
+                Volatile.Read(ref collections) > collectionsBefore,
+                "GC stress thread completed no collections during the test rounds");
         }
         finally
         {
