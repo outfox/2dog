@@ -98,7 +98,7 @@ it for your framework.
 | `TwoDogBakeShaders` | Unset on desktop | Rendering methods to bake (`forward_plus;mobile`, a single method, or `none`); requires `shader_baker/enabled=true` in the export preset |
 | `TwoDogDesktopExportPreset` | RID-mapped | Preset in `export_presets.cfg`: `Windows Desktop`, `Linux`, or `macOS` |
 | `TwoDogEmbedPack` | `false` | Ship the `.pck` [inside the app](#pack-inside-the-app) (executable or macOS `.app`) |
-| `ApplicationIcon` | `2dog.ico` in generated hosts | Windows icon for the executable, and for the window if the Godot project sets none (`application/config/icon`) |
+| `ApplicationIcon` | `2dog.ico` in generated hosts | Windows icon for the executable; the generic host's window also uses it unless the Godot project sets `application/config/icon` |
 | `PublishSelfContained` | `true` in generated hosts | Bundle the .NET runtime; `false` requires an installed runtime |
 | `PublishSingleFile` | `false` | Pack the .NET runtime and managed code into the [executable](#single-file) |
 | `PublishAot` | `false` | Compile host and managed game code to a [native executable](#native-aot) |
