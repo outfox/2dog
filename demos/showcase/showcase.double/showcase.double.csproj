@@ -10,6 +10,7 @@
         <DefaultItemExcludes>$(DefaultItemExcludes);game/**</DefaultItemExcludes>
         <RootNamespace>showcase</RootNamespace>
         <ApplicationManifest>../showcase.2dog/app.manifest</ApplicationManifest>
+        <ApplicationIcon>2dog.ico</ApplicationIcon>
         <PublishSelfContained>true</PublishSelfContained>
         <GodotProjectDir>..</GodotProjectDir>
         <TwoDogVariant Condition="'$(Configuration)' == 'Debug'">debug</TwoDogVariant>

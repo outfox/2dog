@@ -11,6 +11,7 @@
         <!-- comctl32 v6 + long paths for Godot's Windows display server; PerMonitorV2 is
              XAML's expected DPI mode (Godot 4 handles per-monitor DPI fine). -->
         <ApplicationManifest>app.manifest</ApplicationManifest>
+        <ApplicationIcon>2dog.ico</ApplicationIcon>
         <!-- Unpackaged app that carries its own Windows App SDK runtime: `dotnet run` works
              without MSIX packaging or the Windows App Runtime installer. -->
         <WindowsPackageType>None</WindowsPackageType>

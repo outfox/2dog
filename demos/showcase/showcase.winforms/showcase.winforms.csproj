@@ -12,6 +12,7 @@
         <RootNamespace>showcase</RootNamespace>
         <!-- comctl32 v6 + long paths for Godot's Windows display server -->
         <ApplicationManifest>app.manifest</ApplicationManifest>
+        <ApplicationIcon>2dog.ico</ApplicationIcon>
         <!-- Match Godot's SetProcessDpiAwareness(PROCESS_SYSTEM_DPI_AWARE); WinForms sets the
              process-wide mode first, so keep the two identical. -->
         <ApplicationHighDpiMode>SystemAware</ApplicationHighDpiMode>

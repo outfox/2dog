@@ -11,6 +11,7 @@
         <RootNamespace>showcase</RootNamespace>
         <!-- comctl32 v6 + long paths for Godot's Windows display server; the SDK copies it into the Qt native host. -->
         <ApplicationManifest>app.manifest</ApplicationManifest>
+        <ApplicationIcon>2dog.ico</ApplicationIcon>
     </PropertyGroup>
     <!-- Godot project = the parent directory (solution root); nested hosts are hidden from the Godot editor by
          their .gdignore -->

@@ -12,6 +12,7 @@
         <RootNamespace>Company.Product1</RootNamespace>
         <!-- comctl32 v6 + long paths for Godot's Windows display server -->
         <ApplicationManifest>app.manifest</ApplicationManifest>
+        <ApplicationIcon>2dog.ico</ApplicationIcon>
     </PropertyGroup>
 
     <!-- Qt Bridge for C# ships one package per RID (win-x64, win-arm64, linux-x64, osx-arm64). Only win-x64 bundles

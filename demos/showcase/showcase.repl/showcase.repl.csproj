@@ -8,6 +8,7 @@
         <IsPackable>false</IsPackable>
         <RootNamespace>showcase.Repl</RootNamespace>
         <ApplicationManifest>app.manifest</ApplicationManifest>
+        <ApplicationIcon>2dog.ico</ApplicationIcon>
         <PublishSelfContained>true</PublishSelfContained>
         <!-- Roslyn needs the JIT and assembly metadata on disk. -->
         <PublishAot>false</PublishAot>

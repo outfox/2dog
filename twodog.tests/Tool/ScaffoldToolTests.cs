@@ -852,6 +852,27 @@ public class TemplateAssetsTests
         Assert.Contains("MyGame.xunit/**", csproj);
     }
 
+    [Theory]
+    [InlineData("2dog")]
+    [InlineData("avalonia")]
+    [InlineData("editor")]
+    [InlineData("qt")]
+    [InlineData("repl")]
+    [InlineData("winforms")]
+    [InlineData("winui")]
+    public void DesktopHost_ShipsItsApplicationIconUnaltered(string suffix)
+    {
+        var files = TemplateAssets.HostFiles(HostKinds.Of(suffix), "MyGame", $"MyGame.{suffix}").ToList();
+        var csproj = files.Single(f => f.RelativePath == $"MyGame.{suffix}/MyGame.{suffix}.csproj").Text;
+        Assert.Contains("<ApplicationIcon>2dog.ico</ApplicationIcon>", csproj);
+
+        // Token replacement or an LFS pointer would break the last image's bounds.
+        var icon = files.Single(f => f.RelativePath == $"MyGame.{suffix}/2dog.ico").Content;
+        Assert.Equal(new byte[] { 0, 0, 1, 0 }, icon[..4]);
+        var last = 6 + 16 * (BitConverter.ToUInt16(icon, 4) - 1);
+        Assert.Equal(icon.Length, BitConverter.ToInt32(icon, last + 8) + BitConverter.ToInt32(icon, last + 12));
+    }
+
     [Fact]
     public void WebHost_IncludesReferencedFavicons()
     {

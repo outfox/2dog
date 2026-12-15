@@ -92,6 +92,7 @@ templates/
     │   ├── .gdignore
     │   ├── Company.Product1.2dog.csproj
     │   ├── Program.cs
+    │   ├── 2dog.ico               # Windows executable icon (ApplicationIcon); replace with your own
     │   └── app.manifest
     ├── Company.Product1.xunit/    # xUnit test project (opt-in: --xunit true)
     │   ├── .gdignore
@@ -127,12 +128,14 @@ templates/
     │   ├── Program.cs
     │   ├── GameControls.cs        # overlay state the QML binds to
     │   ├── Main.qml               # ApplicationWindow with the GodotView and the overlay
+    │   ├── 2dog.ico
     │   └── app.manifest
     ├── Company.Product1.winforms/ # WinForms host (opt-in; --winforms true to include)
     │   ├── .gdignore
     │   ├── Company.Product1.winforms.csproj
     │   ├── Program.cs
     │   ├── MainForm.cs
+    │   ├── 2dog.ico
     │   └── app.manifest
     ├── Company.Product1.winui/    # WinUI 3 host (opt-in; --winui true to include)
     │   ├── .gdignore
@@ -140,6 +143,7 @@ templates/
     │   ├── Program.cs
     │   ├── App.cs
     │   ├── MainWindow.cs
+    │   ├── 2dog.ico
     │   └── app.manifest
     ├── .editorconfig
     └── .gitignore

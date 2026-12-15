@@ -404,6 +404,7 @@
         },
         {
           "copyOnly": [
+            "*/2dog.ico",
             "Company.Product1.web/wwwroot/favicon*",
             "Company.Product1.webxr/wwwroot/favicon*",
             "Company.Product1.webxr/wwwroot/*.min.js",

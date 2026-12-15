@@ -35,5 +35,7 @@
 # Files that must ship as real bytes, never LFS pointers: NuGet package icons and packed template content.
 /logo.png -filter -diff -merge
 /nuget/icon.png -filter -diff -merge
+# The compiler embeds these host icons, so an LFS pointer would fail the build.
+/demos/showcase/*/2dog.ico -filter -diff -merge
 # Templates are mostly text: "!" resets diff and merge to git's own detection, where "-" would mark them binary.
 /templates/** -filter !diff !merge

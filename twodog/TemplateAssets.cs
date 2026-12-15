@@ -106,6 +106,7 @@ internal static class TemplateAssets
             var relative = $"{folder}/{Rename(name[prefix.Length..], sourceFolder, folder, baseName)}";
             var content = Path.GetFileName(name).StartsWith("favicon", StringComparison.Ordinal)
                           || name.EndsWith(".png", StringComparison.Ordinal)
+                          || name.EndsWith(".ico", StringComparison.Ordinal)
                           || name.EndsWith(".min.js", StringComparison.Ordinal)
                 ? ReadRawBytes(name)
                 : Encoding.UTF8.GetBytes(For(major, Rename(ReadRaw(name), sourceFolder, folder, baseName, doublePrecision, webThreads, major)));

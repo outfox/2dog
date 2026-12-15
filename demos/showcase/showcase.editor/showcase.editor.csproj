@@ -8,6 +8,7 @@
         <IsPackable>false</IsPackable>
         <RootNamespace>showcase</RootNamespace>
         <ApplicationManifest>app.manifest</ApplicationManifest>
+        <ApplicationIcon>2dog.ico</ApplicationIcon>
         <GodotProjectDir>..</GodotProjectDir>
         <!-- An editor host in every configuration -->
         <TwoDogVariant>editor</TwoDogVariant>
