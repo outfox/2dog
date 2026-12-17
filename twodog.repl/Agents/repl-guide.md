@@ -1,115 +1,119 @@
-# Working in a live 2dog editor or game
+# Working in a live 2dog game or editor
 
-People and agents can share one running Godot editor or game. Each process
-has a pipe. Each named session on that pipe has its own variables, selection
-and scratch windows. All sessions share one scene tree and resource cache.
+A pipe identifies a running Godot editor or game. A session on that pipe
+keeps your variables, selected node, and scratch windows between commands.
+Everyone on the same pipe shares the scene tree and cached resources.
 
-## Connect
+## Connect to a running host
 
-Run the discovery commands first. Replace PIPE with the exact pipe name
-and NAME with a session you own. Use `dnx 2dog` if the tool is not installed.
+Run `2dog repl hosts --json`. If you haven't installed the tool, use
+`dnx 2dog` in place of `2dog`. Find your project in `repl.hosts` and check
+`editor`, `display`, and `pid` to distinguish hosts for the same project.
+
+Replace `mygame-lab` with the exact `pipe` value. List the sessions first
+so you can pick an unused name. Here, `compare` is the new session.
 
 ```bash
-2dog repl hosts --json
-2dog repl sessions --pipe PIPE
-2dog repl exec --pipe PIPE -s NAME --timeout 30 '(Godot.Engine.IsEditorHint(), scene?.SceneFilePath, worlds.Names)'
+2dog repl sessions --pipe mygame-lab
+2dog repl exec --pipe mygame-lab -s compare --timeout 30 'ls -d 1'
 ```
 
-- Match `repl.hosts[]` by project path, `editor`, display and PID. Use its
-  exact `pipe` on every call. Pick a new session name for your work.
-- In the editor, use `cd EditorInterface.Singleton.GetEditedSceneRoot()`
-  with a scene tab open. Select again when the user changes tabs. In a game
-  use `cd scene` once a scene is loaded. On an empty host start at `root`.
-- Check `pwd` and `ls -d 1` before changing anything. A live edit can affect
-  everyone in the editor. Use a scratch window for experiments.
-- Keep your session name. `-s NAME` keeps your variables, selected
-  node and worlds between calls. Without `-s`, every call starts fresh.
-- Always pass `--timeout`. Exit codes: `0` ok, `1` bad command line, `2` no host
-  or the connection broke, `3` a submission failed, `124` timed out.
-- Add `--strict` to fail on Godot errors and warnings, and `--json` for a
-  structured report (values, output, Godot log, and listings as trees).
-- Code that starts with `-` goes after `--`, as in
-  `2dog repl exec --pipe PIPE -s NAME --timeout 30 -- -1 + 2`.
+The second command lists the children of the root window. Keep using
+`-s compare` to continue that session. Without `-s`, each call starts fresh.
+Quote the code with single quotes so the shell leaves `$` paths intact.
 
-## Launch if needed
+For an interactive prompt, run `2dog repl --pipe mygame-lab`. The prompt
+has its own session. To follow the examples there, enter just the code
+inside the single quotes.
 
-Reuse the requested host if it is listening. Otherwise locate the REPL
-project by its `2dog.repl` package reference. If the project needs a new
-host, preview `dnx 2dog add --repl --dry-run` before adding it. Run one of
-these from the project directory and leave it running. Pick a unique pipe
-name and wait until it appears in `2dog repl hosts --json`.
+## Start a host if the project isn't listed
+
+An editor launched outside a REPL host has no pipe. Look for a project that
+references `2dog.repl`. If you need to add one, preview the changes with
+`dnx 2dog add --repl --dry-run` before running `dnx 2dog add --repl`.
+
+Run one of these commands from the project directory. Substitute the host
+project's path for `MyGame.repl` and choose a unique pipe name.
+
+To share an editor with the user, launch it through the REPL host.
 
 ```bash
-# Share a Godot editor with the user
 dotnet run --project MyGame.repl -c Editor -- --editor --repl-listen mygame-editor
-# Show an empty game window and watch C# edits
+```
+
+To open an empty game window and watch for C# changes, run this instead.
+Omit `--repl-empty` to load the project's main scene at startup.
+
+```bash
 dotnet watch --project MyGame.repl run -- --repl-empty --repl-listen mygame-lab
 ```
 
-Omit `--repl-empty` to run the configured main scene. With an empty root,
-use `tree.ChangeSceneToFile("res://main.tscn")` to start the game later.
-An editor started outside a REPL host has no REPL pipe.
+Leave the host running. In a second terminal, check `2dog repl hosts --json`
+for the new pipe before connecting.
 
-## The globals
+## Find the node you want to change
 
-| Name | What it is |
+| Where you're working | What to enter |
 | --- | --- |
-| `tree` | The `SceneTree`. There is no `GetTree()` at the top level. |
-| `root` | The root `Window`. |
-| `scene` | The current game scene. |
-| `here` | The node selected with `cd`; `$` paths start here. |
-| `world`, `worlds` | Scratch worlds in windows of their own, beside the game. |
-| `ct` | Cancellation for the running submission; pass it to waits. |
-| `engine` | The 2dog `Engine`. |
+| Editor with a scene tab open | `cd EditorInterface.Singleton.GetEditedSceneRoot()` |
+| Game with a scene loaded | `cd scene` |
+| Empty game or root window | `cd /` |
 
-`System`, `System.Linq`, `System.Collections.Generic`, `System.Threading`,
-`System.Threading.Tasks` and `Godot` are imported. `Timer` means `Godot.Timer`.
+In the editor, repeat the selection when you switch tabs. In an empty game,
+`tree.ChangeSceneToFile("res://main.tscn")` starts the scene. Wait for it to
+load before you run `cd scene`.
 
-## Nodes
+Check `pwd` and `ls -d 1` before editing. The selected node is `here`.
+If it leaves the tree, the selection returns to `root`. Use `cd ..` to go
+up one level or `cd /root/Main` to select a node by its full path.
 
-- `$Player` is the node `Player` below `here`, typed as its live class, so
-  `$Player.Velocity` compiles. `$/root/Main/Player` is absolute and
-  `$["My Node"]` takes spaces and punctuation.
-- `$Name` does not search the tree: use `ls` to find paths.
-- `ls`, `ls $Enemies`, `ls -d 1` (one level), `ls /root/Main`.
-- `cd $Main`, `cd /root/Main`, `cd ..`, `cd /`, `pwd`.
-- `rm $Enemy` frees a node; `cp $A $Parent` duplicates; `mv $A $Parent` moves;
-  `mv $A "NewName"` renames.
-- Values print as C# literals; nodes print as `<Area2D> /root/Main/Player`.
+`$Player` finds a child named `Player` under `here`. Paths are case-sensitive.
+Use `$["My Node"]` for names with spaces and `$/root/Main/Player` for an
+absolute path. The REPL infers the node's C# type, so you can read properties
+such as `$Player.Position` directly.
 
-## Submissions and timing
+Agree on which nodes you can change. `cp $A $Parent` duplicates a subtree,
+`mv $A $Parent` moves it, and `mv $A "NewName"` renames it. `rm $A` frees
+the node and its descendants. Never free `root` or the main scene.
 
-- Consecutive C# statements in one call join into one submission: it compiles
-  once, runs without frames in between, and runs not at all on a compile error.
-- A line without a trailing semicolon ends a submission and prints its value.
-- Node commands (`cd`, `ls`, ...) and `:` lines are submissions of their own;
-  frames may pass between submissions.
-- `#load "file.csx"` runs a whole file as one submission.
-- Wait for frames with `await tree.ToSignal(tree, SceneTree.SignalName.ProcessFrame);`
-  and pass `ct` to `Task.Delay`.
-- Every session shares the engine thread. A long synchronous loop freezes the
-  game for everyone: keep each call short. Loops check `ct`, so a timeout stops
-  them; `await tree.ToSignal(...)` cannot be cancelled and keeps running after a
-  timeout, with your session busy until it ends. Check `2dog repl sessions
-  --pipe PIPE` and inspect the result before retrying a change.
+## Compare two copies of a scene
 
-## Compare two windows
-
-Use the same pipe and session throughout. Replace the scene and node paths.
-Check `worlds.Names` before creating windows. To use different names, call
-`worlds.Compare("res://main.tscn", "before", "after");`.
+On a windowed host, `worlds.Compare` opens two copies side by side. Replace
+`res://main.tscn` with your scene path. If `worlds.Names` already includes
+`left` or `right`, pass two unused names after the path and use those names
+below.
 
 ```bash
-2dog repl exec --pipe PIPE -s NAME --timeout 30 'worlds.Compare("res://main.tscn");'
-2dog repl exec --pipe PIPE -s NAME --timeout 30 'cd worlds["right"].Scene'
-2dog repl exec --pipe PIPE -s NAME --timeout 30 '$Player.Position += Vector2.Right * 10;'
+2dog repl exec --pipe mygame-lab -s compare --timeout 30 'worlds.Compare("res://main.tscn");'
+2dog repl exec --pipe mygame-lab -s compare --timeout 30 'cd worlds["right"].Scene'
+2dog repl exec --pipe mygame-lab -s compare --timeout 30 'ls -d 1'
 ```
 
-The windows are named `left` and `right`. Each has its own physics worlds.
-Duplicate a shared material before editing it for just one side. Use
-`worlds["left"].Scene` to inspect the baseline. `scene` still means the game.
-For local input, send events directly to the target viewport. For example,
-send a space key press and release to the right window's input handlers.
+If the right scene has a 2D child named `Player`, move it ten pixels and
+print the displacement. In Bash, pass several lines to `exec` with a quoted
+heredoc. This also keeps Git Bash from converting paths like `/root/Main`
+to Windows paths.
+
+```bash
+2dog repl exec --pipe mygame-lab -s compare --timeout 30 - <<'EOF'
+var start = $Player.Position;
+$Player.Position += Vector2.Right * 10;
+$Player.Position - start
+EOF
+```
+
+The left copy keeps its original player position. Each window has its own
+physics simulation, but both use the same singletons and cached resources.
+To edit a material on one side, duplicate it and assign the copy first.
+
+Use `worlds["left"].Scene` to inspect the other copy. The variable `scene`
+still refers to the game's current scene.
+
+## Send input to one window
+
+Send a press and release to the right window's input handlers through its
+viewport. Use `root` for the main window. For pointer events, the second
+argument to `PushInput` tells Godot the coordinates are local to the viewport.
 
 ```csharp
 var target = worlds["right"].Viewport;
@@ -117,98 +121,126 @@ target.PushInput(new InputEventKey { Keycode = Key.Space, Pressed = true }, true
 target.PushInput(new InputEventKey { Keycode = Key.Space, Pressed = false }, true);
 ```
 
-Use `root` for the main window. The second argument selects local coordinates
-for pointer events. Global `Input` polling is separate from viewport events.
+Code that polls `Input` reads global state. `Input.ActionPress` affects all
+windows. If you need it, release the action in a `finally` block.
 
-## Reload edits
+## Capture a frame or record a movie
 
-- After saving a resource, call `reload("res://material.tres");`. The cache
-  is shared. Reimport changed source assets in the editor first.
-- After editing a scene, run `worlds["right"].Reload();` and repeat `cd`.
-  This replaces the right instance. Old references to its nodes expire.
-- For GDScript use `reload("res://player.gd");` to keep instance state.
-- For C# run the Debug host under `dotnet watch` as above. Check `hotReload`
-  in the host listing, edit a method body, wait for the watcher's confirmation
-  and verify behavior on the live node. Unsupported edits can require a
-  process restart. Recheck the PID and session list before continuing.
-
-## Behavior that runs every frame
-
-To try behavior without editing a compiled script, use C# events.
-
-```csharp
-var step = Callable.From(() => { $Player.Position += Vector2.Right; });
-tree.Connect(SceneTree.SignalName.ProcessFrame, step);   // runs every frame
-$Player.SetMeta("step", step);
-```
-
-- Handlers keep running after your call, and today also after `:reset` and
-  `2dog repl close`. Keep a way to remove them, as above: the `Callable` in
-  node metadata lets any session run `tree.Disconnect(SceneTree.SignalName.ProcessFrame,
-  $Player.GetMeta("step").AsCallable())`. C# events (`tree.ProcessFrame += ...`)
-  work too, but only the delegate you added removes them again.
-- Look nodes up by path inside handlers, or check `GodotObject.IsInstanceValid`:
-  someone may replace the node you captured.
-- Read tunable values from metadata (`$Player.GetMeta("speed").AsSingle()`),
-  so anyone can change them live without re-sending the handler.
-- Exceptions and prints from handlers do not come back to `exec`; they go to
-  the host's console and to Godot's log at
-  `OS.GetUserDataDir() + "/logs/godot.log"`.
-
-## Sharing the game
-
-- Session variables are private. Share state through nodes and their
-  metadata (`SetMeta`, `GetMeta`); a `Callable` in metadata can be called from
-  any session.
-- Agree on node paths first and only change nodes you own.
-- Never close another session or free `root` or the main scene.
-- `Input.ActionPress` is global. Release what you press in a `finally`.
-
-```csharp
-try { Input.ActionPress("ui_left"); for (var i = 0; i < 10; i++) await tree.ToSignal(tree, SceneTree.SignalName.ProcessFrame); }
-finally { Input.ActionRelease("ui_left"); }
-```
-
-## Capture frames and movies
-
-Use a windowed host. Run these as separate submissions. Each waits for a
-draw and returns an absolute host path. Choose a fresh directory per take.
+On a windowed host, run the following expressions separately. The first
+saves the next frame from the main window. The second saves 120 frames
+from the right window as numbered PNGs starting at `000000.png`. Use a new
+directory for each take.
 
 ```csharp
 await capture(root, "user://shot.png")
 await capture(worlds["right"].Viewport, "user://take01", 120)
 ```
 
-Open the PNG to inspect it. For a silent movie, use the returned directory
-in place of TAKE. The frame rate sets playback speed.
+Each call prints the absolute path on the host. To make a silent movie,
+replace `TAKE` with the directory the second call printed. At 30 frames per
+second, the 120 frames play for four seconds.
 
 ```bash
 ffmpeg -framerate 30 -i "TAKE/%06d.png" -pix_fmt yuv420p take01.mp4
 ```
 
-## Finish or diagnose a host
+## Reload a scene, resource, or script
 
-Close just your session with `2dog repl close NAME --pipe PIPE` when its
-windows are no longer needed. Only with the user's authorization, use
-`2dog repl restart --pipe PIPE` to restart Godot or `2dog repl quit --pipe PIPE`
-to stop it. Both discard everyone's sessions and unsaved work. Restart keeps
-the .NET process. Wait for a new `listeningSince` before reconnecting.
+- To load a saved scene into the right window, run `worlds["right"].Reload();`.
+  This replaces its nodes. Run `cd worlds["right"].Scene` again and look up
+  any nodes you saved in variables. The left instance stays open.
+- To update a material wherever the host uses it, run
+  `reload("res://material.tres");`. If you changed a source asset, reimport
+  it in the editor first.
+- To reload GDScript and keep the state of existing instances, run
+  `reload("res://player.gd");`.
+- For C#, start the Debug host with `dotnet watch` as shown above. Check
+  `hotReload` in the host listing for runtime support. After editing a method
+  body, wait for the watcher to confirm the update and try the method on a
+  running node. If the edit requires a process restart, check the pipe, PID,
+  and sessions again before continuing.
 
-If asked for a memory dump, confirm the PID with `2dog repl hosts --json`
-and run `dotnet-dump collect -p PID --type Full -o PATH` before quitting.
-Dumps can contain secrets. Keep them private.
+## Run C# from a script
 
-## Shell notes
+Pass C# to `exec` as a quoted argument or on standard input. If the code
+starts with a minus sign, put `--` before it. Use `#load "file.csx"` to run
+a local file as one submission.
 
-- Quote code in single quotes, or pass it on stdin with `-` and a quoted
-  heredoc (`<<'EOF'`).
-- Git Bash on Windows turns `/root/Main` arguments into Windows paths: set
-  `MSYS_NO_PATHCONV=1`, or use a heredoc.
+Consecutive statements compile together and run without a frame between
+them. A line without a trailing semicolon ends the submission and prints
+its value, as in the displacement example. If compilation fails, no code
+in that submission runs. Node commands and commands starting with `:` run
+separately. Frames can pass between submissions.
 
-```bash
-2dog repl exec --pipe PIPE -s NAME --timeout 30 - <<'EOF'
-var start = $Player.Position;
-$Player.Position += Vector2.Right * 10;
-$Player.Position - start
-EOF
+Use `tree` for the `SceneTree` and `engine` for the 2dog host. The REPL
+imports `Godot`, `System`, `System.Collections.Generic`, `System.Linq`,
+`System.Threading`, and `System.Threading.Tasks`. `Timer` means `Godot.Timer`.
+
+### Wait for a frame or handle a timeout
+
+Synchronous code blocks Godot for everyone. To let the game advance, use
+`await tree.ToSignal(tree, SceneTree.SignalName.ProcessFrame);`. Pass the
+submission's cancellation token `ct` to waits that accept it, such as
+`await Task.Delay(100, ct);`.
+
+Set `--timeout` in seconds on each call. The time includes waiting in the
+queue. A signal wait can continue after a timeout. Before retrying an edit,
+check `2dog repl sessions --pipe mygame-lab` and inspect the node to see
+whether the change took effect.
+
+For scripts, `--json` returns results, logs, and node listings as structured
+data. Add `--strict` to treat Godot errors and warnings as failures.
+
+| Exit code | Meaning |
+| --- | --- |
+| `0` | All submissions succeeded |
+| `1` | Invalid command line |
+| `2` | Host unavailable, connection lost, or request refused |
+| `3` | A submission failed. Later submissions didn't run. |
+| `124` | Request timed out |
+| `130` | Ctrl+C or session closure canceled the request |
+
+## Run code on each frame
+
+Signal handlers can keep running after `:reset` or session closure. To let
+another session disconnect a handler, store the callable on `root`
+under a unique metadata key. With the right scene selected, this moves
+its 2D player one pixel per frame.
+
+```csharp
+var player = $Player;
+var step = Callable.From(() => {
+    if (GodotObject.IsInstanceValid(player)) player.Position += Vector2.Right;
+});
+root.SetMeta("compare_step", step);
+tree.Connect(SceneTree.SignalName.ProcessFrame, step);
 ```
+
+Look in the host console or Godot's log for output and exceptions from the
+handler. Disconnect the handler and remove its metadata before reloading
+the scene or closing the session.
+
+```csharp
+tree.Disconnect(SceneTree.SignalName.ProcessFrame, root.GetMeta("compare_step").AsCallable());
+root.RemoveMeta("compare_step");
+```
+
+## Close your session or restart the host
+
+When you're done with the comparison, run
+`2dog repl close compare --pipe mygame-lab`. This closes your scratch
+windows and discards your variables. Leave other people's sessions open.
+
+If the user requests a full memory dump, confirm the PID with
+`2dog repl hosts --json` before quitting. With `dotnet-dump` installed, run
+`dotnet-dump collect -p PID --type Full -o PATH` using that PID and a private
+output path. The dump can contain secrets from any session.
+
+Get the user's permission and save work before restarting or quitting.
+Both commands discard all sessions and any unsaved changes.
+
+- `2dog repl restart --pipe mygame-lab` restarts Godot in the same .NET
+  process. Wait for `listeningSince` to change in the host listing before
+  reconnecting. Loaded assemblies and .NET static state survive.
+- `2dog repl quit --pipe mygame-lab` stops the host. If `dotnet watch` is
+  running, the next edit can start it again.
