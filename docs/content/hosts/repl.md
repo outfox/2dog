@@ -87,6 +87,63 @@ worlds["lab"].Scene.GetChildren()
 worlds.Remove("lab");
 ```
 
+### Compare two instances
+
+Open two copies of a scene side by side. Use `cd` to target the right
+instance, then change a child named `Player`. Adjust the path and node name
+to fit your project.
+
+```text
+worlds.Compare("res://main.tscn");
+cd worlds["right"].Scene
+$Player.Position += Vector2.Right * 10;
+```
+
+Relative paths now start in the right scene. The `scene` global still
+refers to the game. For window-specific input, call
+`worlds["right"].Viewport.PushInput(inputEvent, true)` with local coordinates.
+The `Input` singleton is global. Resources can be shared too. Duplicate a
+material before changing it on just one side.
+
+### Capture a window
+
+These calls wait for a rendered frame and return an absolute path. Use
+`root` for the main window or a scratch viewport for one side of a comparison.
+Capture requires a windowed host.
+
+```csharp
+await capture(root, "user://game.png")
+await capture(worlds["right"].Viewport, "user://take01", 120)
+```
+
+For multiple frames, use a fresh directory. Numbering starts at
+`000000.png`. PNG encoding can slow down the game. To make a silent movie,
+replace `TAKE` with the returned directory and choose a playback rate.
+
+```bash
+ffmpeg -framerate 30 -i "TAKE/%06d.png" -pix_fmt yuv420p take01.mp4
+```
+
+### Reload changes
+
+After saving changes on disk, use `worlds["right"].Reload();` to replace
+that instance in its existing window. Select the new nodes again with
+`cd`. External dependencies still use Godot's shared resource cache.
+
+Call `reload("res://material.tres");` to refresh a resource and its
+dependencies across the host. Reimport changed source assets in the editor
+first. For GDScript, `reload("res://player.gd");` asks Godot to keep the
+state of existing instances.
+
+For C# method edits, start the Debug host under the .NET watcher.
+
+```bash
+dotnet watch --project MyGame.repl run -- --repl-listen mygame
+```
+
+Wait for the watcher to confirm the edit and check the same live node.
+Some edits require a process restart, which clears the sessions.
+
 ## Coding Agents
 
 Start the host in one terminal and leave it running.
@@ -106,8 +163,13 @@ dnx 2dog repl exec -s agent --timeout 30 'here.GetChildren()'
 A named session keeps your variables, selection and scratch worlds.
 Run `dnx 2dog repl close agent` when you finish.
 
+To share an editor, [launch the REPL in editor mode](/configuration/repl).
+Use `cd EditorInterface.Singleton.GetEditedSceneRoot()` to select the
+current tab's scene. Repeat after changing tabs. Use `dnx 2dog repl hosts`
+to distinguish the editor from games running the same project.
+
 See [`2dog repl`](/cli/repl) for JSON output and session commands. To
-install the agent guide, use [`2dog skill`](/cli/skill). To read it in
+install the agent guide, use [`2dog skill --set 2dog-repl`](/cli/skill). To read it in
 the terminal, enter `:help agents`.
 
 For headless runs and connection options, see [REPL Configuration](/configuration/repl).

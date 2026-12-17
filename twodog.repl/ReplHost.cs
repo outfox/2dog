@@ -21,12 +21,26 @@ public static class ReplHost
     {
         var options = ReplPipeOptions.Parse(args);
         if (options.Connect is { } connect) return ReplPipeClient.RunAsync(connect).GetAwaiter().GetResult();
-        var listen = ListenName(options.Listen, Console.IsInputRedirected, Console.IsOutputRedirected);
-        return RunCore(createEngine(options.EngineArgs), token => new ReplConsole(token), listen, references);
+        var project = references.FirstOrDefault()?.GetName().Name ?? Assembly.GetEntryAssembly()?.GetName().Name;
+        var listen = ListenName(options.Listen, Console.IsInputRedirected, Console.IsOutputRedirected, project);
+        while (true)
+        {
+            var restart = false;
+            var exit = RunCore(createEngine(options.EngineArgs), token => new ReplConsole(token), listen, references,
+                options.Empty, () => restart = true);
+            if (!restart) return exit;
+        }
     }
 
-    internal static string? ListenName(string? requested, bool inputRedirected, bool outputRedirected)
-        => requested ?? (inputRedirected || outputRedirected ? null : "2dog-" + Environment.ProcessId);
+    internal static string? ListenName(string? requested, bool inputRedirected, bool outputRedirected, string? project = null)
+    {
+        if (requested is not null || inputRedirected || outputRedirected) return requested;
+        var suffix = "-" + Environment.ProcessId;
+        const string prefix = "2dog-";
+        var label = new string((project ?? "").Take(40 - prefix.Length - suffix.Length)
+            .Select(c => char.IsAsciiLetterOrDigit(c) || c is '_' or '.' ? c : '-').ToArray()).Trim('-', '.');
+        return label.Length == 0 ? "2dog" + suffix : prefix + label + suffix;
+    }
 
     /// <summary>How another terminal starts this host's client: the apphost, or dotnet with the entry assembly.</summary>
     internal static string[] ClientCommand(string? processPath, Assembly? entry)
@@ -41,7 +55,8 @@ public static class ReplHost
     internal static int Run(Engine engine, Func<CancellationToken, IReplTerminal> createTerminal, string pipeName, params Assembly[] references)
         => RunCore(engine, createTerminal, pipeName, references);
 
-    private static int RunCore(Engine engine, Func<CancellationToken, IReplTerminal> createTerminal, string? pipeName, Assembly[] references)
+    private static int RunCore(Engine engine, Func<CancellationToken, IReplTerminal> createTerminal, string? pipeName, Assembly[] references,
+        bool empty = false, Action? restart = null)
     {
         if (!RuntimeFeature.IsDynamicCodeSupported)
             throw new PlatformNotSupportedException("The C# REPL requires a JIT runtime; NativeAOT is unsupported.");
@@ -49,7 +64,7 @@ public static class ReplHost
         // types in the default load context, shared by Roslyn and Godot's scene instances.
         using (engine)
         {
-            engine.Start();
+            engine.Start(loadMainScene: !empty);
             // Let the main scene enter the tree before the first submission.
             if (!engine.Update()) return 0;
             using var dispatcher = new EngineDispatcher();
@@ -57,9 +72,9 @@ public static class ReplHost
             using var scratch = globals.worlds;
             var scenePath = engine.Tree.CurrentScene?.SceneFilePath ?? "(no game scene loaded)";
             using var lifetime = new CancellationTokenSource();
+            using var server = pipeName is null ? null : new ReplPipeServer(pipeName, engine, references, dispatcher, lifetime.Token, restart);
             var console = createTerminal(lifetime.Token);
-            using var server = pipeName is null ? null : new ReplPipeServer(pipeName, engine, references, dispatcher, lifetime.Token);
-            using var published = pipeName is null ? null : Publish(pipeName, console.Output);
+            using var published = pipeName is null ? null : Publish(pipeName, console.Output, scenePath);
             if (pipeName is not null)
                 console.Output.Message($"REPL listening on local pipe '{pipeName}'. Connect with 2dog repl, or run code with 2dog repl exec -s NAME CODE.");
             var terminal = Task.Run(() => ReadEvalPrintAsync(globals, scenePath, references, dispatcher, console, lifetime.Token,
@@ -95,16 +110,20 @@ public static class ReplHost
     }
 
     // Clients find listening hosts through these files; a stale file is ignored once its process is gone.
-    private static IDisposable? Publish(string pipeName, ReplOutput output)
+    private static IDisposable? Publish(string pipeName, ReplOutput output, string scenePath)
     {
         var path = ReplDiscovery.PathOf(pipeName);
         try
         {
             using var process = System.Diagnostics.Process.GetCurrentProcess();
             var info = new ReplHostInfo(ReplProtocol.Version, pipeName, Environment.ProcessId, new DateTimeOffset(process.StartTime),
-                Godot.ProjectSettings.GlobalizePath("res://"), ClientCommand(Environment.ProcessPath, Assembly.GetEntryAssembly()));
+                Godot.ProjectSettings.GlobalizePath("res://"), ClientCommand(Environment.ProcessPath, Assembly.GetEntryAssembly()),
+                Godot.DisplayServer.GetName(), scenePath, System.Reflection.Metadata.MetadataUpdater.IsSupported,
+                Godot.Engine.IsEditorHint(), DateTimeOffset.UtcNow);
             Directory.CreateDirectory(ReplDiscovery.Root);
-            File.WriteAllText(path, ReplProtocol.Serialize(info));
+            var temp = path + "." + Environment.ProcessId + ".tmp";
+            File.WriteAllText(temp, ReplProtocol.Serialize(info));
+            File.Move(temp, path, overwrite: true);
             return new Published(path);
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)

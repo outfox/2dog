@@ -173,11 +173,14 @@ internal static class CliTree
     public static readonly Option<string> ReplTimeout = new("--timeout")
         { HelpName = "seconds", Description = "Cancel the submission after this many seconds (exit code 124); the session survives" };
 
+    public static readonly Option<string> SkillSet = new("--set")
+        { HelpName = "name", Description = $"Choose {SkillCommand.Choices} (default 2dog-repl)" };
+
     public static readonly Option<bool> SkillClaude = new("--claude")
-        { Description = "Write .claude/skills/2dog-repl/SKILL.md for Claude Code (the default)" };
+        { Description = "Write a SKILL.md per skill under .claude/skills/ for Claude Code (the default)" };
 
     public static readonly Option<bool> SkillCodex = new("--codex")
-        { Description = "Write the guide into a marked section of AGENTS.md, which Codex and other agents read" };
+        { Description = "Write a marked section per skill in AGENTS.md for Codex and other agents" };
 
     public static readonly Option<bool> ReplStrict = new("--strict")
         { Description = "Godot errors and warnings logged by a submission fail it (exit code 3)" };
@@ -221,9 +224,12 @@ internal static class CliTree
     public static readonly Command PackList = new("list", "List a .pck's contents by size (no engine needed)");
     public static readonly Command Repl = new("repl", "Attach this terminal to a running REPL host");
     public static readonly Command ReplExec = new("exec", "Run C# and node commands in a running REPL host");
+    public static readonly Command ReplHosts = new("hosts", "List local REPL pipes, processes and projects");
+    public static readonly Command ReplRestart = new("restart", "Restart Godot and discard all sessions on --pipe NAME");
+    public static readonly Command ReplQuit = new("quit", "Shut down the host on --pipe NAME for everyone");
     public static readonly Command ReplSessions = new("sessions", "List a REPL host's named sessions");
     public static readonly Command ReplClose = new("close", "Close a named REPL session and its worlds");
-    public static readonly Command Skill = new("skill", "Write the REPL working guide where coding agents look for it");
+    public static readonly Command Skill = new("skill", "Install project and live REPL guides for coding agents");
     public static readonly Command VersionCommand = new("version", "Print tool and package versions");
     public static readonly Command HelpCommand = new("help", "Show help, for one verb when named");
     public static readonly RootCommand Root = new("2dog");
@@ -277,12 +283,12 @@ internal static class CliTree
         ReplExec.Options.Add(ReplTimeout);
         ReplExec.Options.Add(ReplStrict);
         ReplClose.Arguments.Add(ReplSessionArg);
-        foreach (var command in new[] { ReplExec, ReplSessions, ReplClose }) Repl.Subcommands.Add(command);
+        foreach (var command in new[] { ReplHosts, ReplExec, ReplSessions, ReplClose, ReplRestart, ReplQuit }) Repl.Subcommands.Add(command);
         // Never invoked (Program dispatches); without an action the parser demands an operation.
         Repl.SetAction(_ => 0);
 
         Skill.Arguments.Add(ProjectPathArg);
-        foreach (var option in new Option[] { SkillClaude, SkillCodex, DryRun }) Skill.Options.Add(option);
+        foreach (var option in new Option[] { SkillSet, SkillClaude, SkillCodex, DryRun }) Skill.Options.Add(option);
 
         foreach (var command in new[] { New, Add, Doctor, Update, Pack, Repl, Skill, VersionCommand, HelpCommand }) Root.Subcommands.Add(command);
     }

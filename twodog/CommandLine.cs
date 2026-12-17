@@ -20,13 +20,13 @@ internal enum Verb
 }
 
 /// <summary>What the repl verb does: attach a terminal, or one request.</summary>
-internal enum ReplOp { Attach, Exec, Sessions, Close }
+internal enum ReplOp { Attach, Hosts, Exec, Sessions, Close, Restart, Quit }
 
 /// <summary>The repl verb's command line.</summary>
 internal sealed record ReplOptions(ReplOp Op, string? Pipe, string? Session = null, double? Timeout = null, string? Code = null, bool Strict = false);
 
 /// <summary>The skill verb: which agents to write the guide for, and where.</summary>
-internal sealed record SkillOptions(bool Claude, bool Codex, string? Path, bool DryRun);
+internal sealed record SkillOptions(AgentSkill[] Skills, bool Claude, bool Codex, string? Path, bool DryRun);
 
 /// <summary>A host asked for on the command line; a null folder means "pick one".</summary>
 internal sealed record HostRequest(HostKind Kind, string? Folder);
@@ -140,7 +140,8 @@ internal static class CommandLine
                 cmd.Repl = ReadReplOptions(result, result.CommandResult.Command);
                 break;
             case Verb.Skill:
-                cmd.Skill = new SkillOptions(result.GetValue(CliTree.SkillClaude), result.GetValue(CliTree.SkillCodex),
+                cmd.Skill = new SkillOptions(SkillCommand.Select(result.GetValue(CliTree.SkillSet)),
+                    result.GetValue(CliTree.SkillClaude), result.GetValue(CliTree.SkillCodex),
                     result.GetValue(CliTree.ProjectPathArg), result.GetValue(CliTree.DryRun));
                 break;
             case Verb.Help:
@@ -247,7 +248,8 @@ internal static class CommandLine
         if (at == CliTree.PackList) return new UsageException("2dog pack list takes one .pck file", verb);
         if (at == CliTree.Repl)
             return new UsageException($"unknown repl operation '{token}' (supported: {ReplOperations}); code runs with '2dog repl exec'", verb);
-        if (at == CliTree.ReplSessions) return new UsageException("2dog repl sessions takes no arguments", verb);
+        if (at == CliTree.ReplSessions || at == CliTree.ReplHosts || at == CliTree.ReplQuit || at == CliTree.ReplRestart)
+            return new UsageException($"2dog repl {at.Name} takes no arguments", verb);
         if (at == CliTree.ReplClose) return new UsageException("2dog repl close takes one session name", verb);
         if (at == CliTree.HelpCommand) return new UsageException("2dog help takes at most one verb", verb);
         return new UsageException($"unexpected argument '{token}'", verb);
@@ -282,6 +284,12 @@ internal static class CommandLine
         var pipe = result.GetValue(CliTree.ReplPipe);
         if (pipe is not null && !ReplDiscovery.IsValidName(pipe))
             throw new UsageException($"'{pipe}' is not a REPL pipe name (letters, digits, '-', '_' and '.')", Verb.Repl);
+        if (command == CliTree.ReplHosts) return new ReplOptions(ReplOp.Hosts, pipe);
+        if (command == CliTree.ReplQuit || command == CliTree.ReplRestart)
+        {
+            if (pipe is null) throw new UsageException($"2dog repl {command.Name} requires --pipe NAME (see '2dog repl hosts')", Verb.Repl);
+            return new ReplOptions(command == CliTree.ReplQuit ? ReplOp.Quit : ReplOp.Restart, pipe);
+        }
         if (command == CliTree.ReplSessions) return new ReplOptions(ReplOp.Sessions, pipe);
         if (command == CliTree.ReplClose) return new ReplOptions(ReplOp.Close, pipe, result.GetValue(CliTree.ReplSessionArg));
         if (command != CliTree.ReplExec)

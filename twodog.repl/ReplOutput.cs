@@ -125,6 +125,11 @@ internal sealed class ReplOutput(TextWriter output, TextWriter error, bool color
         Example("worlds[\"lab\"].Scene.GetChildren()");
         Example("worlds.Names  // names belong to this session");
         Example("worlds.Remove(\"lab\");");
+        Example("worlds.Compare(\"res://other_scene.tscn\");");
+        Example("cd worlds[\"right\"].Scene");
+        Example("await capture(worlds[\"right\"].Viewport, \"user://right.png\")");
+        Example("worlds[\"right\"].Reload();");
+        Example("reload(\"res://material.tres\");");
         output.WriteLine("  Independent 2D/3D worlds in a separate window. The SceneTree and singletons are shared.");
         output.WriteLine("  Tab completes eligible res:// paths in resource strings; scene calls offer scenes.");
         output.WriteLine();

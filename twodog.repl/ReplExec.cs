@@ -20,7 +20,7 @@ internal sealed class ReplExecSession : IDisposable
     {
         Name = name;
         lifetime = CancellationTokenSource.CreateLinkedTokenSource(stopped);
-        Globals = new ReplGlobals(engine);
+        Globals = new ReplGlobals(engine, name);
         Session = new ReplSession(Globals, AppDomain.CurrentDomain.GetAssemblies().Concat(references), dispatcher);
         Work = new ReplWorkQueue(lifetime.Token);
     }
@@ -85,7 +85,8 @@ internal sealed class ReplExecSession : IDisposable
 }
 
 // Serves one request per connection: a JSON request line in, JSON event lines out, ending with "done".
-internal sealed class ReplExecHost(Engine engine, Assembly[] references, EngineDispatcher dispatcher, CancellationToken stopped) : IDisposable
+internal sealed class ReplExecHost(Engine engine, Assembly[] references, EngineDispatcher dispatcher, CancellationToken stopped,
+    Action? restart) : IDisposable
 {
     private readonly ConcurrentDictionary<string, Lazy<ReplExecSession>> named = new(StringComparer.Ordinal);
     // Names whose close is still waiting for work to stop; a request for one fails rather than reopening it.
@@ -126,6 +127,19 @@ internal sealed class ReplExecHost(Engine engine, Assembly[] references, EngineD
         {
             switch (request.Op)
             {
+                case ReplOps.Restart:
+                case ReplOps.Quit:
+                    if (request.Op == ReplOps.Restart && restart is null) { Fail("this host cannot restart"); break; }
+                    Send(new(ReplEvents.Done, Status: ReplStatus.Ok));
+                    // Finish writing the acknowledgement before engine shutdown cancels every connection.
+                    await output.DisposeAsync().ConfigureAwait(false);
+                    await dispatcher.InvokeAsync(() =>
+                    {
+                        if (request.Op == ReplOps.Restart) restart!();
+                        engine.RequestQuit();
+                        return Task.FromResult(true);
+                    }, stopped).ConfigureAwait(false);
+                    break;
                 case ReplOps.Exec: await ExecAsync(request, Send, Fail, active.Token).ConfigureAwait(false); break;
                 case ReplOps.Sessions:
                     Send(new(ReplEvents.Sessions, Sessions: await DescribeAsync(active.Token).ConfigureAwait(false)));

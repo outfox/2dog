@@ -61,8 +61,10 @@ Run it again to add more hosts; existing ones are left alone. The
 | `2dog pack list <file.pck>` | List a `.pck`'s contents by size (no engine involved) |
 | `2dog repl` | Attach this terminal to a running REPL host (`dotnet run --project MyGame.repl`) |
 | `2dog repl exec [code]` | Run C# and node commands in a running REPL host; prints values, exits nonzero on failure |
+| `2dog repl hosts [--json]` | List local REPL pipes, PIDs and projects |
+| `2dog repl restart --pipe <name>`, `2dog repl quit --pipe <name>` | Restart Godot or stop the host, closing all sessions |
 | `2dog repl sessions`, `2dog repl close <session>` | List a REPL host's named sessions, close one |
-| `2dog skill [path]` | Write the REPL working guide for coding agents: `--claude` (default, `.claude/skills/2dog-repl/SKILL.md`), `--codex` (a section of `AGENTS.md`) |
+| `2dog skill [path]` | Install guides for project setup, builds and tests or for working in a live Godot editor or game |
 | `2dog version` | Print the tool and package versions |
 | `2dog help [verb]` | Usage, or the help for one verb |
 
@@ -88,6 +90,7 @@ Run it again to add more hosts; existing ones are left alone. The
 | `--allow-dirty` | `update`: proceed with uncommitted git changes |
 | `--fix`, `--fix-all`, `--build [target]`, `-c, --configuration <Cfg>`, `--log <file>`, `--ignore <id>`, `--strict`, `--offline`, `--list-checks` | `doctor` options; see `2dog doctor --help` |
 | `-s, --session <name>`, `--timeout <seconds>`, `--strict`, `--pipe <name>` | `repl exec` options: a named session that keeps its state, a time limit, failing on logged Godot errors, and which host to use; see `2dog repl --help` |
+| `--set <name>`, `--claude`, `--codex` | `skill` installs `2dog`, `2dog-repl` (default) or `all`. Claude Code gets a file per skill under `.claude/skills/` by default. Codex gets a marked section per skill in `AGENTS.md`. Combine both flags to write both formats. |
 | `--json`, `-q, --quiet`, `--plain`, `--no-color`, `--accessible`, `-v, --verbose` | Output modes: machine-readable, terse, no styling, screen-reader friendly, extra detail |
 | `-h, --help`, `--version` | Help (per verb after a verb), versions |
 

@@ -18,9 +18,12 @@ dnx 2dog repl exec 'root.GetChildren()'
 
 ```bash
 2dog repl [--pipe <name>]                         # attach this terminal
+2dog repl hosts [--json] [--pipe <name>]         # list local hosts
 2dog repl exec [code] [options]                   # run code and exit
 2dog repl sessions [--pipe <name>]                # list named sessions
 2dog repl close <session> [--pipe <name>]         # cancel work and close worlds
+2dog repl restart --pipe <name>                   # restart Godot for everyone
+2dog repl quit --pipe <name>                      # stop the whole host
 ```
 
 | Argument | Description |
@@ -39,10 +42,16 @@ dnx 2dog repl exec 'root.GetChildren()'
 | `--json` | Structured output with per-submission `results`, top-level `errors`, logs, and node `tree` (`name`, `type`, `children`, `hidden`) |
 
 You can use [global options](/dnx-2dog#global-options) with `repl`.
-For JSON output, choose `exec`, `sessions` or `close`. An interactive
-prompt doesn't support `--json`.
+All operations support `--json` except the interactive prompt.
 
 ## Finding the host
+
+Run `dnx 2dog repl hosts --json` before connecting. Each entry under
+`repl.hosts` identifies a pipe, PID, project, process start time and
+protocol. New hosts also report `editor`, `display`, `initialScene`,
+`hotReload` (runtime support for applying .NET updates) and `listeningSince`.
+An empty list is a successful result. Listing uses local discovery files
+and works even if a submission blocks the game.
 
 A host started in a terminal listens automatically. If a script closes
 standard input, keep the host running by naming its pipe at startup.
@@ -55,6 +64,28 @@ In another terminal, run `dnx 2dog repl --pipe mygame` to connect.
 If you omit `--pipe`, the tool selects the host for the current project
 or the sole running host. Specify the [pipe name](/configuration/repl#local-connections)
 when several hosts match.
+
+### Restart, stop or collect a dump
+
+Save work and coordinate with other users first. Both operations require
+an explicit pipe and discard every session and scratch world.
+
+```bash
+dnx 2dog repl restart --pipe mygame
+dnx 2dog repl hosts --pipe mygame --json
+dnx 2dog repl quit --pipe mygame
+```
+
+The reply acknowledges the request. Restart creates a new Godot instance
+with the same arguments, process and pipe name. Wait for `listeningSince`
+to change before sending more code. .NET static state and loaded assemblies
+survive. Relaunch the process for a clean .NET runtime. If you launched
+with `dotnet watch`, quit stops the host and the watcher can start it again
+on the next edit.
+
+For a full process dump, use the PID from `hosts` before quitting. With
+`dotnet-dump` installed, run `dotnet-dump collect -p PID --type Full -o PATH`.
+The dump can include private data from every session.
 
 ## Execution, sessions, and exit codes
 

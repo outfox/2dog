@@ -177,9 +177,11 @@ task finishes without an `Exited` event.
 
 ```csharp
 public GodotInstance Start()
+public GodotInstance Start(bool loadMainScene)
 ```
 
-Starts Godot and loads `run/main_scene`. The returned
+Starts Godot and loads `run/main_scene` by default. Call
+`Start(loadMainScene: false)` to supply scenes yourself. The returned
 [`GodotInstance`](/api/godot-instance) belongs to `Engine`. Don't dispose
 the handle yourself.
 

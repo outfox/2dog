@@ -51,7 +51,7 @@ During interactive setup, the tool prompts before migrating `.sln` to
 | [`2dog update`](/cli/update) | Align the project's 2dog packages with this tool's versions |
 | [`2dog pack`](/cli/pack) | Inspect exported `.pck` files |
 | [`2dog repl`](/cli/repl) | Attach to a running REPL host or execute code from scripts and agents |
-| [`2dog skill`](/cli/skill) | Write the REPL working guide for coding agents |
+| [`2dog skill`](/cli/skill) | Install the project guide, live REPL guide or both with `--set` |
 | [`2dog version`](/cli/version) | Print tool and package versions |
 | [`2dog help`](/cli/help) | Show usage or help for one verb |
 

@@ -25,7 +25,7 @@ internal static class ReplProtocol
 
 internal static class ReplOps
 {
-    internal const string Exec = "exec", Sessions = "sessions", Close = "close";
+    internal const string Exec = "exec", Sessions = "sessions", Close = "close", Restart = "restart", Quit = "quit";
 }
 
 internal static class ReplEvents
@@ -51,7 +51,8 @@ internal sealed record ReplTreeNode(string Name, string Type, ReplTreeNode[]? Ch
 internal sealed record ReplSessionInfo(string Name, string Mode, string? Scope, string[]? Worlds, bool Busy, double IdleSeconds);
 
 /// <summary>A listening host, published so clients find it without knowing its pipe name.</summary>
-internal sealed record ReplHostInfo(int Protocol, string Pipe, int Pid, DateTimeOffset Started, string Project, string[] Client);
+internal sealed record ReplHostInfo(int Protocol, string Pipe, int Pid, DateTimeOffset Started, string Project, string[] Client,
+    string? Display = null, string? InitialScene = null, bool? HotReload = null, bool? Editor = null, DateTimeOffset? ListeningSince = null);
 
 internal static class ReplDiscovery
 {

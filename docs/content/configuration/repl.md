@@ -8,10 +8,15 @@ tagline: "Connect another terminal to your running game."
 
 To use editor APIs at the C# prompt, run the REPL host in `Editor`.
 This loads the editor engine without opening the Godot editor.
+Add `--editor` to share an actual editor window with connected clients.
+Use `--repl-empty` in game mode to open a window without running the
+project's main scene.
 To run without a game window, pass `--headless` after `--`.
 
 ```bash
 dotnet run --project MyGame.repl -c Editor
+dotnet run --project MyGame.repl -c Editor -- --editor --repl-listen mygame-editor
+dotnet run --project MyGame.repl -- --repl-empty --repl-listen mygame-lab
 dotnet run --project MyGame.repl -- --headless
 ```
 
@@ -35,13 +40,17 @@ dotnet run --project MyGame.repl -- --repl-listen mygame
 In a second terminal, attach to the same pipe with
 [`dnx 2dog repl --pipe mygame`](/cli/repl).
 
-Pass at most one connection option. Other arguments after `--` go to Godot
-when starting an engine.
+Terminal hosts default to `2dog-<game assembly>-<pid>`. Names are limited
+to 40 ASCII letters, digits, hyphens, underscores and dots. The host
+shortens and sanitizes the automatic label, keeping the PID. An explicit
+name must be free. Use [`2dog repl hosts`](/cli/repl#finding-the-host)
+to check. Choose either listen or connect. Other arguments go to Godot.
 
 | Host option | Behavior |
 | --- | --- |
 | `--repl-listen NAME` | Accept sessions over a local named pipe; stay alive after stdin closes |
 | `--repl-connect NAME` | Connect to a listening host without starting another engine (5s timeout; no Godot args) |
+| `--repl-empty` | Skip main scene startup. Combine with `--repl-listen` for a scripted launch. |
 
 ### What a session shares
 

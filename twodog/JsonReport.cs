@@ -83,15 +83,19 @@ internal sealed record ReportPack(string Path, uint FormatVersion, string Godot,
 
 internal sealed record ReportPackEntry(string Path, ulong Size);
 
-internal sealed class ReportRepl(string pipe, string project)
+internal sealed class ReportRepl(string? pipe = null, string? project = null)
 {
-    public string Pipe { get; } = pipe;
-    public string Project { get; } = project;
+    public string? Pipe { get; } = pipe;
+    public string? Project { get; } = project;
+    public List<ReportReplHost>? Hosts { get; set; }
     public string? Session { get; set; }
     public string? Status { get; set; }
     public List<ReportReplResult>? Results { get; set; }
     public List<twodog.cli.Repl.ReplSessionInfo>? Sessions { get; set; }
 }
+
+internal sealed record ReportReplHost(string Pipe, int Pid, DateTimeOffset Started, string Project, int Protocol,
+    string? Display, string? InitialScene, bool? HotReload, bool? Editor, DateTimeOffset? ListeningSince);
 
 /// <summary>One submission: its value or error, and what it printed through Console and Godot's log. A listing also
 /// carries its nodes as a tree.</summary>

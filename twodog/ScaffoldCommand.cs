@@ -383,16 +383,16 @@ internal static class ScaffoldCommand
         IReadOnlyList<HostSpec> newHosts)
     {
         if (newHosts.All(h => h.Kind != HostKind.Repl)) return;
-        var target = Path.Combine(projectDir, SkillCommand.SkillFile);
+        var target = Path.Combine(projectDir, SkillCommand.Repl.SkillFile);
         if (File.Exists(target) && !options.Force)
         {
-            skipped.Add(SkillCommand.SkillFile);
+            skipped.Add(SkillCommand.Repl.SkillFile);
             return;
         }
-        plan.Add(new PlannedAction($"create {SkillCommand.SkillFile}", ActionKind.CreateFile, () =>
+        plan.Add(new PlannedAction($"create {SkillCommand.Repl.SkillFile}", ActionKind.CreateFile, () =>
         {
             Directory.CreateDirectory(Path.GetDirectoryName(target)!);
-            File.WriteAllText(target, SkillCommand.Skill);
+            File.WriteAllText(target, SkillCommand.Repl.Skill);
         }));
     }
 

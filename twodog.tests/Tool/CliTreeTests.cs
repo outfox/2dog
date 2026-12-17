@@ -17,9 +17,10 @@ public class CliTreeTests
             foreach (var option in CliTree.OptionsOf(path).Where(o => o != CliTree.Pin && o != CliTree.To))
             foreach (var spelling in CliTree.NamesOf(option))
             {
-                var args = PathTo(command).Concat(ArgsFor(command)).Append(spelling)
+                var args = PathTo(command).Concat(ArgsFor(command, option)).Append(spelling)
                     .Concat(option.ValueType == typeof(bool) || CliTree.HostKindOf(option) != null ? []
-                        : [option == CliTree.ReplTimeout ? "1" : option == CliTree.DotNetVersion ? "11" : "value"])
+                        : [option == CliTree.ReplTimeout ? "1" : option == CliTree.DotNetVersion ? "11"
+                            : option == CliTree.SkillSet ? "2dog" : "value"])
                     .ToArray();
                 var parsed = CommandLine.Parse(args);
                 var expected = option == CliTree.HelpOption ? Verb.Help
@@ -35,8 +36,12 @@ public class CliTreeTests
             ? [.. PathTo(parent), command.Name]
             : [command.Name];
 
-    private static string[] ArgsFor(Command command) =>
-        command == CliTree.PackList ? ["some.pck"] : command == CliTree.ReplClose ? ["agent"] : [];
+    private static string[] ArgsFor(Command command, Option option)
+    {
+        if ((command == CliTree.ReplRestart || command == CliTree.ReplQuit) && option != CliTree.ReplPipe)
+            return ["--pipe", "game"];
+        return command == CliTree.PackList ? ["some.pck"] : command == CliTree.ReplClose ? ["agent"] : [];
+    }
 
     [Theory]
     [InlineData("new", "--rename", "X")]

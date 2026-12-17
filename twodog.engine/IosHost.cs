@@ -6,7 +6,7 @@ namespace twodog;
 /// <summary>Registers the running .NET runtime with the statically linked Godot engine of an iOS app.</summary>
 /// <remarks>
 /// Experimental. Godot's view controller (from the 2dog.ios package) owns the display link, input and lifecycle;
-/// do not call <see cref="Engine.Start"/> on iOS. Call <see cref="Register"/> before the engine is created.
+/// do not call <see cref="Engine.Start()"/> on iOS. Call <see cref="Register"/> before the engine is created.
 /// </remarks>
 [SupportedOSPlatform("ios")]
 public static class IosHost

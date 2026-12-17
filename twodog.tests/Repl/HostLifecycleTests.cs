@@ -289,6 +289,45 @@ public class HostLifecycleTests
     }
 
     [Fact]
+    public async Task EmptyHostCanBounceOnTheSamePipeWithFreshSessions()
+    {
+        Assert.SkipUnless(Console.IsInputRedirected && Console.IsOutputRedirected, "Requires redirected process streams.");
+        var pipe = ReplDiscoveryInit.PipeName();
+        var original = Console.In;
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        timeout.CancelAfter(TimeSpan.FromSeconds(45));
+        var clients = new List<Task>();
+        var file = ReplDiscovery.PathOf(pipe);
+        var starts = 0;
+        try
+        {
+            Console.SetIn(TextReader.Null);
+            Assert.Equal(0, ReplHost.Run(["--repl-listen", pipe, "--repl-empty", "--headless", "--audio-driver", "Dummy",
+                "--quit-after", "15000"], args =>
+            {
+                var first = ++starts == 1;
+                clients.Add(Task.Run(async () =>
+                {
+                    while (!File.Exists(file)) await Task.Delay(10, timeout.Token);
+                    var (_, sessions) = await ExecSessionTests.Request(pipe, new(ReplOps.Sessions), timeout.Token);
+                    Assert.Empty(Assert.Single(sessions).Sessions!);
+                    var (_, results) = await ExecSessionTests.Request(pipe, new(ReplOps.Exec, "lab", "scene == null"), timeout.Token);
+                    Assert.Equal("true", Assert.Single(results).Text);
+                    var command = first ? "restart" : "quit";
+                    var request = ToolTests.CliConsole.Run("repl", command, "--pipe", pipe);
+                    Assert.Equal(0, request.ExitCode);
+                    Assert.Contains(command, request.Stdout);
+                }, timeout.Token));
+                return new Engine("repl-bounce", Engine.ResolveProjectDir(), args);
+            }));
+            await Task.WhenAll(clients);
+            Assert.Equal(2, starts);
+            Assert.False(File.Exists(file));
+        }
+        finally { Console.SetIn(original); }
+    }
+
+    [Fact]
     public async Task ListeningHostPublishesItselfForClientsUntilItExits()
     {
         var game = typeof(showcase.CSharpTicker).Assembly;
@@ -309,9 +348,11 @@ public class HostLifecycleTests
                 Assert.Equal((ReplProtocol.Version, Environment.ProcessId), (host.Protocol, host.Pid));
                 Assert.True(twodog.cli.ReplHosts.Contains(host.Project, Engine.ResolveProjectDir()), host.Project);
                 Assert.Equal(Environment.ProcessPath, host.Client[0]);
-                // Quit after answering, so the reply cannot race the host's shutdown. The named session and
-                // its world stay open until the host closes them after its dispatcher has stopped.
-                await ExecSessionTests.Request(name, new(ReplOps.Exec, "kept", "world.Clear(); tree.CreateTimer(0.2).Timeout += () => tree.Quit();"), timeout.Token);
+                Assert.Equal("headless", host.Display);
+                Assert.NotNull(host.InitialScene);
+                await ExecSessionTests.Request(name, new(ReplOps.Exec, "kept", "world.Clear();"), timeout.Token);
+                var (done, _) = await ExecSessionTests.Request(name, new(ReplOps.Quit), timeout.Token);
+                Assert.Equal(ReplStatus.Ok, done.Status);
             }, timeout.Token);
             return terminal;
         }, name, game);

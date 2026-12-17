@@ -44,7 +44,8 @@
     </PropertyGroup>
     <ItemGroup>
         <Compile Include="../twodog.repl/ReplProtocol.cs" Link="Repl/ReplProtocol.cs"/>
-        <!-- The agent guide 2dog skill writes, the same text as the host's ':help agents'. -->
+        <EmbeddedResource Include="Agents/general-guide.md" LogicalName="twodog.general-guide.md"/>
+        <!-- The REPL guide is also the host's ':help agents'. -->
         <EmbeddedResource Include="../twodog.repl/Agents/repl-guide.md" LogicalName="twodog.repl-guide.md" Link="Repl/repl-guide.md"/>
     </ItemGroup>
 

@@ -229,7 +229,8 @@ live nodes to inspect and change alongside the main demo.
 ## Local connections
 
 A host running in a terminal also listens on a local named pipe under a
-per-process name, and publishes itself for the `2dog` tool. Attach another
+name like `2dog-MyGame-1234`. Use `2dog repl hosts --json` to find the pipe
+by project, PID and editor status. Attach another
 terminal with `2dog repl`. Scripts and coding agents run code with one
 command per call:
 
@@ -254,6 +255,14 @@ listening after its own input ends. Its own client connects by that name:
 dotnet run --project MyGame.repl -- --headless --repl-listen mygame
 dotnet run --project MyGame.repl -- --repl-connect mygame
 ```
+
+For an empty game window add `--repl-empty`. To share the editor, launch
+with `dotnet run --project MyGame.repl -c Editor -- --editor --repl-listen mygame-editor`.
+Use `worlds.Compare("res://main.tscn");` for side-by-side windows and
+`cd worlds["right"].Scene` to work on one copy. See the
+[live REPL guide](https://2dog.dev/hosts/repl) for input, capture and hot reload.
+With an explicit `--pipe NAME`, `2dog repl restart` restarts Godot in the same
+process and `2dog repl quit` stops the host. Both end all sessions.
 
 `--repl-connect` starts no engine. An attached terminal or piped connection
 has its own C# variables, imports, mode, selected node, cancellation queue and

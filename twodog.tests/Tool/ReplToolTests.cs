@@ -34,6 +34,9 @@ public class ReplCommandLineTests
     {
         Assert.Equal(new ReplOptions(ReplOp.Attach, null), CommandLine.Parse(["repl"]).Repl);
         Assert.Equal(new ReplOptions(ReplOp.Sessions, "game"), CommandLine.Parse(["repl", "--pipe", "game", "sessions"]).Repl);
+        Assert.Equal(new ReplOptions(ReplOp.Hosts, null), CommandLine.Parse(["repl", "hosts", "--json"]).Repl);
+        Assert.Equal(new ReplOptions(ReplOp.Restart, "game"), CommandLine.Parse(["repl", "restart", "--pipe", "game"]).Repl);
+        Assert.Equal(new ReplOptions(ReplOp.Quit, "game"), CommandLine.Parse(["repl", "--pipe", "game", "quit"]).Repl);
         Assert.Equal(new ReplOptions(ReplOp.Close, null, "agent"), CommandLine.Parse(["repl", "close", "agent"]).Repl);
         Assert.Equal(new ReplOptions(ReplOp.Exec, "game", "agent", 2.5, "ls $Player"),
             CommandLine.Parse(["repl", "exec", "-s", "agent", "--timeout", "2.5", "--pipe", "game", "ls", "$Player"]).Repl);
@@ -47,6 +50,9 @@ public class ReplCommandLineTests
     [InlineData("2dog repl close needs a session name", "repl", "close")]
     [InlineData("2dog repl close takes one session name", "repl", "close", "a", "b")]
     [InlineData("2dog repl sessions takes no arguments", "repl", "sessions", "a")]
+    [InlineData("requires --pipe NAME", "repl", "restart")]
+    [InlineData("requires --pipe NAME", "repl", "quit")]
+    [InlineData("takes no arguments", "repl", "hosts", "a")]
     [InlineData("'no/slash' is not a REPL pipe name", "repl", "--pipe", "no/slash")]
     [InlineData("'two words' is not a session name", "repl", "exec", "-s", "two words", "1")]
     [InlineData("--timeout takes a positive number of seconds, not 'soon'", "repl", "exec", "--timeout", "soon", "1")]
@@ -76,6 +82,7 @@ public class ReplCommandLineTests
 }
 
 [Trait("Precision", "Independent")]
+[Collection(nameof(EngineRestartCollection))]
 public class ReplHostLookupTests : IDisposable
 {
     private readonly string root = Path.Combine(Path.GetTempPath(), "2dog-repl-lookup-" + Guid.NewGuid().ToString("N"));
@@ -111,6 +118,29 @@ public class ReplHostLookupTests : IDisposable
 
         Assert.Equal([live.Pipe], ReplHosts.Running(root).Select(h => h.Pipe));
         Assert.Equal(new[] { "live.json", "nameless.json", "null.json", "torn.json" }, Directory.GetFiles(root).Select(Path.GetFileName).Order());
+    }
+
+    [Fact]
+    public void HostsListsAllProjectsWithoutSelectingOneOrStartingAClient()
+    {
+        var previous = ReplDiscovery.Root;
+        ReplDiscovery.Root = root;
+        try
+        {
+            Assert.Contains("no matching", CliConsole.Run("repl", "hosts").Stdout);
+            Publish("first", "/games/a");
+            Publish("second", "/games/a");
+            var listed = CliConsole.Run("repl", "hosts");
+            Assert.Equal(0, listed.ExitCode);
+            Assert.Contains($"first  pid {Environment.ProcessId}", listed.Stdout);
+            Assert.Contains("second", listed.Stdout);
+            var result = CliConsole.Run("repl", "hosts", "--pipe", "second", "--json");
+            var host = Assert.Single(JsonDocument.Parse(result.Stdout).RootElement.GetProperty("repl").GetProperty("hosts").EnumerateArray());
+            Assert.Equal("second", host.GetProperty("pipe").GetString());
+            Assert.Equal("/games/a", host.GetProperty("project").GetString());
+            Assert.False(host.TryGetProperty("client", out _));
+        }
+        finally { ReplDiscovery.Root = previous; }
     }
 
     [Fact]

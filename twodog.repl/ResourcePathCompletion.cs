@@ -43,7 +43,7 @@ internal static class ResourcePathCompletion
         // Scene-specific APIs accept PackedScene paths; general loaders offer every resource.
         var before = text[..(Span(text, caret)?.Start ?? caret)];
         var scenes = System.Text.RegularExpressions.Regex.IsMatch(before,
-            @"(?:\.Open\s*\(|\.ChangeSceneToFile\s*\(|\.Add\s*\([^,]*,\s*|Load\s*<\s*PackedScene\s*>\s*\()\s*@?""$",
+            @"(?:\.(?:Open|Compare|ChangeSceneToFile)\s*\(|\.Add\s*\([^,]*,\s*|Load\s*<\s*PackedScene\s*>\s*\()\s*@?""$",
             System.Text.RegularExpressions.RegexOptions.CultureInvariant);
         return resources.Where(path => !scenes || (sceneResources?.Contains(path) ??
                 (path.EndsWith(".tscn", StringComparison.OrdinalIgnoreCase) || path.EndsWith(".scn", StringComparison.OrdinalIgnoreCase))))

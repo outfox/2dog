@@ -11,6 +11,17 @@ namespace twodog.tests.ReplTests;
 public class ParallelSessionTests
 {
     [Fact]
+    public void ASecondServerCannotShareAnotherHostsPipe()
+    {
+        using var engine = new Engine("repl-duplicate", Engine.ResolveProjectDir(), "--headless", "--audio-driver", "Dummy");
+        using var dispatcher = new EngineDispatcher();
+        var name = ReplDiscoveryInit.PipeName();
+        using var server = new ReplPipeServer(name, engine, [], dispatcher, CancellationToken.None);
+        Assert.Contains(name, Assert.Throws<IOException>(() =>
+            new ReplPipeServer(name, engine, [], dispatcher, CancellationToken.None)).Message);
+    }
+
+    [Fact]
     public void ListenerCanShutDownBeforeItsFirstConnection()
     {
         using var engine = new Engine("repl-unused-listener", Engine.ResolveProjectDir(), "--headless");
@@ -545,6 +556,7 @@ public class ReplPipeOptionTests
     [InlineData("--repl-listen", "x", "--repl-listen", "x")]
     [InlineData("--repl-connect", "x", "--repl-connect", "x")]
     [InlineData("--repl-connect", "x", "--headless")]
+    [InlineData("--repl-connect", "x", "--repl-empty")]
     [InlineData("--repl-listen", "no/slashes")]
     [InlineData("--repl-connect", ".hidden")]
     [InlineData("--repl-connect", "a-pipe-name-of-41-characters-is-much-long")]
@@ -557,6 +569,10 @@ public class ReplPipeOptionTests
         Assert.Null(ReplHost.ListenName(null, inputRedirected: true, outputRedirected: false));
         Assert.Null(ReplHost.ListenName(null, inputRedirected: false, outputRedirected: true));
         Assert.Equal("2dog-" + Environment.ProcessId, ReplHost.ListenName(null, inputRedirected: false, outputRedirected: false));
+        Assert.Equal($"2dog-Space-Game-{Environment.ProcessId}", ReplHost.ListenName(null, false, false, ".Space Game"));
+        var longName = ReplHost.ListenName(null, false, false, new string('p', 80))!;
+        Assert.True(ReplDiscovery.IsValidName(longName));
+        Assert.EndsWith("-" + Environment.ProcessId, longName);
         Assert.False(ReplDiscovery.IsValidName(""));
         Assert.True(ReplDiscovery.IsValidName("my_game.repl-2"));
         Assert.True(ReplDiscovery.IsValidName(new string('p', 40)));
@@ -570,7 +586,8 @@ public class ReplPipeOptionTests
     [Fact]
     public void OnlyHostOptionsAreRemovedFromGodotArguments()
     {
-        var options = ReplPipeOptions.Parse(["--headless", "--repl-listen", "experiment", "--verbose"]);
+        var options = ReplPipeOptions.Parse(["--headless", "--repl-listen", "experiment", "--repl-empty", "--verbose"]);
+        Assert.True(options.Empty);
         Assert.Equal("experiment", options.Listen);
         Assert.Null(options.Connect);
         Assert.Equal(["--headless", "--verbose"], options.EngineArgs);

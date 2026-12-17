@@ -5,14 +5,16 @@ using System.Text;
 
 namespace twodog.Repl;
 
-internal sealed record ReplPipeOptions(string? Listen, string? Connect, string[] EngineArgs)
+internal sealed record ReplPipeOptions(string? Listen, string? Connect, string[] EngineArgs, bool Empty)
 {
     internal static ReplPipeOptions Parse(string[] args)
     {
         string? listen = null, connect = null;
+        var empty = false;
         var engineArgs = new List<string>();
         for (var i = 0; i < args.Length; i++)
         {
+            if (args[i] == "--repl-empty") { empty = true; continue; }
             if (args[i] is not ("--repl-listen" or "--repl-connect")) { engineArgs.Add(args[i]); continue; }
             var option = args[i];
             if (++i == args.Length || string.IsNullOrWhiteSpace(args[i]) || args[i].StartsWith('-'))
@@ -31,8 +33,8 @@ internal sealed record ReplPipeOptions(string? Listen, string? Connect, string[]
             }
         }
         if (listen is not null && connect is not null) throw new ArgumentException("Choose --repl-listen or --repl-connect.");
-        if (connect is not null && engineArgs.Count > 0) throw new ArgumentException("A pipe client does not accept Godot arguments.");
-        return new(listen, connect, engineArgs.ToArray());
+        if (connect is not null && (empty || engineArgs.Count > 0)) throw new ArgumentException("A pipe client does not accept host arguments.");
+        return new(listen, connect, engineArgs.ToArray(), empty);
     }
 }
 
@@ -52,20 +54,26 @@ internal sealed class ReplPipeServer : IDisposable
     private int nextId;
     private bool disposed;
 
-    internal ReplPipeServer(string name, Engine engine, Assembly[] references, EngineDispatcher dispatcher, CancellationToken lifetime)
+    internal ReplPipeServer(string name, Engine engine, Assembly[] references, EngineDispatcher dispatcher, CancellationToken lifetime,
+        Action? restart = null)
     {
         this.name = name;
         this.engine = engine;
         this.references = references;
         this.dispatcher = dispatcher;
+        NamedPipeServerStream first;
+        try { first = CreatePipe(PipeOptions.FirstPipeInstance); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            throw new IOException($"Cannot listen on REPL pipe '{name}'. Check '2dog repl hosts' or choose another --repl-listen name.", ex);
+        }
         stopped = CancellationTokenSource.CreateLinkedTokenSource(lifetime);
-        exec = new ReplExecHost(engine, references, dispatcher, stopped.Token);
-        var first = CreatePipe();
+        exec = new ReplExecHost(engine, references, dispatcher, stopped.Token, restart);
         accepting = Task.Run(() => AcceptAsync(first));
     }
 
-    private NamedPipeServerStream CreatePipe() => new(name, PipeDirection.InOut, NamedPipeServerStream.MaxAllowedServerInstances,
-        PipeTransmissionMode.Byte, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
+    private NamedPipeServerStream CreatePipe(PipeOptions options = PipeOptions.None) => new(name, PipeDirection.InOut,
+        NamedPipeServerStream.MaxAllowedServerInstances, PipeTransmissionMode.Byte, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly | options);
 
     private async Task AcceptAsync(NamedPipeServerStream pipe)
     {

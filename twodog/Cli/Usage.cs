@@ -96,7 +96,7 @@ internal static class Usage
         foreach (var line in Rows(ReplOptions.Select(OptionRow))) yield return line;
         yield return new Line("");
         yield return new Line("skill", Kind.Section);
-        foreach (var line in Rows(new Option[] { CliTree.SkillClaude, CliTree.SkillCodex }.Select(OptionRow))) yield return line;
+        foreach (var line in Rows(CliTree.Skill.Options.Where(o => o != CliTree.DryRun).Select(OptionRow))) yield return line;
         yield return new Line("");
         yield return new Line("output", Kind.Section);
         foreach (var line in Rows(CliTree.OutputOptions.Select(OptionRow))) yield return line;
@@ -190,8 +190,8 @@ internal static class Usage
                      "another. exec prints values on stdout and errors and Godot warnings on stderr; exit code 3 " +
                      "when a submission fails. Submissions run in order and stop at the first failure; " +
                      "consecutive C# statements join into one.",
-        Verb.Skill => "Writes .claude/skills/2dog-repl/SKILL.md by default, and with --codex a marked section of " +
-                      "AGENTS.md that later runs update in place. Projects created with --repl get the skill already.",
+        Verb.Skill => "Choose 2dog for project setup, builds and tests, or 2dog-repl for a live editor or game. " +
+                      "Projects created with --repl already get the Claude REPL skill. Rerun to refresh selected guides.",
         Verb.Version => "Asks nuget.org (best effort, 2.5 s) whether newer stable packages exist.",
         _ => "",
     };
@@ -282,6 +282,7 @@ internal static class Usage
             Verb.Pack => [("2dog pack list dist/MyGame.web/godot.pck", "")],
             Verb.Repl =>
             [
+                ("2dog repl hosts --json", "find the pipe for a running game"),
                 ("2dog repl", "attach this terminal"),
                 ("2dog repl exec -s agent 'cd $Main'", "a named session keeps its state"),
                 ("2dog repl exec -s agent '$Player.Position'", ""),
@@ -291,8 +292,9 @@ internal static class Usage
             ],
             Verb.Skill =>
             [
-                ("2dog skill", "for Claude Code"),
-                ("2dog skill --codex", "a section in AGENTS.md"),
+                ("2dog skill", "2dog-repl for Claude Code"),
+                ("2dog skill --set 2dog --codex", "project guide in AGENTS.md"),
+                ("2dog skill --set all --claude --codex", "both skills for both agents"),
             ],
             Verb.Version => [("2dog version", "")],
             Verb.Help => [("2dog help new", "")],

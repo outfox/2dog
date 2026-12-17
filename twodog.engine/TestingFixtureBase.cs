@@ -36,15 +36,14 @@ public abstract class FixtureBase : IDisposable
         Console.WriteLine("Godot project: " + projectPath);
         Engine = new Engine("twodog.tests", projectPath, WithLogFile(cmdLineArgs))
         {
-            CaptureErrors = true,
-            LoadMainScene = false
+            CaptureErrors = true
         };
         // NUnit runs inside testhost.exe, whose manifest is outside the test project's control.
         // Activate common-controls on the owner thread instead of relying on the host executable.
         _controlsContext = OperatingSystem.IsWindows() && !headless
             ? new WindowsControlsContext() : null;
         var context = SynchronizationContext.Current;
-        try { GodotInstance = Engine.Start(); }
+        try { GodotInstance = Engine.Start(loadMainScene: false); }
         catch
         {
             if (OperatingSystem.IsWindows()) _controlsContext?.Dispose();

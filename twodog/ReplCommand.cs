@@ -23,6 +23,19 @@ internal static class ReplCommand
 
     public static int Run(ReplOptions options, Report report)
     {
+        if (options.Op == ReplOp.Hosts)
+        {
+            var hosts = ReplHosts.Running(ReplDiscovery.Root)
+                .Where(h => options.Pipe is null || options.Pipe == h.Pipe)
+                .Select(h => new ReportReplHost(h.Pipe, h.Pid, h.Started, h.Project, h.Protocol, h.Display, h.InitialScene,
+                    h.HotReload, h.Editor, h.ListeningSince))
+                .ToList();
+            report.Repl = new ReportRepl { Hosts = hosts };
+            if (hosts.Count == 0) Out.Info("no matching REPL hosts");
+            foreach (var h in hosts)
+                Out.Plain($"{h.Pipe}  pid {h.Pid}  {h.Project}  {h.Display}  {(h.Editor == true ? "editor" : h.InitialScene)}".TrimEnd());
+            return ExitCodes.Ok;
+        }
         var host = ReplHosts.Find(options.Pipe, Environment.CurrentDirectory, ReplDiscovery.Root);
         var repl = report.Repl = new ReportRepl(host.Pipe, host.Project);
         return options.Op switch
@@ -30,8 +43,18 @@ internal static class ReplCommand
             ReplOp.Attach => Attach(host),
             ReplOp.Sessions => Sessions(host, repl),
             ReplOp.Close => Close(host, options.Session!, repl),
+            ReplOp.Restart or ReplOp.Quit => Control(host, options.Op, repl),
             _ => Exec(host, options, repl),
         };
+    }
+
+    private static int Control(ReplHostInfo host, ReplOp op, ReportRepl repl)
+    {
+        var operation = op == ReplOp.Restart ? ReplOps.Restart : ReplOps.Quit;
+        var done = Request(host, new ReplRequest(operation), null, _ => { });
+        repl.Status = done.Status;
+        Out.Plain($"requested {operation} on '{host.Pipe}'");
+        return ExitCodes.Ok;
     }
 
     private static int Attach(ReplHostInfo host)

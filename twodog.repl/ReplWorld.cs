@@ -9,6 +9,7 @@ public sealed class ReplWorld(Engine owner, string name) : IDisposable
     public ReplWorld(Engine owner) : this(owner, "default") { }
     /// <summary>The world name within its session.</summary>
     public string Name { get; } = name;
+    internal string? Session { get; init; }
     private Window? window;
     private Node? current;
 
@@ -18,14 +19,23 @@ public sealed class ReplWorld(Engine owner, string name) : IDisposable
     public Node? Scene { get { _ = owner.Tree; return GodotObject.IsInstanceValid(current) ? current : null; } }
 
     /// <summary>Loads a scene in the scratch viewport. Calls and scene code run on Godot's owner thread.</summary>
-    public Node Open(string path)
+    public Node Open(string path) => Load(path, ResourceLoader.CacheMode.Reuse);
+
+    /// <summary>Reads this scene again from disk and replaces only this instance, keeping its window.</summary>
+    public Node Reload() => Scene?.SceneFilePath is { Length: > 0 } path
+        ? Load(path, ResourceLoader.CacheMode.Ignore)
+        : throw new InvalidOperationException("Open a scene file in this world before reloading it.");
+
+    private Node Load(string path, ResourceLoader.CacheMode cache)
     {
         _ = owner.Tree;
         if (!ResourceLoader.Exists(path, "PackedScene"))
             throw new ArgumentException($"No PackedScene exists at '{path}'.", nameof(path));
-        using var packed = ResourceLoader.Load<PackedScene>(path)
+        var packed = ResourceLoader.Load<PackedScene>(path, cacheMode: cache)
             ?? throw new ArgumentException($"Could not load a PackedScene from '{path}'.", nameof(path));
-        return Replace(packed.Instantiate());
+        var instance = packed.Instantiate() ?? throw new InvalidOperationException($"Could not instantiate '{path}'.");
+        instance.SceneFilePath = path;
+        return Replace(instance);
     }
 
     /// <summary>Opens an empty scratch scene, replacing any previous scratch scene.</summary>
@@ -43,7 +53,7 @@ public sealed class ReplWorld(Engine owner, string name) : IDisposable
             window = new Window
             {
                 Visible = false, Name = Name == "default" ? "ReplWorld" : "ReplWorld_" + Name.ValidateNodeName(),
-                Title = "2dog REPL - " + Name, Size = new Vector2I(960, 640),
+                Title = "2dog REPL - " + (Session is null ? Name : $"{Session} / {Name}"), Size = new Vector2I(960, 640),
                 ForceNative = true, World2D = new World2D(), World3D = new World3D(),
             };
             window.CloseRequested += Close;

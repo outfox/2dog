@@ -12,6 +12,102 @@ namespace twodog.tests.ReplTests;
 public class ExecSessionTests
 {
     [Fact]
+    public void CompareSelectsAndReloadsOnlyTheRequestedInstance()
+    {
+        using var live = new LiveHost("repl-compare");
+        live.Run(async token =>
+        {
+            const string setup = """
+                worlds.Compare("res://tool_test.tscn");
+                var a = worlds["left"]; var b = worlds["right"];
+                var before = a.Scene; var after = b.Scene;
+                cd worlds["right"].Scene
+                here.Name = "Edited";
+                (here == after, before.Name, b.Viewport.Title, a.Viewport.FindWorld3D() != b.Viewport.FindWorld3D())
+                """;
+            var (done, events) = await Request(live.Pipe, Exec(setup, "artist"), token);
+            Assert.Equal(Cli.ReplStatus.Ok, done.Status);
+            Assert.Equal("(True, ToolNode, 2dog REPL - artist / right, True)", Results(events).Last().Text);
+            Assert.Equal("true", await Value(live.Pipe,
+                "b.Reload(); a.Scene == before && b.Scene != after && b.Scene.Name == \"ToolNode\" && here == root", "artist", token));
+            Assert.Equal("true", await Value(live.Pipe, "b.Reload() is showcase.ToolNode", "artist", token));
+            var (_, failed) = await Request(live.Pipe, Exec("worlds.Compare(\"res://tool_test.tscn\", \"new\", \"left\");", "artist"), token);
+            Assert.Contains("already exists", Results(failed).Single().Text);
+            Assert.Equal(["left", "right"], (await Sessions(live.Pipe, token)).Single().Worlds!);
+            var (_, shot) = await Request(live.Pipe, Exec("await capture(root, \"shot.png\")", "artist"), token);
+            Assert.Contains("windowed host", Results(shot).Single().Text);
+        });
+        Assert.Empty(live.Engine.Errors.Drain());
+    }
+
+    [Fact]
+    public void ViewportInputReachesOnlyTheAddressedWindow()
+    {
+        using var live = new LiveHost("repl-input");
+        using var worlds = new ReplWorlds(live.Engine);
+        var left = worlds.Add("left");
+        var right = worlds.Add("right");
+        using var script = new Godot.GDScript
+        {
+            SourceCode = "extends Node\nvar presses = 0\nfunc _input(event):\n    if event.is_pressed():\n        presses += 1\n"
+        };
+        Assert.Equal(Godot.Error.Ok, script.Reload());
+        left.Scene!.SetScript(script);
+        right.Scene!.SetScript(script);
+        left.Scene.SetProcessInput(true);
+        right.Scene.SetProcessInput(true);
+        using var key = new Godot.InputEventKey { Keycode = Godot.Key.Space, Pressed = true };
+        right.Viewport!.PushInput(key, true);
+        Assert.Equal(0, left.Scene.Get("presses").AsInt32());
+        Assert.Equal(1, right.Scene.Get("presses").AsInt32());
+        Assert.Empty(live.Engine.Errors.Drain());
+    }
+
+    [Fact]
+    public void ReloadRefreshesCachedResourcesAndExistingScriptInstances()
+    {
+        using var live = new LiveHost("repl-reload");
+        var globals = new ReplGlobals(live.Engine);
+        using var worlds = globals.worlds;
+        var prefix = "user://" + live.Pipe;
+        var script = prefix + ".gd";
+        var material = prefix + ".tres";
+        void Write(string path, string content) => File.WriteAllText(Godot.ProjectSettings.GlobalizePath(path), content);
+        try
+        {
+            Assert.Throws<ArgumentException>(() => globals.reload("res://ToolNode.cs"));
+            Assert.Throws<ArgumentException>(() => globals.reload(script));
+            Assert.Throws<InvalidOperationException>(() => globals.world.Reload());
+            globals.world.Clear();
+            Assert.Throws<InvalidOperationException>(() => globals.world.Reload());
+            Write(script, "extends RefCounted\nvar counter = 0\nfunc step():\n    counter += 1\n    return counter\n");
+            var code = Godot.ResourceLoader.Load<Godot.GDScript>(script);
+            using var instance = code.New().AsGodotObject();
+            Assert.Equal(1, instance.Call("step").AsInt32());
+            Write(script, "extends RefCounted\nvar counter = 0\nfunc step():\n    counter += 2\n    return counter\n");
+            Assert.Same(code, globals.reload(script));
+            Assert.Equal(3, instance.Call("step").AsInt32());
+            Write(script, "extends RefCounted\nfunc step(:\n");
+            Assert.Throws<InvalidOperationException>(() => globals.reload(script));
+            Assert.NotEmpty(live.Engine.Errors.Drain());
+            Assert.Equal(5, instance.Call("step").AsInt32());
+            const string header = "[gd_resource type=\"StandardMaterial3D\" format=3]\n[resource]\nroughness = ";
+            Write(material, header + "0.5\n");
+            var cached = Godot.ResourceLoader.Load<Godot.StandardMaterial3D>(material);
+            Assert.Equal(0.5f, cached.Roughness);
+            Write(material, header + "0.25\n");
+            Assert.Same(cached, globals.reload(material));
+            Assert.Equal(0.25f, cached.Roughness);
+        }
+        finally
+        {
+            File.Delete(Godot.ProjectSettings.GlobalizePath(script));
+            File.Delete(Godot.ProjectSettings.GlobalizePath(material));
+        }
+        Assert.Empty(live.Engine.Errors.Drain());
+    }
+
+    [Fact]
     public void NamedSessionsOutliveTheirConnectionsAndUnnamedRequestsStartFresh()
     {
         using var live = new LiveHost("repl-exec-sessions");
@@ -329,6 +425,7 @@ public class ExecSessionTests
             foreach (var (request, message) in new (Cli.ReplRequest, string)[]
                      {
                          (new("dance"), "unknown operation 'dance'"),
+                         (new(Cli.ReplOps.Restart), "this host cannot restart"),
                          (new(Cli.ReplOps.Close), "close needs a session name"),
                          (new(Cli.ReplOps.Exec, "../escape", "1"), "'../escape' is not a session name"),
                          (new(Cli.ReplOps.Exec, null, "1", -1), "positive number of seconds"),
@@ -401,7 +498,7 @@ internal sealed class LiveHost : IDisposable
 
     public LiveHost(string name)
     {
-        Engine = new Engine(name, Engine.ResolveProjectDir(), "--headless") { CaptureErrors = true };
+        Engine = new Engine(name, Engine.ResolveProjectDir(), "--headless", "--audio-driver", "Dummy") { CaptureErrors = true };
         Engine.Start();
         Assert.True(Engine.Update());
         Lifetime = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
