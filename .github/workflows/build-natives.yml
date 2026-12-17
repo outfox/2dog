@@ -458,9 +458,21 @@ jobs:
             libxrandr-dev \
             libwayland-dev
 
-      - name: Install Vulkan SDK (macOS)
+      # Godot links static MoltenVK. The LunarG SDK installer no longer puts it where Godot looks.
+      - name: Install static MoltenVK (macOS)
         if: matrix.platform == 'macos'
-        run: sh godot/misc/scripts/install_vulkan_sdk_macos.sh
+        env:
+          MOLTENVK_VERSION: '1.4.2'
+          MOLTENVK_SHA256: f95765a6229cb7b915990a2890ce12ebe36a730b021545d3d52ae69ce4c4024e
+        run: |
+          cd "$RUNNER_TEMP"
+          curl -fsSL --retry 3 -o MoltenVK-macos.tar \
+            "https://github.com/KhronosGroup/MoltenVK/releases/download/v$MOLTENVK_VERSION/MoltenVK-macos.tar"
+          echo "$MOLTENVK_SHA256  MoltenVK-macos.tar" | shasum -a 256 -c -
+          framework=MoltenVK/MoltenVK/static/MoltenVK.xcframework
+          tar -xf MoltenVK-macos.tar "$framework"
+          lipo "$framework/macos-arm64_x86_64/libMoltenVK.a" -verify_arch arm64
+          echo "SCONSFLAGS=vulkan_sdk_path=$PWD/$framework" >> "$GITHUB_ENV"
 
       # Web: emscripten pinned to the version the .NET browser-wasm runtime
       # pack was built with (the static libgodot.a is linked into
