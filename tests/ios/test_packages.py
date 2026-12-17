@@ -1,5 +1,6 @@
 """Pack the iOS runtime NuGets from stub archives and exercise their targets, plus the 2dog.ios host targets from
 source, without the ios workload, a Mac or a device."""
+import json
 import os
 from pathlib import Path
 import subprocess
@@ -18,6 +19,23 @@ def xml(value):
 def msbuild(project, target, cwd, timeout=60):
     return subprocess.run(["dotnet", "msbuild", str(project), f"-t:{target}", "-nologo"], cwd=cwd,
                           text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=timeout)
+
+
+class IosRuntimeSelection(unittest.TestCase):
+    def test_only_the_affected_simulator_runtime_is_pinned(self):
+        # Ask the SDK to resolve Mono without installing the Apple workload or building the app.
+        for rid in RIDS:
+            result = subprocess.run([
+                "dotnet", "msbuild", "tests/ios/host/ios-smoke.csproj", "-nologo",
+                "-p:MSBuildEnableWorkloadResolver=false", "-p:UseMonoRuntime=true", "-p:SelfContained=true",
+                f"-p:RuntimeIdentifier={rid}", "-t:ProcessFrameworkReferences", "-getItem:KnownRuntimePack,RuntimePack",
+            ], cwd=REPO, check=True, capture_output=True, text=True, timeout=60)
+            items = json.loads(result.stdout)["Items"]
+            default = next(pack["LatestRuntimeFrameworkVersion"] for pack in items["KnownRuntimePack"]
+                           if pack["TargetFramework"] == "net10.0" and pack.get("RuntimePackLabels") == "Mono")
+            expected = "10.0.15" if rid == "iossimulator-arm64" and default == "10.0.16" else default
+            versions = {pack["Identity"]: pack["NuGetPackageVersion"] for pack in items["RuntimePack"]}
+            self.assertEqual(expected, versions[f"Microsoft.NETCore.App.Runtime.Mono.{rid}"], rid)
 
 
 class IosPackages(unittest.TestCase):

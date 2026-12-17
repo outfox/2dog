@@ -1,4 +1,12 @@
 <Project>
+    <!-- codesign rejects the 182-second timestamp gap in Mono 10.0.16's libmono-component-hot_reload.dylib.
+         Pin only the affected simulator pack. A global RuntimeFrameworkVersion also changes Microsoft.iOS. -->
+    <ItemGroup Condition="'$(TargetFramework)' == 'net10.0-ios' And '$(RuntimeIdentifier)' == 'iossimulator-arm64'
+                          And '$(UseMonoRuntime)' == 'true'
+                          And @(KnownRuntimePack->WithMetadataValue('RuntimePackLabels', 'Mono')->AnyHaveMetadataValue('LatestRuntimeFrameworkVersion', '10.0.16'))">
+        <FrameworkReference Update="Microsoft.NETCore.App" RuntimeFrameworkVersion="10.0.15" />
+    </ItemGroup>
+
     <!-- Writes version defaults into the dotnet-new template's template.json; used by twodog.templates/twodog.templates.csproj. -->
     <UsingTask TaskName="SetTemplateDefaults" TaskFactory="RoslynCodeTaskFactory"
                AssemblyFile="$(MSBuildToolsPath)/Microsoft.Build.Tasks.Core.dll"
