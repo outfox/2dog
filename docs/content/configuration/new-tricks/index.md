@@ -1,6 +1,6 @@
 ---
 title: New Tricks
-description: "New Tricks are 2dog features that go beyond official Godot, including Forward+ and Mobile on the web, a WebGPU driver, custom URI schemes, and all-platform agile event flushing."
+description: "Explore 2dog features such as the experimental GDScript JIT, Forward+ rendering on the web and custom URI schemes."
 tagline: "Meet the tricks 2dog adds on top of official Godot, and learn what they cost."
 keywords: "Godot WebGPU, Godot Forward+ web, Godot fork features, Godot URI schemes, Godot agile event flushing"
 ---
@@ -16,6 +16,7 @@ Forward+ rendering in the browser.
 | --- | --- |
 | Show C# export comments as tooltips | [C# Docs in the Inspector](./inspector-docs) |
 | Read new input between physics ticks | [Agile Event Flushing](./agile-event-flushing) |
+| Compile GDScript to native code at runtime | [GDScript JIT](./gdscript-jit) |
 | Open a level from a link | [URI Schemes](./uri-schemas) |
 | Render off-screen with the GPU | [Hidden Window](./hidden-window) |
 | Show a window without a taskbar button or Dock icon | [No Taskbar](./no-taskbar) |
