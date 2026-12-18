@@ -1,11 +1,30 @@
 <Project>
-    <!-- codesign rejects the 182-second timestamp gap in Mono 10.0.16's libmono-component-hot_reload.dylib.
-         Pin only the affected simulator pack. A global RuntimeFrameworkVersion also changes Microsoft.iOS. -->
-    <ItemGroup Condition="'$(TargetFramework)' == 'net10.0-ios' And '$(RuntimeIdentifier)' == 'iossimulator-arm64'
-                          And '$(UseMonoRuntime)' == 'true'
-                          And @(KnownRuntimePack->WithMetadataValue('RuntimePackLabels', 'Mono')->AnyHaveMetadataValue('LatestRuntimeFrameworkVersion', '10.0.16'))">
-        <FrameworkReference Update="Microsoft.NETCore.App" RuntimeFrameworkVersion="10.0.15" />
-    </ItemGroup>
+    <!-- HACK: Work around the bad signature in Mono 10.0.16 until the SDK updates (dotnet/runtime#139072).
+         Match the original dylib by SHA-256. Strip a private copy so even a hard-linked SDK file stays intact.
+         The iOS SDK signs the replacement in _CodesignAppBundle. -->
+    <PropertyGroup Condition="'$(RuntimeIdentifier)' == 'iossimulator-arm64'">
+        <_TwoDogMono1016Hash>F7AAE43520EF5B885E39781C4939F8C2141A2F6EE3115A56A874914771949782</_TwoDogMono1016Hash>
+    </PropertyGroup>
+    <Target Name="TwoDogRemoveInvalidMonoSignature" BeforeTargets="_CodesignAppBundle"
+            Condition="'$(TargetFramework)' == 'net10.0-ios' And '$(RuntimeIdentifier)' == 'iossimulator-arm64'
+                       And @(RuntimePack->WithMetadataValue('FrameworkName', 'Microsoft.NETCore.App')->AnyHaveMetadataValue('NuGetPackageVersion', '10.0.16'))
+                       And '$(IsMacEnabled)' == 'true' And '$(_CodesignAppBundleCondition)' == 'true'
+                       And '$(AppBundleDir)' != '' And Exists('$(AppBundleDir)/libmono-component-hot_reload.dylib')">
+        <PropertyGroup>
+            <_TwoDogCodesign>$(CodesignExe)</_TwoDogCodesign>
+            <_TwoDogCodesign Condition="'$(_TwoDogCodesign)' == ''">/usr/bin/codesign</_TwoDogCodesign>
+        </PropertyGroup>
+        <GetFileHash Files="$(AppBundleDir)/libmono-component-hot_reload.dylib" Algorithm="SHA256">
+            <Output TaskParameter="Items" ItemName="_TwoDogHotReloadLibrary" />
+        </GetFileHash>
+        <Copy SourceFiles="@(_TwoDogHotReloadLibrary)" DestinationFolder="$(IntermediateOutputPath)unsigned"
+              Condition="'%(_TwoDogHotReloadLibrary.FileHash)' == '$(_TwoDogMono1016Hash)'">
+            <Output TaskParameter="CopiedFiles" ItemName="_TwoDogMonoCopy" />
+        </Copy>
+        <Exec Condition="'@(_TwoDogMonoCopy)' != ''" WorkingDirectory="$(IntermediateOutputPath)unsigned"
+              Command="&quot;$(_TwoDogCodesign)&quot; --remove-signature libmono-component-hot_reload.dylib" />
+        <Move Condition="'@(_TwoDogMonoCopy)' != ''" SourceFiles="@(_TwoDogMonoCopy)" DestinationFolder="$(AppBundleDir)" />
+    </Target>
 
     <!-- Writes version defaults into the dotnet-new template's template.json; used by twodog.templates/twodog.templates.csproj. -->
     <UsingTask TaskName="SetTemplateDefaults" TaskFactory="RoslynCodeTaskFactory"

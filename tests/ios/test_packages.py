@@ -1,5 +1,6 @@
 """Pack the iOS runtime NuGets from stub archives and exercise their targets, plus the 2dog.ios host targets from
 source, without the ios workload, a Mac or a device."""
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -21,8 +22,8 @@ def msbuild(project, target, cwd, timeout=60):
                           text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=timeout)
 
 
-class IosRuntimeSelection(unittest.TestCase):
-    def test_only_the_affected_simulator_runtime_is_pinned(self):
+class IosSimulatorSigning(unittest.TestCase):
+    def test_simulator_and_device_keep_the_sdk_runtime(self):
         # Ask the SDK to resolve Mono without installing the Apple workload or building the app.
         for rid in RIDS:
             result = subprocess.run([
@@ -33,9 +34,59 @@ class IosRuntimeSelection(unittest.TestCase):
             items = json.loads(result.stdout)["Items"]
             default = next(pack["LatestRuntimeFrameworkVersion"] for pack in items["KnownRuntimePack"]
                            if pack["TargetFramework"] == "net10.0" and pack.get("RuntimePackLabels") == "Mono")
-            expected = "10.0.15" if rid == "iossimulator-arm64" and default == "10.0.16" else default
             versions = {pack["Identity"]: pack["NuGetPackageVersion"] for pack in items["RuntimePack"]}
-            self.assertEqual(expected, versions[f"Microsoft.NETCore.App.Runtime.Mono.{rid}"], rid)
+            self.assertEqual(default, versions[f"Microsoft.NETCore.App.Runtime.Mono.{rid}"], rid)
+
+    def test_only_the_original_bundled_copy_is_stripped_before_signing(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            bundle = root / "Test App.app"
+            bundle.mkdir()
+            source = root / "libmono-component-hot_reload.dylib"
+            source.write_bytes(b"original signature\n")
+            original_hash = hashlib.sha256(source.read_bytes()).hexdigest()
+            library = bundle / source.name
+            library.hardlink_to(source)
+
+            tool = root / ("codesign.cmd" if os.name == "nt" else "codesign")
+            tool.write_text(
+                '@if not "%1"=="--remove-signature" exit /b 1\n@echo stripped>>"%2"\n' if os.name == "nt" else
+                '#!/bin/sh\n[ "$1" = --remove-signature ] || exit 1\necho stripped >> "$2"\n')
+            tool.chmod(0o755)
+            project = root / "Signing.proj"
+            project.write_text(f'''<Project>
+  <PropertyGroup>
+    <TargetFramework>net10.0-ios</TargetFramework>
+    <IsMacEnabled>true</IsMacEnabled>
+    <AppBundleDir>Test App.app</AppBundleDir>
+    <IntermediateOutputPath>obj/</IntermediateOutputPath>
+    <CodesignExe>{xml(tool)}</CodesignExe>
+  </PropertyGroup>
+  <ItemGroup>
+    <RuntimePack Include="Microsoft.NETCore.App.Runtime.Mono.$(RuntimeIdentifier)"
+                 FrameworkName="Microsoft.NETCore.App" NuGetPackageVersion="$(Version)" />
+  </ItemGroup>
+  <Import Project="{xml(REPO / 'Directory.Build.targets')}" />
+  <Target Name="_CodesignAppBundle">
+    <Copy SourceFiles="$(AppBundleDir)/{source.name}" DestinationFiles="seen-by-signer" />
+  </Target>
+</Project>''')
+
+            def sign(rid="iossimulator-arm64", version="10.0.16", enabled="true"):
+                subprocess.run(["dotnet", "msbuild", str(project), "-nologo", "-t:_CodesignAppBundle",
+                                f"-p:RuntimeIdentifier={rid}", f"-p:Version={version}",
+                                f"-p:_CodesignAppBundleCondition={enabled}",
+                                f"-p:_TwoDogMono1016Hash={original_hash}"],
+                               cwd=REPO, check=True, timeout=60)
+                return (root / "seen-by-signer").read_text()
+
+            self.assertEqual("original signature\n", sign(rid="ios-arm64"))
+            self.assertEqual("original signature\n", sign(version="10.0.17"))
+            self.assertEqual("original signature\n", sign(enabled="false"))
+            self.assertEqual("original signature\nstripped\n", sign())
+            self.assertEqual(b"original signature\n", source.read_bytes())
+            library.write_bytes(b"new signature")
+            self.assertEqual("new signature", sign())
 
 
 class IosPackages(unittest.TestCase):
