@@ -1,29 +1,41 @@
 <Project>
     <!-- HACK: Work around the bad signature in Mono 10.0.16 until the SDK updates (dotnet/runtime#139072).
-         Match the original dylib by SHA-256. Strip a private copy so even a hard-linked SDK file stays intact.
-         The iOS SDK signs the replacement in _CodesignAppBundle. -->
+         Match the original SHA-256 before install_name_tool rewrites the dylib ID and changes the hash.
+         The SDK rewrites and signs our private copy, leaving the installed pack intact. -->
     <PropertyGroup Condition="'$(RuntimeIdentifier)' == 'iossimulator-arm64'">
         <_TwoDogMono1016Hash>F7AAE43520EF5B885E39781C4939F8C2141A2F6EE3115A56A874914771949782</_TwoDogMono1016Hash>
     </PropertyGroup>
-    <Target Name="TwoDogRemoveInvalidMonoSignature" BeforeTargets="_CodesignAppBundle"
+    <Target Name="TwoDogRemoveInvalidMonoSignature" BeforeTargets="_ComputeDynamicLibrariesToReidentify"
             Condition="'$(TargetFramework)' == 'net10.0-ios' And '$(RuntimeIdentifier)' == 'iossimulator-arm64'
                        And @(RuntimePack->WithMetadataValue('FrameworkName', 'Microsoft.NETCore.App')->AnyHaveMetadataValue('NuGetPackageVersion', '10.0.16'))
-                       And '$(IsMacEnabled)' == 'true' And '$(_CodesignAppBundleCondition)' == 'true'
-                       And '$(AppBundleDir)' != '' And Exists('$(AppBundleDir)/libmono-component-hot_reload.dylib')">
+                       And '$(IsMacEnabled)' == 'true' And '$(EnableCodeSigning)' == 'true' And '$(OutputType)' == 'Exe'">
         <PropertyGroup>
             <_TwoDogCodesign>$(CodesignExe)</_TwoDogCodesign>
             <_TwoDogCodesign Condition="'$(_TwoDogCodesign)' == ''">/usr/bin/codesign</_TwoDogCodesign>
         </PropertyGroup>
-        <GetFileHash Files="$(AppBundleDir)/libmono-component-hot_reload.dylib" Algorithm="SHA256">
+        <GetFileHash Files="@(_FileNativeReference)" Algorithm="SHA256"
+                     Condition="'%(_FileNativeReference.Filename)%(_FileNativeReference.Extension)' == 'libmono-component-hot_reload.dylib'
+                                And '%(_FileNativeReference.Kind)' == 'Dynamic'">
             <Output TaskParameter="Items" ItemName="_TwoDogHotReloadLibrary" />
         </GetFileHash>
-        <Copy SourceFiles="@(_TwoDogHotReloadLibrary)" DestinationFolder="$(IntermediateOutputPath)unsigned"
-              Condition="'%(_TwoDogHotReloadLibrary.FileHash)' == '$(_TwoDogMono1016Hash)'">
+        <ItemGroup>
+            <_TwoDogDefectiveLibrary Include="@(_TwoDogHotReloadLibrary)"
+                                     Condition="'%(_TwoDogHotReloadLibrary.FileHash)' == '$(_TwoDogMono1016Hash)'" />
+        </ItemGroup>
+        <Message Condition="'@(_TwoDogDefectiveLibrary)' == ''" Importance="high"
+                 Text="2dog: No matching Mono 10.0.16 hot-reload library before install_name_tool (SHA-256 @(_TwoDogHotReloadLibrary->'%(FileHash)'))." />
+        <Copy Condition="'@(_TwoDogDefectiveLibrary)' != ''" SourceFiles="@(_TwoDogDefectiveLibrary)"
+              DestinationFolder="$(IntermediateOutputPath)unsigned">
             <Output TaskParameter="CopiedFiles" ItemName="_TwoDogMonoCopy" />
         </Copy>
         <Exec Condition="'@(_TwoDogMonoCopy)' != ''" WorkingDirectory="$(IntermediateOutputPath)unsigned"
               Command="&quot;$(_TwoDogCodesign)&quot; --remove-signature libmono-component-hot_reload.dylib" />
-        <Move Condition="'@(_TwoDogMonoCopy)' != ''" SourceFiles="@(_TwoDogMonoCopy)" DestinationFolder="$(AppBundleDir)" />
+        <ItemGroup Condition="'@(_TwoDogMonoCopy)' != ''">
+            <_FileNativeReference Remove="@(_TwoDogDefectiveLibrary)" />
+            <_FileNativeReference Include="@(_TwoDogMonoCopy->'%(FullPath)')" RemoveMetadata="FileHash;FileHashAlgorithm" />
+        </ItemGroup>
+        <Message Condition="'@(_TwoDogMonoCopy)' != ''" Importance="high"
+                 Text="2dog: Removed the defective Mono 10.0.16 signature from @(_TwoDogMonoCopy)." />
     </Target>
 
     <!-- Writes version defaults into the dotnet-new template's template.json; used by twodog.templates/twodog.templates.csproj. -->
