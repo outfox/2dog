@@ -37,7 +37,7 @@ class IosSimulatorSigning(unittest.TestCase):
             versions = {pack["Identity"]: pack["NuGetPackageVersion"] for pack in items["RuntimePack"]}
             self.assertEqual(default, versions[f"Microsoft.NETCore.App.Runtime.Mono.{rid}"], rid)
 
-    def test_only_the_original_bundled_copy_is_stripped_before_signing(self):
+    def test_strip_the_defective_signature_before_the_sdk_rewrites_the_install_name(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             bundle = root / "Test App.app"
@@ -45,8 +45,10 @@ class IosSimulatorSigning(unittest.TestCase):
             source = root / "libmono-component-hot_reload.dylib"
             source.write_bytes(b"original signature\n")
             original_hash = hashlib.sha256(source.read_bytes()).hexdigest()
-            library = bundle / source.name
-            library.hardlink_to(source)
+            source_copy = root / "runtime-pack-copy"
+            source_copy.hardlink_to(source)
+            other = root / "other.dylib"
+            other.write_bytes(source.read_bytes())
 
             tool = root / ("codesign.cmd" if os.name == "nt" else "codesign")
             tool.write_text(
@@ -57,7 +59,9 @@ class IosSimulatorSigning(unittest.TestCase):
             project.write_text(f'''<Project>
   <PropertyGroup>
     <TargetFramework>net10.0-ios</TargetFramework>
+    <OutputType>Exe</OutputType>
     <IsMacEnabled>true</IsMacEnabled>
+    <_CodesignAppBundleCondition>$(EnableCodeSigning)</_CodesignAppBundleCondition>
     <AppBundleDir>Test App.app</AppBundleDir>
     <IntermediateOutputPath>obj/</IntermediateOutputPath>
     <CodesignExe>{xml(tool)}</CodesignExe>
@@ -67,7 +71,23 @@ class IosSimulatorSigning(unittest.TestCase):
                  FrameworkName="Microsoft.NETCore.App" NuGetPackageVersion="$(Version)" />
   </ItemGroup>
   <Import Project="{xml(REPO / 'Directory.Build.targets')}" />
-  <Target Name="_CodesignAppBundle">
+  <Target Name="_ComputePublishLocation">
+    <ItemGroup>
+      <_FileNativeReference Include="{source.name}" Kind="Dynamic" RelativePath="{source.name}" />
+      <_FileNativeReference Include="{other.name}" Kind="Dynamic" RelativePath="{other.name}" />
+    </ItemGroup>
+  </Target>
+  <Target Name="_ComputeDynamicLibrariesToReidentify">
+    <ItemGroup>
+      <_DynamicLibraryToReidentify Include="@(_FileNativeReference)" Condition="'%(Kind)' == 'Dynamic'" />
+    </ItemGroup>
+  </Target>
+  <Target Name="_InstallNameTool" DependsOnTargets="_ComputePublishLocation;_ComputeDynamicLibrariesToReidentify">
+    <Copy SourceFiles="@(_DynamicLibraryToReidentify)"
+          DestinationFiles="@(_DynamicLibraryToReidentify->'$(AppBundleDir)/%(RelativePath)')" />
+    <WriteLinesToFile File="$(AppBundleDir)/{source.name}" Lines="@executable_path/{source.name}" />
+  </Target>
+  <Target Name="_CodesignAppBundle" DependsOnTargets="_InstallNameTool">
     <Copy SourceFiles="$(AppBundleDir)/{source.name}" DestinationFiles="seen-by-signer" />
   </Target>
 </Project>''')
@@ -75,18 +95,22 @@ class IosSimulatorSigning(unittest.TestCase):
             def sign(rid="iossimulator-arm64", version="10.0.16", enabled="true"):
                 subprocess.run(["dotnet", "msbuild", str(project), "-nologo", "-t:_CodesignAppBundle",
                                 f"-p:RuntimeIdentifier={rid}", f"-p:Version={version}",
-                                f"-p:_CodesignAppBundleCondition={enabled}",
+                                f"-p:EnableCodeSigning={enabled}",
                                 f"-p:_TwoDogMono1016Hash={original_hash}"],
                                cwd=REPO, check=True, timeout=60)
                 return (root / "seen-by-signer").read_text()
 
-            self.assertEqual("original signature\n", sign(rid="ios-arm64"))
-            self.assertEqual("original signature\n", sign(version="10.0.17"))
-            self.assertEqual("original signature\n", sign(enabled="false"))
-            self.assertEqual("original signature\nstripped\n", sign())
+            rewritten = f"@executable_path/{source.name}\n"
+            self.assertEqual("original signature\n" + rewritten, sign(rid="ios-arm64"))
+            self.assertEqual("original signature\n" + rewritten, sign(version="10.0.17"))
+            self.assertEqual("original signature\n" + rewritten, sign(enabled="false"))
+            self.assertEqual("original signature\nstripped\n" + rewritten, sign())
+            self.assertEqual("original signature\nstripped\n" + rewritten, sign())
+            self.assertEqual(b"original signature\n", (bundle / other.name).read_bytes())
+            self.assertEqual(b"original signature\n", source_copy.read_bytes())
             self.assertEqual(b"original signature\n", source.read_bytes())
-            library.write_bytes(b"new signature")
-            self.assertEqual("new signature", sign())
+            source.write_bytes(b"new signature\n")
+            self.assertEqual("new signature\n" + rewritten, sign())
 
 
 class IosPackages(unittest.TestCase):
