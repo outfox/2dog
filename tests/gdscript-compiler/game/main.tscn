@@ -1,0 +1,13 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://player.gd" id="1"]
+
+[node name="Main" type="Node2D"]
+
+[node name="Player" type="Node2D" parent="."]
+script = ExtResource("1")
+speed = 42.0
+
+[node name="Trigger" type="Node" parent="."]
+
+[connection signal="tree_entered" from="Trigger" to="Player" method="_on_enemy_hit"]

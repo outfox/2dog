@@ -30,6 +30,8 @@
         <ProjectReference Include="..\twodog\twodog.csproj"/>
         <!-- The script docs generator; Roslyn comes with 2dog.repl -->
         <ProjectReference Include="..\twodog.scriptdocs\twodog.scriptdocs.csproj"/>
+        <ProjectReference Include="..\twodog.gdscript\twodog.gdscript.csproj"/>
+        <ProjectReference Include="..\twodog.gdscript.compiler\twodog.gdscript.compiler.csproj"/>
     </ItemGroup>
 
     <ItemGroup>

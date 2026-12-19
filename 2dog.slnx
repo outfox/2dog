@@ -145,6 +145,8 @@
     <BuildType Solution="Editor|*" Project="Debug" />
   </Project>
   <Project Path="twodog.engine/twodog.engine.csproj" />
+  <Project Path="twodog.gdscript/twodog.gdscript.csproj" />
+  <Project Path="twodog.gdscript.compiler/twodog.gdscript.compiler.csproj" />
   <Project Path="twodog.hosting.runtime/twodog.hosting.runtime.csproj" />
   <Project Path="twodog.hosting.xunit/twodog.hosting.xunit.csproj" />
   <Project Path="twodog.hosting/twodog.hosting.csproj" />

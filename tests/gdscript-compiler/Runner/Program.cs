@@ -1,0 +1,203 @@
+using System.Diagnostics;
+using GdTest.Compiled;
+using GdTest.Contracts;
+using Godot;
+using twodog.GdScript;
+using Engine = twodog.Engine;
+
+internal static class Program
+{
+    static int failures;
+
+    static void Check(string what, bool ok, object? detail = null)
+    {
+        if (!ok) failures++;
+        Console.WriteLine($"{(ok ? "PASS" : "FAIL")}  {what}  {detail}");
+    }
+
+    static GDScript LoadInterpretedScript(string diskPath)
+    {
+        var scr = new GDScript();
+        var lines = File.ReadAllLines(diskPath)
+            .Where(l => !l.TrimStart().StartsWith("class_name ", StringComparison.Ordinal));
+        scr.SourceCode = string.Join('\n', lines);
+        var err = scr.Reload();
+        if (err != Error.Ok)
+            throw new InvalidOperationException($"Failed to reload interpreted GDScript '{diskPath}': {err}");
+        return scr;
+    }
+
+    [STAThread]
+    static int Main(string[] args)
+    {
+        var mode = args.FirstOrDefault(a => !a.StartsWith("--", StringComparison.Ordinal)) ?? "all";
+        var enableJit = args.Contains("--jit", StringComparer.Ordinal);
+        var gameDir = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "game"));
+        if (!File.Exists(Path.Combine(gameDir, "project.godot")))
+        {
+            // Fallback when invoked from tests/gdscript-compiler/Runner
+            gameDir = Path.GetFullPath(Path.Combine(Directory.GetCurrentDirectory(), "tests", "gdscript-compiler", "game"));
+        }
+
+        string[] engineArgs = enableJit
+            ? ["--headless", "--audio-driver", "Dummy", "--jit"]
+            : ["--headless", "--audio-driver", "Dummy"];
+
+        using var engine = new Engine(
+            "GdScriptCompilerTest",
+            args: engineArgs);
+        engine.Start();
+
+        if (mode is "all" or "verify")
+            RunVerification(engine, gameDir);
+
+        if (mode is "all" or "bench")
+            RunBenchmarks(engine, gameDir, enableJit);
+
+        Console.WriteLine($"failures={failures}");
+        return failures;
+    }
+
+    static void RunVerification(Engine engine, string gameDir)
+    {
+        // 1. Scene attachment via engine C# .gd loader (no throwaway managed ResourceFormatLoader!).
+        var scene = GD.Load<PackedScene>("res://main.tscn").Instantiate();
+        engine.Tree.Root.AddChild(scene);
+        var node = scene.GetNode("Player");
+        Check("main.tscn Player node is real compiled .NET class", node is GdTest.Compiled.Player, node.GetType().FullName);
+
+        if (node is GdTest.Compiled.Player player)
+        {
+            Check(".tscn @export speed applied", Math.Abs(player.speed - 42.0) < 1e-6, player.speed);
+            Check(".tscn [connection] invoked compiled _on_enemy_hit", player.hits == 1, player.hits);
+
+            // Direct compiled call & signal emission.
+            string? diedReason = null;
+            player.Connect("died", Callable.From<Variant>(v => diedReason = v.AsString()));
+            Check("direct compiled take_damage(40) == 60", player.take_damage(40) == 60, player.health);
+            Check("direct compiled take_damage(60) == 0", player.take_damage(60) == 0, player.health);
+            Check("compiled signal died.emit('enemy') reached listener", diedReason == "enemy", diedReason ?? "(null)");
+
+            // M1 contract on compiled object: zero-wrapper direct cast!
+            var contractOnCompiled = node.As<GdTest.Compiled.IPlayer>();
+            Check("M1 As<IPlayer>() on compiled instance is direct (no proxy)", ReferenceEquals(contractOnCompiled, player), contractOnCompiled.GetType().FullName);
+            Check("M1 contract property Health matches", contractOnCompiled.Health == 0, contractOnCompiled.Health);
+        }
+
+        // 2. M1 contract proxy on an INTERPRETED GDScript instance (proves M1 works with interpreter/JIT!).
+        var interpPlayerScript = LoadInterpretedScript(Path.Combine(gameDir, "player.gd"));
+        var interpNode = new Node2D();
+        interpNode.SetScript(interpPlayerScript);
+        interpNode = (Node2D)GodotObject.InstanceFromId(interpNode.GetInstanceId())!;
+        var interpContract = interpNode.As<GdTest.Contracts.IPlayer>();
+        Check("M1 As<IPlayer>() on interpreted instance uses proxy", interpContract is GdTest.Contracts.PlayerProxy, interpContract.GetType().FullName);
+        Check("M1 proxy TakeDamage(25) == 75", interpContract.TakeDamage(25) == 75, interpContract.Health);
+        Check("M1 proxy Health == 75", interpContract.Health == 75, interpContract.Health);
+        interpNode.Free();
+
+        // 3. Differential verification: real compiled Bench vs Godot interpreter on ALL functions!
+        var interpBenchScript = LoadInterpretedScript(Path.Combine(gameDir, "bench.gd"));
+        var interpBench = interpBenchScript.New().AsGodotObject();
+        var compiledBench = new GdTest.Compiled.Bench();
+
+        Check("diff typed_loop(1000)",
+            Math.Abs(interpBench.Call("typed_loop", 1000L).AsDouble() - compiledBench.typed_loop(1000L)) < 1e-6,
+            $"interp={interpBench.Call("typed_loop", 1000L).AsDouble():F4} compiled={compiledBench.typed_loop(1000L):F4}");
+        Check("diff untyped_loop(1000)",
+            Math.Abs(interpBench.Call("untyped_loop", 1000L).AsDouble() - compiledBench.untyped_loop(GdValue.From(1000L)).AsDouble()) < 1e-6,
+            $"interp={interpBench.Call("untyped_loop", 1000L).AsDouble():F4} compiled={compiledBench.untyped_loop(GdValue.From(1000L)).AsDouble():F4}");
+        Check("diff vec_loop(1000)",
+            interpBench.Call("vec_loop", 1000L).AsVector2().DistanceTo(compiledBench.vec_loop(1000L)) < 1e-3f,
+            $"interp={interpBench.Call("vec_loop", 1000L).AsVector2()} compiled={compiledBench.vec_loop(1000L)}");
+        Check("diff alloc_loop(100)",
+            interpBench.Call("alloc_loop", 100L).AsInt64() == compiledBench.alloc_loop(100L),
+            $"interp={interpBench.Call("alloc_loop", 100L).AsInt64()} compiled={compiledBench.alloc_loop(100L)}");
+        Check("diff array_loop(100)",
+            interpBench.Call("array_loop", 100L).AsInt64() == compiledBench.array_loop(100L),
+            $"interp={interpBench.Call("array_loop", 100L).AsInt64()} compiled={compiledBench.array_loop(100L)}");
+        Check("diff string_loop(100)",
+            interpBench.Call("string_loop", 100L).AsInt64() == compiledBench.string_loop(100L),
+            $"interp={interpBench.Call("string_loop", 100L).AsInt64()} compiled={compiledBench.string_loop(100L)}");
+
+        // Dynamic call via real GdCallSite inline cache (both to compiled Callee and to interpreted Callee!).
+        var compiledCallee = new GdTest.Compiled.Callee();
+        var interpCalleeScript = LoadInterpretedScript(Path.Combine(gameDir, "callee.gd"));
+        var interpCallee = interpCalleeScript.New().AsGodotObject();
+        Check("diff dyn_call_loop -> compiled Callee",
+            compiledBench.dyn_call_loop(GdValue.From(compiledCallee), GdValue.From(50L)).AsLong() == 50L,
+            compiledCallee.v);
+        Check("diff dyn_call_loop -> interpreted Callee",
+            compiledBench.dyn_call_loop(GdValue.From(interpCallee), GdValue.From(50L)).AsLong() == 50L,
+            interpCallee.Get("v"));
+
+        // Match, lambda, dict/ops, statics!
+        Check("match_test(0) == 'zero'", compiledBench.match_test(GdValue.From(0L)) == "zero", compiledBench.match_test(GdValue.From(0L)));
+        Check("match_test(2) == 'small'", compiledBench.match_test(GdValue.From(2L)) == "small", compiledBench.match_test(GdValue.From(2L)));
+        var pairArr = new Godot.Collections.Array { 7L, 9L };
+        Check("match_test([7, 9]) == 'pair:7,9'", compiledBench.match_test(GdValue.From(pairArr)) == "pair:7,9", compiledBench.match_test(GdValue.From(pairArr)));
+        var dictVal = new Godot.Collections.Dictionary { ["k"] = "hi" };
+        Check("match_test({'k': 'hi'}) == 'dict:hi'", compiledBench.match_test(GdValue.From(dictVal)) == "dict:hi", compiledBench.match_test(GdValue.From(dictVal)));
+        Check("match_test('x') == 'other'", compiledBench.match_test(GdValue.From("x")) == "other", compiledBench.match_test(GdValue.From("x")));
+        Check("diff lambda_test(7) == 44",
+            interpBench.Call("lambda_test", 7L).AsInt64() == compiledBench.lambda_test(7L) && compiledBench.lambda_test(7L) == 44L,
+            compiledBench.lambda_test(7L));
+        Check("diff dict_and_ops_test() == 130",
+            interpBench.Call("dict_and_ops_test").AsInt64() == compiledBench.dict_and_ops_test() && compiledBench.dict_and_ops_test() == 130L,
+            compiledBench.dict_and_ops_test());
+        Check("static_counter_test increments and resets",
+            compiledBench.static_counter_test() == 1 && compiledBench.static_counter_test() == 2,
+            GdTest.Compiled.Bench.counter);
+        GdScriptRuntime.ResetAllStatics();
+        Check("GdScriptRuntime.ResetAllStatics() resets counter to 0",
+            GdTest.Compiled.Bench.counter == 0,
+            GdTest.Compiled.Bench.counter);
+
+        scene.QueueFree();
+    }
+
+    static double BestMs(Action a, int runs = 7)
+    {
+        a();
+        Thread.Sleep(50);
+        a();
+        var best = double.MaxValue;
+        for (int i = 0; i < runs; i++)
+        {
+            var t = Stopwatch.GetTimestamp();
+            a();
+            best = Math.Min(best, Stopwatch.GetElapsedTime(t).TotalMilliseconds);
+        }
+        return best;
+    }
+
+    static void RunBenchmarks(Engine engine, string gameDir, bool enableJit)
+    {
+        Console.WriteLine($"--- BENCHMARKS (gd_mode={(enableJit ? "mir-jit" : "interpreter")}) ---");
+
+        var interpBench = LoadInterpretedScript(Path.Combine(gameDir, "bench.gd")).New().AsGodotObject();
+        var interpCallee = LoadInterpretedScript(Path.Combine(gameDir, "callee.gd")).New();
+        var compiledBench = new GdTest.Compiled.Bench();
+        var compiledCallee = new GdTest.Compiled.Callee();
+        var node = new Node2D();
+        engine.Tree.Root.AddChild(node);
+
+        void Row(string name, long n, Action gd, Action compiled)
+        {
+            double g = BestMs(gd), c = BestMs(compiled);
+            Console.WriteLine($"{name,-38} n={n,-8} gd={g * 1e6 / n,8:F1} ns/it   compiled={c * 1e6 / n,8:F1} ns/it   x{g / c:F2}");
+        }
+
+        const long big = 1_000_000, mid = 200_000, small = 50_000;
+        Row("typed_loop", big, () => interpBench.Call("typed_loop", big), () => compiledBench.typed_loop(big));
+        Row("untyped_loop (real GdValue)", big, () => interpBench.Call("untyped_loop", big), () => compiledBench.untyped_loop(GdValue.From(big)));
+        Row("vec_loop", big, () => interpBench.Call("vec_loop", big), () => compiledBench.vec_loop(big));
+        Row("engine_loop (Node2D.position)", mid, () => interpBench.Call("engine_loop", node, mid), () => compiledBench.engine_loop(node, mid));
+        Row("alloc_loop (Pt.new())", small, () => interpBench.Call("alloc_loop", small), () => compiledBench.alloc_loop(small));
+        Row("array_loop", mid, () => interpBench.Call("array_loop", mid), () => compiledBench.array_loop(mid));
+        Row("string_loop", mid, () => interpBench.Call("string_loop", mid), () => compiledBench.string_loop(mid));
+        Row("dyn_call_loop (GD->GD vs real IC)", mid, () => interpBench.Call("dyn_call_loop", interpCallee, mid), () => compiledBench.dyn_call_loop(GdValue.From(compiledCallee), GdValue.From(mid)));
+        Row("dyn_call_loop (real IC -> interp GD)", mid, () => interpBench.Call("dyn_call_loop", interpCallee, mid), () => compiledBench.dyn_call_loop(GdValue.From(interpCallee.AsGodotObject()), GdValue.From(mid)));
+
+        node.QueueFree();
+    }
+}

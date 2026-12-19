@@ -55,6 +55,7 @@ internal static unsafe partial class GamePluginsInitializer
             // matching GodotPlugins on desktop without duplicating the generated initializer.
             if (_pluginsInitialized) ScriptManagerBridge.ResetForEngineReinitialization();
             _pluginsInitialized = true;
+            Engine.RegisterCompiledGdScriptAssemblies();
             return godot_bool.True;
         }
         catch (Exception e)

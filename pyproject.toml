@@ -44,6 +44,7 @@ sequence = [
     { cmd = "python scripts/dotnet_build.py pack twodog.godotsharp ${POE_EXTRA_ARGS}" },
     { cmd = "python scripts/dotnet_build.py pack twodog.godotsharp.editor ${POE_EXTRA_ARGS}" },
     { cmd = "python scripts/dotnet_build.py pack twodog.engine ${POE_EXTRA_ARGS}" },
+    { cmd = "python scripts/dotnet_build.py pack twodog.gdscript ${POE_EXTRA_ARGS}" },
     { cmd = "python scripts/dotnet_build.py pack twodog.avalonia ${POE_EXTRA_ARGS}" },
     { cmd = "python scripts/dotnet_build.py pack twodog.blazor ${POE_EXTRA_ARGS}" },
     { cmd = "python scripts/dotnet_build.py pack twodog.qt ${POE_EXTRA_ARGS}" },

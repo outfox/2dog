@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using System.IO;
 using System.Reflection;
 using System.Runtime.CompilerServices;
@@ -355,6 +356,63 @@ public partial class Engine : IDisposable, IAsyncDisposable
         _editorScriptDocs = EditorScriptDocs.TryInstall();
         X11EventQueue.Initialize();
         return godotInstance;
+    }
+
+    /// <summary>
+    /// Controls whether assemblies tagged by <c>2dog.gdscript</c> are automatically registered with
+    /// <c>Godot.Bridge.ScriptManagerBridge</c> during engine startup. Defaults to <see langword="true"/>.
+    /// </summary>
+    public static bool AutoRegisterCompiledGdScript { get; set; } = true;
+
+    /// <summary>
+    /// Registers any loaded assemblies containing compiled GDScript types with GodotSharp's
+    /// ScriptManagerBridge before native engine startup so autoloads and the main scene resolve them.
+    /// </summary>
+    [UnconditionalSuppressMessage("Trimming", "IL2026",
+        Justification = "Only assemblies explicitly tagged by 2dog.gdscript are registered via ScriptManagerBridge.")]
+    internal static void RegisterCompiledGdScriptAssemblies()
+    {
+        if (!AutoRegisterCompiledGdScript)
+            return;
+        var seen = new HashSet<Assembly>();
+        var entry = Assembly.GetEntryAssembly();
+        if (entry != null)
+        {
+            foreach (var asmName in entry.GetReferencedAssemblies())
+            {
+                if (asmName.Name == null ||
+                    asmName.Name.StartsWith("System.", StringComparison.Ordinal) ||
+                    asmName.Name.StartsWith("Microsoft.", StringComparison.Ordinal) ||
+                    asmName.Name.Equals("GodotSharp", StringComparison.Ordinal))
+                    continue;
+                try
+                {
+                    var asm = Assembly.Load(asmName);
+                    TryRegisterCompiledGdAssembly(asm, seen);
+                }
+                catch
+                {
+                    // Optional or platform-specific reference.
+                }
+            }
+        }
+        foreach (var asm in AppDomain.CurrentDomain.GetAssemblies())
+            TryRegisterCompiledGdAssembly(asm, seen);
+    }
+
+    [UnconditionalSuppressMessage("Trimming", "IL2026",
+        Justification = "ScriptManagerBridge.LookupScriptsInAssembly reads AssemblyHasScriptsAttribute.")]
+    private static void TryRegisterCompiledGdAssembly(Assembly asm, HashSet<Assembly> seen)
+    {
+        if (!seen.Add(asm)) return;
+        foreach (var meta in asm.GetCustomAttributes<AssemblyMetadataAttribute>())
+        {
+            if (meta.Key == "2dog.gdscript.compiled" && meta.Value == "true")
+            {
+                Godot.Bridge.ScriptManagerBridge.LookupScriptsInAssembly(asm);
+                break;
+            }
+        }
     }
 
     /// <summary>

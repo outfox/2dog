@@ -17,6 +17,7 @@ string? embedIntoPath = null;
 string? renderingDriver = null;
 string? renderingMethod = null;
 string? bakeShaders = null;
+string? extractGdScriptOutput = null;
 var verbose = false;
 var exportDebug = false;
 
@@ -63,6 +64,9 @@ for (var i = 0; i < args.Length; i++)
         case "--bake-shaders" when i + 1 < args.Length:
             bakeShaders = args[++i];
             break;
+        case "--extract-gdscript" when i + 1 < args.Length:
+            extractGdScriptOutput = args[++i];
+            break;
         case "--debug":
             exportDebug = true;
             break;
@@ -77,6 +81,7 @@ for (var i = 0; i < args.Length; i++)
 
 projectPath = projectPath != null ? Path.GetFullPath(projectPath) : null;
 exportOutput = exportOutput != null ? Path.GetFullPath(exportOutput) : null;
+extractGdScriptOutput = extractGdScriptOutput != null ? Path.GetFullPath(extractGdScriptOutput) : null;
 
 // Pure file-format work ("why is my pck 99 MiB?"): no engine, no project.
 // The GDPC reader itself lives in GdpcPack.cs, shared with the 2dog tool.
@@ -208,6 +213,12 @@ if (editorPath != null)
     {
         foreach (var a in new[] { "--headless", "--import", "--path", projectPath })
             process.StartInfo.ArgumentList.Add(a);
+        if (extractGdScriptOutput != null)
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(extractGdScriptOutput)!);
+            process.StartInfo.ArgumentList.Add("--extract-gdscript-ir");
+            process.StartInfo.ArgumentList.Add(extractGdScriptOutput);
+        }
     }
     if (verbose) process.StartInfo.ArgumentList.Add("--verbose");
     // 2dog's editor skips dotnet publish and copies GDExtensions beside the pck only for marked host exports;
@@ -329,7 +340,26 @@ unsafe
         else
         {
             var import = (delegate* unmanaged[Cdecl]<byte*, int, byte**, int>)export;
-            rc = import(pProject, verbose ? 1 : 0, verbose ? extra : null);
+            if (extractGdScriptOutput != null)
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(extractGdScriptOutput)!);
+                var extractOptUtf8 = "--extract-gdscript-ir\0"u8.ToArray();
+                var extractOutUtf8 = Encoding.UTF8.GetBytes(extractGdScriptOutput + "\0");
+                fixed (byte* pExtractOpt = extractOptUtf8)
+                fixed (byte* pExtractOut = extractOutUtf8)
+                {
+                    var importExtra = stackalloc byte*[3];
+                    var count = 0;
+                    if (verbose) importExtra[count++] = pVerbose;
+                    importExtra[count++] = pExtractOpt;
+                    importExtra[count++] = pExtractOut;
+                    rc = import(pProject, count, importExtra);
+                }
+            }
+            else
+            {
+                rc = import(pProject, verbose ? 1 : 0, verbose ? extra : null);
+            }
         }
     }
 }

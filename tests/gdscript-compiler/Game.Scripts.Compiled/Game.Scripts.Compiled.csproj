@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+    <PropertyGroup>
+        <TargetFramework>net10.0</TargetFramework>
+        <ImplicitUsings>enable</ImplicitUsings>
+        <Nullable>enable</Nullable>
+        <IsPackable>false</IsPackable>
+        <GodotProjectDir>../game</GodotProjectDir>
+        <TwoDogCompileGDScript>true</TwoDogCompileGDScript>
+        <TwoDogGdScriptNamespace>GdTest.Compiled</TwoDogGdScriptNamespace>
+        <TwoDogAutoImport>false</TwoDogAutoImport>
+        <TwoDogExportPack>false</TwoDogExportPack>
+    </PropertyGroup>
+    <ItemGroup>
+        <PackageReference Include="2dog.engine$(TwoDogPackageSuffix)" Version="$(TwoDogVersion)" />
+        <PackageReference Include="2dog.gdscript$(TwoDogPackageSuffix)" Version="$(TwoDogVersion)" />
+    </ItemGroup>
+</Project>

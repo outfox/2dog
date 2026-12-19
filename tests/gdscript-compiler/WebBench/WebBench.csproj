@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk.WebAssembly">
+    <PropertyGroup>
+        <TargetFramework>net11.0</TargetFramework>
+        <OutputType>Exe</OutputType>
+        <RuntimeIdentifier>browser-wasm</RuntimeIdentifier>
+        <ImplicitUsings>enable</ImplicitUsings>
+        <Nullable>enable</Nullable>
+        <IsPackable>false</IsPackable>
+        <GodotProjectDir>../game</GodotProjectDir>
+        <TwoDogRemoveDuplicateGodotAnalyzers>true</TwoDogRemoveDuplicateGodotAnalyzers>
+    </PropertyGroup>
+    <ItemGroup>
+        <PackageReference Include="2dog.engine$(TwoDogPackageSuffix)" Version="$(TwoDogVersion)" />
+        <PackageReference Include="2dog.browser-wasm$(TwoDogPackageSuffix)" Version="[$(NativesVersion)]" />
+        <ProjectReference Include="../game/WebGame.csproj" />
+        <ProjectReference Include="../Game.Scripts.Compiled/Game.Scripts.Compiled.csproj" />
+    </ItemGroup>
+    <ItemGroup>
+        <TrimmerRootAssembly Include="WebGame" />
+        <TrimmerRootAssembly Include="Game.Scripts.Compiled" />
+        <TrimmerRootAssembly Include="$(TargetName)" />
+    </ItemGroup>
+</Project>

@@ -5,6 +5,7 @@ using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Runtime.Loader;
+using Godot.NativeInterop;
 
 namespace twodog;
 
@@ -16,6 +17,7 @@ namespace twodog;
 internal static unsafe class HostedGodotPlugins
 {
     private static nint _initializeFromEngine;
+    private static nint _wrappedInitializer;
 
     /// <summary>Registers this context's GodotPlugins.Main.InitializeFromEngine with the
     /// given libgodot module. Must run before the engine instance is created.</summary>
@@ -24,9 +26,12 @@ internal static unsafe class HostedGodotPlugins
         // Constant under NativeAOT, so ILC drops the GodotPlugins.dll loader. Single-file bundles have no assembly
         // files on disk (empty Location) for GodotPlugins or GDMono's project assembly lookup.
         if (_initializeFromEngine == 0)
+        {
             _initializeFromEngine = RuntimeFeature.IsDynamicCodeSupported && !IsSingleFileBundle()
                 ? LoadGodotPluginsInitializer()
                 : NativeAotPlugins.InitializeFromEngineFunction;
+            _wrappedInitializer = (nint)(delegate* unmanaged<nint, Godot.NativeInterop.godot_bool, nint, nint, nint, int, Godot.NativeInterop.godot_bool>)&InitializeFromEngineWrapper;
+        }
 
         var setLoadFromExecutable = (delegate* unmanaged<nint, void>)NativeLibrary.GetExport(
             moduleHandle, "set_load_from_executable_fn");
@@ -34,7 +39,19 @@ internal static unsafe class HostedGodotPlugins
     }
 
     [UnmanagedCallersOnly]
-    private static nint LoadFromExecutable() => _initializeFromEngine;
+    private static nint LoadFromExecutable() => _wrappedInitializer;
+
+    [UnmanagedCallersOnly]
+    private static Godot.NativeInterop.godot_bool InitializeFromEngineWrapper(
+        nint godotDllHandle, Godot.NativeInterop.godot_bool editorHint,
+        nint pluginsCallbacks, nint managedCallbacks, nint unmanagedCallbacks, int unmanagedCallbacksSize)
+    {
+        var inner = (delegate* unmanaged<nint, Godot.NativeInterop.godot_bool, nint, nint, nint, int, Godot.NativeInterop.godot_bool>)_initializeFromEngine;
+        var ok = inner(godotDllHandle, editorHint, pluginsCallbacks, managedCallbacks, unmanagedCallbacks, unmanagedCallbacksSize);
+        if (ok.ToBool() && !editorHint.ToBool())
+            Engine.RegisterCompiledGdScriptAssemblies();
+        return ok;
+    }
 
     // Android loads GodotPlugins by name from its assembly store, whatever Location reports.
     private static bool IsSingleFileBundle() =>

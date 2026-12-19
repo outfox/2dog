@@ -1,0 +1,79 @@
+using System;
+using System.Collections.Concurrent;
+using System.Collections.Generic;
+using Godot;
+
+namespace twodog.GdScript;
+
+/// <summary>
+/// Marker interface implemented by generated M1 contracts and compiled M2 script classes.
+/// </summary>
+public interface IGdScriptContract
+{
+    GodotObject Target { get; }
+}
+
+/// <summary>
+/// Base class for generated M1 contract proxies wrapping interpreted or MIR-JIT GDScript instances.
+/// </summary>
+public abstract class GdContractProxy : IGdScriptContract
+{
+    public GodotObject Target { get; }
+
+    protected GdContractProxy(GodotObject target)
+    {
+        Target = target ?? throw new ArgumentNullException(nameof(target));
+    }
+}
+
+/// <summary>
+/// Registry mapping M1 contract interfaces to generated proxy factories and compiled static reset hooks.
+/// </summary>
+public static class GdScriptRuntime
+{
+    private static readonly ConcurrentDictionary<Type, Func<GodotObject, object>> ProxyFactories = new();
+    private static readonly List<Action> StaticResets = new();
+
+    public static void RegisterProxy<TContract>(Func<GodotObject, TContract> factory) where TContract : class, IGdScriptContract
+    {
+        ProxyFactories[typeof(TContract)] = obj => factory(obj);
+    }
+
+    public static TContract Wrap<TContract>(GodotObject obj) where TContract : class, IGdScriptContract
+    {
+        if (obj is TContract direct)
+            return direct;
+        if (ProxyFactories.TryGetValue(typeof(TContract), out var factory))
+            return (TContract)factory(obj);
+        throw new InvalidOperationException(
+            $"No GDScript contract proxy registered for '{typeof(TContract).FullName}'.");
+    }
+
+    public static void RegisterStaticReset(Action reset)
+    {
+        lock (StaticResets)
+            StaticResets.Add(reset);
+    }
+
+    public static void ResetAllStatics()
+    {
+        Action[] hooks;
+        lock (StaticResets)
+            hooks = StaticResets.ToArray();
+        foreach (var hook in hooks)
+            hook();
+    }
+}
+
+public static class GdContractExtensions
+{
+    /// <summary>
+    /// Returns a typed contract view over a GodotObject backed by either a compiled GDScript class
+    /// (zero-wrapper direct cast) or an interpreted/JIT GDScript instance (generated proxy).
+    /// </summary>
+    public static TContract As<TContract>(this GodotObject obj) where TContract : class, IGdScriptContract
+    {
+        ArgumentNullException.ThrowIfNull(obj);
+        return GdScriptRuntime.Wrap<TContract>(obj);
+    }
+}

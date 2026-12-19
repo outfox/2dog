@@ -1,0 +1,51 @@
+<Project Sdk="Microsoft.NET.Sdk">
+    <PropertyGroup>
+        <OutputType>Library</OutputType>
+        <TargetFrameworks>net10.0;net11.0</TargetFrameworks>
+        <AssemblyName>twodog.gdscript</AssemblyName>
+        <RootNamespace>twodog.GdScript</RootNamespace>
+        <Nullable>enable</Nullable>
+        <LangVersion>latest</LangVersion>
+        <IsTrimmable>true</IsTrimmable>
+        <VerifyReferenceTrimCompatibility>true</VerifyReferenceTrimCompatibility>
+        <GenerateDocumentationFile>true</GenerateDocumentationFile>
+        <NoWarn>$(NoWarn);CS1591;NU5100</NoWarn>
+    </PropertyGroup>
+
+    <PropertyGroup>
+        <PackageId>2dog.gdscript$(TwoDogPackageSuffix)</PackageId>
+        <Version>$(TwoDogVersion)</Version>
+        <Description>Typed C# contracts and experimental GDScript-to-C#/IL compilation for 2dog Godot projects.</Description>
+        <PackageIcon>icon.png</PackageIcon>
+        <PackageReadmeFile>README.md</PackageReadmeFile>
+        <IncludeSymbols>true</IncludeSymbols>
+        <IsPackable>true</IsPackable>
+        <SymbolPackageFormat>snupkg</SymbolPackageFormat>
+        <PackageTags>godot;2dog;gdscript;compiler;interop</PackageTags>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <PackageReference Include="2dog.godotsharp$(TwoDogPackageSuffix)" Version="[$(TwoDogVersion)]" />
+    </ItemGroup>
+
+    <ItemGroup>
+        <None Include="build\2dog.gdscript.targets" Pack="true" PackagePath="build\" />
+        <None Include="../nuget/icon.png" Pack="true" PackagePath="icon.png" Visible="false" />
+        <None Include="README.md" Pack="true" PackagePath="README.md" />
+    </ItemGroup>
+
+    <!-- Compiler tool published into tools/net10.0/ for MSBuild targets (dotnet exec twodog.gdscript.compiler.dll). -->
+    <Target Name="TwoDogPublishGdScriptCompilerForPack" BeforeTargets="_GetPackageFiles;GenerateNuspec">
+        <MSBuild Projects="../twodog.gdscript.compiler/twodog.gdscript.compiler.csproj"
+                 Targets="Restore"
+                 Properties="Configuration=Release" />
+        <MSBuild Projects="../twodog.gdscript.compiler/twodog.gdscript.compiler.csproj"
+                 Targets="Publish"
+                 Properties="Configuration=Release;PublishDir=bin/tools-publish/" />
+        <ItemGroup>
+            <None Include="../twodog.gdscript.compiler/bin/tools-publish/**/*"
+                  Exclude="../twodog.gdscript.compiler/bin/tools-publish/**/*.pdb;../twodog.gdscript.compiler/bin/tools-publish/**/*.xml;../twodog.gdscript.compiler/bin/tools-publish/**/*.exe"
+                  Pack="true" PackagePath="tools\net10.0\" Visible="false" />
+        </ItemGroup>
+    </Target>
+</Project>

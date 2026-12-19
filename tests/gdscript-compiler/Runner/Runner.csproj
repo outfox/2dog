@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+    <PropertyGroup>
+        <OutputType>Exe</OutputType>
+        <TargetFramework>net10.0</TargetFramework>
+        <ImplicitUsings>enable</ImplicitUsings>
+        <Nullable>enable</Nullable>
+        <IsPackable>false</IsPackable>
+        <GodotProjectDir>../game</GodotProjectDir>
+        <TwoDogAutoImport>false</TwoDogAutoImport>
+        <TwoDogExportPack>false</TwoDogExportPack>
+        <TwoDogRemoveDuplicateGodotAnalyzers>true</TwoDogRemoveDuplicateGodotAnalyzers>
+    </PropertyGroup>
+    <ItemGroup>
+        <PackageReference Include="2dog.engine$(TwoDogPackageSuffix)" Version="$(TwoDogVersion)" />
+        <ProjectReference Include="../Game.Scripts.Compiled/Game.Scripts.Compiled.csproj" />
+        <ProjectReference Include="../Game.Scripts.Contracts/Game.Scripts.Contracts.csproj" />
+    </ItemGroup>
+</Project>
