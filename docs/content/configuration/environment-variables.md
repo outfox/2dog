@@ -41,10 +41,11 @@ so you can see the console.
 
 ### GDScript JIT
 
-If you [built the engine with the GDScript JIT](./new-tricks/gdscript-jit),
-set `GODOT_GDSCRIPT_MIR_JIT=0` to run with the interpreter instead.
-To log compilation failures, leave the JIT on and set
-`GODOT_GDSCRIPT_MIR_JIT_TRACE=1`. Unset the trace variable to stop logging.
+When the [GDScript JIT](./new-tricks/gdscript-jit) is enabled via
+`TwoDogGDScriptJIT` or `--jit`, set `GODOT_GDSCRIPT_MIR_JIT=0` to run
+with the interpreter instead. To log compilation failures, leave the JIT
+on and set `GODOT_GDSCRIPT_MIR_JIT_TRACE=1`. Unset the trace variable to
+stop logging.
 
 ### Select the editor for VS Code
 

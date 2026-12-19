@@ -59,8 +59,8 @@ public partial class Engine : IDisposable, IAsyncDisposable
     public Engine(string project, string? path = null, params string[] args)
     {
         _project = project;
-        _args = args;
         var startupArgs = args ?? [];
+        _args = startupArgs;
         _suppressUriWindowFocus = IsHeadlessArgs(startupArgs) || HasHiddenWindowArg(startupArgs);
         _embedOwnerWindowHandle = TryGetEmbedOwnerHandle(startupArgs);
 
@@ -304,14 +304,8 @@ public partial class Engine : IDisposable, IAsyncDisposable
 
         // Prepare arguments for Godot. The project path was made absolute at
         // construction, so CWD movement between then and now cannot redirect it.
-        List<string> godotArgs = [_project];
-        if (_projectPath is { } projectPath)
-        {
-            godotArgs.Add("--path");
-            godotArgs.Add(projectPath);
-        }
-
-        godotArgs.AddRange(_args);
+        var enableGdScriptJit = !OperatingSystem.IsBrowser() && ResolveGDScriptJit();
+        var godotArgs = BuildGodotArgs(_project, _projectPath, _args, enableGdScriptJit);
 
         // Create a Godot instance via P/Invoke (without starting)
         var instancePtr = CreateGodotInstance(godotArgs.ToArray(), loadMainScene);
@@ -755,6 +749,61 @@ public partial class Engine : IDisposable, IAsyncDisposable
         }
 
         return EmbeddedPack.Contains(exePath);
+    }
+
+    internal static List<string> BuildGodotArgs(
+        string project, string? projectPath, string[] args, bool enableGdScriptJit)
+    {
+        List<string> godotArgs = [project];
+        if (projectPath is { } path)
+        {
+            godotArgs.Add("--path");
+            godotArgs.Add(path);
+        }
+
+        if (enableGdScriptJit && !HasGodotArg(args, "--jit"))
+            godotArgs.Add("--jit");
+
+        godotArgs.AddRange(args);
+        return godotArgs;
+    }
+
+    internal static bool HasGodotArg(string[] args, string flag)
+    {
+        foreach (var arg in args)
+        {
+            if (arg is "--" or "++")
+                return false;
+            if (arg == flag)
+                return true;
+        }
+        return false;
+    }
+
+    internal static bool ResolveGDScriptJit()
+    {
+        // Entry assembly wins; under dotnet test it has no metadata, so fall back to scanning loaded assemblies.
+        if (Assembly.GetEntryAssembly() is { } entry && MetadataGDScriptJit(entry) is { } declared)
+            return declared;
+
+        foreach (var assembly in AppDomain.CurrentDomain.GetAssemblies())
+        {
+            if (MetadataGDScriptJit(assembly) is { } found)
+                return found;
+        }
+
+        return false;
+    }
+
+    internal static bool? MetadataGDScriptJit(Assembly assembly)
+    {
+        foreach (var value in AssemblyMetadata.Values(assembly, "TwoDogGDScriptJIT"))
+        {
+            if (string.Equals(value, "true", StringComparison.OrdinalIgnoreCase)) return true;
+            if (string.Equals(value, "false", StringComparison.OrdinalIgnoreCase)) return false;
+        }
+
+        return null;
     }
 
     private static unsafe IntPtr CreateGodotInstance(string[] args, bool loadMainScene)

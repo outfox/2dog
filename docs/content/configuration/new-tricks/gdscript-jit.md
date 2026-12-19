@@ -1,6 +1,6 @@
 ---
 title: GDScript JIT
-description: "Build 2dog with the experimental GDScript just-in-time compiler and compare your game's performance with the interpreter."
+description: "Enable 2dog's experimental GDScript just-in-time compiler on desktop hosts and compare your game's performance with the interpreter."
 tagline: "Try native code for GDScript and measure the difference in your game."
 keywords: "Godot GDScript JIT, GDScript performance, MIR JIT"
 ---
@@ -11,41 +11,47 @@ If your game spends much of each frame in GDScript loops, try 2dog's
 experimental just-in-time compiler (JIT). It compiles GDScript functions
 to native code as your game runs. You can keep your existing scripts.
 
-The JIT requires a custom engine build for x86_64 or ARM64. The standard
-2dog packages leave it out. WebAssembly builds use the interpreter.
+The JIT is compiled into desktop builds (Windows, Linux and macOS on
+x86_64 and ARM64) and stays disabled by default until you opt in.
+Android, iOS and WebAssembly builds use the interpreter.
 
-## Build with the JIT
+## Enable the JIT
 
-Follow the [checkout instructions](/godot-forks#prerequisites-checkout)
-to get 2dog and its Godot submodule. The submodule already includes the
-JIT source.
+Add `TwoDogGDScriptJIT` to a host `.csproj`, or to your root
+`Directory.Build.props` to share it across hosts:
 
-In the 2dog checkout, create or edit `godot/custom.py` and add this line.
-It sets the SCons option `gdscript_mir_jit=yes` for subsequent builds.
-
-```python
-gdscript_mir_jit = True
+```xml
+<PropertyGroup>
+  <TwoDogGDScriptJIT>true</TwoDogGDScriptJIT>
+</PropertyGroup>
 ```
 
-Build the engine and packages from the root of the 2dog checkout.
+When enabled, `Engine.Start()` passes `--jit` to Godot automatically on
+desktop hosts. You can also toggle it per build on the command line:
 
 ```bash
-uv run --locked poe build-all
+dotnet run --project MyGame.2dog -c Release -p:TwoDogGDScriptJIT=true
 ```
 
-In your game, [configure the local NuGet feeds](/godot-forks#configure-local-feeds-in-your-game)
-and [pin the versions you built](/godot-forks#add-hosts-pin-exact-versions).
-The JIT runs by default when your host loads this engine.
+Or enable it for a single run by passing `--jit` directly to the host or
+to `new Engine(..., args: ["--jit"])`:
+
+```bash
+dotnet run --project MyGame.2dog -c Release -- --jit
+```
 
 ## Compare the JIT with the interpreter
 
 Run both commands from your game directory, closing the game between runs.
-The second command turns off the JIT for that run alone.
 
 ```bash
 dotnet run --project MyGame.2dog -c Release
-dotnet run --project MyGame.2dog -c Release -e GODOT_GDSCRIPT_MIR_JIT=0
+dotnet run --project MyGame.2dog -c Release -- --jit
 ```
+
+If you turned on `<TwoDogGDScriptJIT>true</TwoDogGDScriptJIT>` in your
+project file, you can still force the interpreter for one run with
+`-e GODOT_GDSCRIPT_MIR_JIT=0`.
 
 In each run, play through the same scene several times. Compare frame
 times after the first pass. The first call to a function can take longer

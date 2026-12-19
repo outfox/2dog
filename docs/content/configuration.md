@@ -31,6 +31,7 @@ the source generator enabled in the game project.
 | --- | --- | --- |
 | `GodotProjectDir` | Unset | Find `project.godot` and enable resource import |
 | `TwoDogVariant` | Follows the build configuration | Select the native engine |
+| `TwoDogGDScriptJIT` | `false` | Pass `--jit` to Godot on desktop hosts to enable the experimental [GDScript JIT](/configuration/new-tricks/gdscript-jit) |
 | `TwoDogRemoveDuplicateGodotAnalyzers` | `false` | Remove duplicate analyzers in the host |
 
 2dog embeds the absolute game path for `Engine.ResolveProjectDir()`.
