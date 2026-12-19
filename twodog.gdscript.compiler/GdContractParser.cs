@@ -1,9 +1,12 @@
+using System.Globalization;
+using System.Text;
 using System.Text.RegularExpressions;
 
 namespace twodog.GdScript.Compiler;
 
 /// <summary>
 /// Lightweight declaration parser for M1 contracts mode (zero engine boot, zero fork dependency).
+/// Parses top-level class_name, extends, enums, constants, signals, properties, and methods.
 /// </summary>
 public static partial class GdContractParser
 {
@@ -13,31 +16,42 @@ public static partial class GdContractParser
         string BaseType,
         List<ContractProperty> Properties,
         List<ContractSignal> Signals,
-        List<ContractMethod> Methods);
+        List<ContractMethod> Methods,
+        List<ContractConst>? Constants = null,
+        List<ContractEnum>? Enums = null,
+        string? Doc = null);
 
-    public sealed record ContractProperty(string GdName, string CsName, string TypeName, bool Exported);
-    public sealed record ContractSignal(string GdName, string CsName, List<(string Name, string TypeName)> Args);
-    public sealed record ContractMethod(string GdName, string CsName, string ReturnType, List<(string Name, string TypeName, bool Optional)> Params, bool IsStatic);
+    public sealed record ContractProperty(string GdName, string CsName, string TypeName, bool Exported, int Line = 1, string? Doc = null);
+    public sealed record ContractSignal(string GdName, string CsName, List<(string Name, string TypeName)> Args, int Line = 1, string? Doc = null);
+    public sealed record ContractMethod(string GdName, string CsName, string ReturnType, List<(string Name, string TypeName, bool Optional)> Params, bool IsStatic, int Line = 1, string? Doc = null);
+    public sealed record ContractConst(string GdName, string CsName, string TypeName, string CsLiteral, int Line = 1, string? Doc = null);
+    public sealed record ContractEnum(string GdName, string CsName, List<(string GdName, string CsName, long Value)> Values, int Line = 1, string? Doc = null);
 
     [GeneratedRegex(@"^\s*class_name\s+([A-Za-z_][A-Za-z0-9_]*)")]
     private static partial Regex ClassNameRx();
 
-    [GeneratedRegex(@"^\s*extends\s+([A-Za-z_][A-Za-z0-9_]*)")]
+    [GeneratedRegex(@"\bextends\s+([A-Za-z_][A-Za-z0-9_]*)")]
     private static partial Regex ExtendsRx();
 
     [GeneratedRegex(@"^\s*signal\s+([A-Za-z_][A-Za-z0-9_]*)\s*(?:\(([^)]*)\))?")]
     private static partial Regex SignalRx();
 
-    [GeneratedRegex(@"^\s*(?:@export(?:_[a-z_]+)?(?:\([^)]*\))?\s+)?(?:@onready\s+)?var\s+([A-Za-z_][A-Za-z0-9_]*)\s*(?::\s*([A-Za-z_][A-Za-z0-9_\[\]]*))?")]
+    [GeneratedRegex(@"^\s*(?:@export(?:_[a-z_]+)?(?:\([^)]*\))?\s+)*(?:@onready\s+)?var\s+([A-Za-z_][A-Za-z0-9_]*)\s*(?::\s*([A-Za-z_][A-Za-z0-9_,\s\[\]]*))?")]
     private static partial Regex VarRx();
 
-    [GeneratedRegex(@"^\s*(static\s+)?func\s+([A-Za-z_][A-Za-z0-9_]*)\s*\(([^)]*)\)\s*(?:->\s*([A-Za-z_][A-Za-z0-9_\[\]]*))?\s*:")]
+    [GeneratedRegex(@"^\s*(static\s+)?func\s+([A-Za-z_][A-Za-z0-9_]*)\s*\(([^)]*)\)\s*(?:->\s*([A-Za-z_][A-Za-z0-9_,\s\[\]]*))?\s*:")]
     private static partial Regex FuncRx();
 
-    public static List<ContractScript> ParseProject(string projectDir)
+    [GeneratedRegex(@"^\s*const\s+([A-Za-z_][A-Za-z0-9_]*)\s*(?::\s*([A-Za-z_][A-Za-z0-9_\[\]]*))?\s*:?=\s*(.+)$")]
+    private static partial Regex ConstRx();
+
+    [GeneratedRegex(@"^\s*enum\s*(?:([A-Za-z_][A-Za-z0-9_]*)\s*)?\{(.*)$")]
+    private static partial Regex EnumRx();
+
+    public static List<ContractScript> ParseProject(string projectDir, bool includeAddons = false)
     {
         var results = new List<ContractScript>();
-        var files = CollectGdFiles(projectDir);
+        var files = CollectGdFiles(projectDir, includeAddons);
         files.Sort(StringComparer.Ordinal);
         foreach (var file in files)
         {
@@ -47,13 +61,13 @@ public static partial class GdContractParser
         return results;
     }
 
-    public static List<string> CollectGdFiles(string projectDir)
+    public static List<string> CollectGdFiles(string projectDir, bool includeAddons = false)
     {
         var result = new List<string>();
-        Walk(projectDir, result);
+        Walk(projectDir, projectDir, includeAddons, result);
         return result;
 
-        static void Walk(string dir, List<string> acc)
+        static void Walk(string rootDir, string dir, bool includeAddons, List<string> acc)
         {
             if (File.Exists(Path.Combine(dir, ".gdignore")))
                 return;
@@ -62,7 +76,9 @@ public static partial class GdContractParser
                 var name = Path.GetFileName(sub);
                 if (name is ".godot" or ".git" or "bin" or "obj" || name.StartsWith('.'))
                     continue;
-                Walk(sub, acc);
+                if (!includeAddons && dir == rootDir && name.Equals("addons", StringComparison.OrdinalIgnoreCase))
+                    continue;
+                Walk(rootDir, sub, includeAddons, acc);
             }
             foreach (var file in Directory.EnumerateFiles(dir, "*.gd"))
                 acc.Add(file);
@@ -76,41 +92,142 @@ public static partial class GdContractParser
         var props = new List<ContractProperty>();
         var signals = new List<ContractSignal>();
         var methods = new List<ContractMethod>();
+        var consts = new List<ContractConst>();
+        var enums = new List<ContractEnum>();
+        var enumNames = new HashSet<string>(StringComparer.Ordinal);
+        var pendingDocs = new List<string>();
+        string? classDoc = null;
         var lines = source.Split('\n');
 
-        foreach (var raw in lines)
+        string? TakeDoc()
         {
-            var line = raw.TrimEnd('\r');
+            if (pendingDocs.Count == 0) return null;
+            var text = string.Join(" ", pendingDocs);
+            pendingDocs.Clear();
+            return text;
+        }
+
+        for (int idx = 0; idx < lines.Length; idx++)
+        {
+            int lineNo = idx + 1;
+            var raw = lines[idx].TrimEnd('\r');
             // Top-level declarations only (no leading indentation).
-            if (line.Length == 0 || char.IsWhiteSpace(line[0]) || line.TrimStart().StartsWith('#'))
+            if (raw.Length == 0)
+            {
+                pendingDocs.Clear();
+                continue;
+            }
+            if (char.IsWhiteSpace(raw[0]))
+                continue;
+
+            if (raw.StartsWith("##", StringComparison.Ordinal))
+            {
+                var docLine = raw[2..].Trim();
+                if (docLine.Length > 0) pendingDocs.Add(docLine);
+                continue;
+            }
+
+            var line = StripLineComment(raw).TrimEnd();
+            if (line.Length == 0)
                 continue;
 
             var cm = ClassNameRx().Match(line);
-            if (cm.Success) { className = cm.Groups[1].Value; continue; }
+            if (cm.Success)
+            {
+                className = cm.Groups[1].Value;
+                classDoc ??= TakeDoc();
+                var emInline = ExtendsRx().Match(line);
+                if (emInline.Success) baseType = emInline.Groups[1].Value;
+                continue;
+            }
 
-            var em = ExtendsRx().Match(line);
-            if (em.Success) { baseType = em.Groups[1].Value; continue; }
+            if (line.StartsWith("extends ", StringComparison.Ordinal))
+            {
+                var em = ExtendsRx().Match(line);
+                if (em.Success) baseType = em.Groups[1].Value;
+                classDoc ??= TakeDoc();
+                continue;
+            }
+
+            var en = EnumRx().Match(line);
+            if (en.Success)
+            {
+                var doc = TakeDoc();
+                var enumGdName = en.Groups[1].Success ? en.Groups[1].Value : "";
+                var bodyBuilder = new StringBuilder();
+                var rest = en.Groups[2].Value;
+                int closeIdx = rest.IndexOf('}');
+                if (closeIdx >= 0)
+                {
+                    bodyBuilder.Append(rest[..closeIdx]);
+                }
+                else
+                {
+                    bodyBuilder.Append(rest).Append('\n');
+                    while (idx + 1 < lines.Length)
+                    {
+                        idx++;
+                        var nextLine = StripLineComment(lines[idx].TrimEnd('\r'));
+                        int c = nextLine.IndexOf('}');
+                        if (c >= 0)
+                        {
+                            bodyBuilder.Append(nextLine[..c]);
+                            break;
+                        }
+                        bodyBuilder.Append(nextLine).Append('\n');
+                    }
+                }
+                var entries = ParseEnumBody(bodyBuilder.ToString());
+                if (string.IsNullOrEmpty(enumGdName))
+                {
+                    foreach (var entry in entries)
+                        consts.Add(new ContractConst(entry.GdName, entry.CsName, "long", $"{entry.Value}L", lineNo, doc));
+                }
+                else
+                {
+                    enumNames.Add(enumGdName);
+                    enums.Add(new ContractEnum(enumGdName, ToPascalCase(enumGdName), entries, lineNo, doc));
+                }
+                continue;
+            }
+
+            var csm = ConstRx().Match(line);
+            if (csm.Success)
+            {
+                var doc = TakeDoc();
+                var cname = csm.Groups[1].Value;
+                if (!cname.StartsWith('_'))
+                {
+                    var explicitType = csm.Groups[2].Success ? csm.Groups[2].Value.Trim() : "";
+                    var rhs = csm.Groups[3].Value.Trim();
+                    if (TryParseConstLiteral(explicitType, rhs, out var csType, out var csLit))
+                        consts.Add(new ContractConst(cname, ToPascalCase(cname), csType, csLit, lineNo, doc));
+                }
+                continue;
+            }
 
             var sm = SignalRx().Match(line);
             if (sm.Success)
             {
+                var doc = TakeDoc();
                 var sigName = sm.Groups[1].Value;
-                var args = ParseArgs(sm.Groups[2].Value).Select(a => (a.Name, a.TypeName)).ToList();
-                signals.Add(new ContractSignal(sigName, ToPascalCase(sigName), args));
+                var args = ParseArgs(sm.Groups[2].Value, enumNames).Select(a => (a.Name, a.TypeName)).ToList();
+                signals.Add(new ContractSignal(sigName, ToPascalCase(sigName), args, lineNo, doc));
                 continue;
             }
 
             var vm = VarRx().Match(line);
             if (vm.Success)
             {
+                var doc = TakeDoc();
                 var vname = vm.Groups[1].Value;
                 if (!vname.StartsWith('_'))
                 {
-                    var exported = line.TrimStart().StartsWith("@export", StringComparison.Ordinal);
+                    var exported = line.StartsWith("@export", StringComparison.Ordinal);
                     var gtype = vm.Groups[2].Success && !string.IsNullOrWhiteSpace(vm.Groups[2].Value)
-                        ? vm.Groups[2].Value
+                        ? vm.Groups[2].Value.Trim()
                         : InferLiteralType(line);
-                    props.Add(new ContractProperty(vname, ToPascalCase(vname), MapGdTypeNameToCs(gtype), exported));
+                    props.Add(new ContractProperty(vname, ToPascalCase(vname), MapGdTypeNameToCs(gtype, enumNames: enumNames), exported, lineNo, doc));
                 }
                 continue;
             }
@@ -118,19 +235,119 @@ public static partial class GdContractParser
             var fm = FuncRx().Match(line);
             if (fm.Success)
             {
+                var doc = TakeDoc();
                 var isStatic = fm.Groups[1].Success;
                 var fname = fm.Groups[2].Value;
                 if (fname.StartsWith('_')) continue;
-                var prms = ParseArgs(fm.Groups[3].Value);
+                var prms = ParseArgs(fm.Groups[3].Value, enumNames);
                 var ret = fm.Groups[4].Success && !string.IsNullOrWhiteSpace(fm.Groups[4].Value)
-                    ? MapGdTypeNameToCs(fm.Groups[4].Value, isReturn: true)
+                    ? MapGdTypeNameToCs(fm.Groups[4].Value.Trim(), isReturn: true, enumNames: enumNames)
                     : "global::Godot.Variant";
-                methods.Add(new ContractMethod(fname, ToPascalCase(fname), ret, prms, isStatic));
+                methods.Add(new ContractMethod(fname, ToPascalCase(fname), ret, prms, isStatic, lineNo, doc));
+                continue;
             }
+
+            // Unrecognized top-level line (e.g., @tool, @icon): don't leak prior doc onto later members unless annotation.
+            if (!line.StartsWith('@'))
+                pendingDocs.Clear();
         }
 
         className ??= ToPascalCase(Path.GetFileNameWithoutExtension(resPath));
-        return new ContractScript(resPath, className, baseType, props, signals, methods);
+        return new ContractScript(resPath, className, baseType, props, signals, methods, consts, enums, classDoc);
+    }
+
+    public static string StripLineComment(string line)
+    {
+        bool inDouble = false, inSingle = false, escaped = false;
+        for (int i = 0; i < line.Length; i++)
+        {
+            char c = line[i];
+            if (escaped) { escaped = false; continue; }
+            if ((inDouble || inSingle) && c == '\\') { escaped = true; continue; }
+            if (!inSingle && c == '"') { inDouble = !inDouble; continue; }
+            if (!inDouble && c == '\'') { inSingle = !inSingle; continue; }
+            if (!inDouble && !inSingle && c == '#')
+                return line[..i];
+        }
+        return line;
+    }
+
+    private static List<(string GdName, string CsName, long Value)> ParseEnumBody(string body)
+    {
+        var list = new List<(string, string, long)>();
+        long nextVal = 0;
+        foreach (var rawPart in body.Split(',', StringSplitOptions.RemoveEmptyEntries))
+        {
+            var part = rawPart.Trim();
+            if (part.Length == 0) continue;
+            var eq = part.IndexOf('=');
+            string name;
+            long val;
+            if (eq >= 0)
+            {
+                name = part[..eq].Trim();
+                var valStr = part[(eq + 1)..].Trim().Replace("_", "");
+                if (valStr.StartsWith("0x", StringComparison.OrdinalIgnoreCase))
+                    long.TryParse(valStr[2..], NumberStyles.HexNumber, CultureInfo.InvariantCulture, out val);
+                else if (!long.TryParse(valStr, NumberStyles.Integer, CultureInfo.InvariantCulture, out val))
+                    val = nextVal;
+            }
+            else
+            {
+                name = part;
+                val = nextVal;
+            }
+            if (name.Length > 0 && (char.IsLetter(name[0]) || name[0] == '_'))
+            {
+                list.Add((name, ToPascalCase(name), val));
+                nextVal = val + 1;
+            }
+        }
+        return list;
+    }
+
+    private static bool TryParseConstLiteral(string explicitType, string rhs, out string csType, out string csLit)
+    {
+        csType = "";
+        csLit = "";
+        if (rhs is "true" or "false")
+        {
+            csType = "bool";
+            csLit = rhs;
+            return true;
+        }
+        if ((rhs.StartsWith('"') && rhs.EndsWith('"') && rhs.Length >= 2) ||
+            (rhs.StartsWith('\'') && rhs.EndsWith('\'') && rhs.Length >= 2))
+        {
+            var inner = rhs[1..^1].Replace("\\", "\\\\").Replace("\"", "\\\"");
+            csType = "string";
+            csLit = $"\"{inner}\"";
+            return true;
+        }
+        var cleanNum = rhs.Replace("_", "");
+        if (explicitType == "int" || (!cleanNum.Contains('.') && !cleanNum.Contains('e') && !cleanNum.Contains('E')))
+        {
+            if (cleanNum.StartsWith("0x", StringComparison.OrdinalIgnoreCase) &&
+                long.TryParse(cleanNum[2..], NumberStyles.HexNumber, CultureInfo.InvariantCulture, out var hexVal))
+            {
+                csType = "long";
+                csLit = $"{hexVal}L";
+                return true;
+            }
+            if (long.TryParse(cleanNum, NumberStyles.Integer, CultureInfo.InvariantCulture, out var intVal))
+            {
+                csType = "long";
+                csLit = $"{intVal}L";
+                return true;
+            }
+        }
+        if (double.TryParse(cleanNum, NumberStyles.Float, CultureInfo.InvariantCulture, out var dblVal))
+        {
+            csType = "double";
+            csLit = dblVal.ToString("R", CultureInfo.InvariantCulture) + "d";
+            return true;
+        }
+        return false;
     }
 
     private static string InferLiteralType(string line)
@@ -138,30 +355,44 @@ public static partial class GdContractParser
         var eq = line.IndexOf(":=", StringComparison.Ordinal);
         if (eq < 0) return "";
         var rhs = line[(eq + 2)..].Trim();
+        if (rhs.StartsWith("&\"", StringComparison.Ordinal) || rhs.StartsWith("&'", StringComparison.Ordinal)) return "StringName";
+        if (rhs.StartsWith("^\"", StringComparison.Ordinal) || rhs.StartsWith("^'", StringComparison.Ordinal)) return "NodePath";
         if (rhs.StartsWith('"') || rhs.StartsWith('\'')) return "String";
         if (rhs is "true" or "false") return "bool";
         if (rhs.StartsWith("Vector2(", StringComparison.Ordinal) || rhs.StartsWith("Vector2.", StringComparison.Ordinal)) return "Vector2";
+        if (rhs.StartsWith("Vector2i(", StringComparison.Ordinal) || rhs.StartsWith("Vector2i.", StringComparison.Ordinal)) return "Vector2i";
         if (rhs.StartsWith("Vector3(", StringComparison.Ordinal) || rhs.StartsWith("Vector3.", StringComparison.Ordinal)) return "Vector3";
-        if (long.TryParse(rhs, out _)) return "int";
-        if (double.TryParse(rhs, System.Globalization.CultureInfo.InvariantCulture, out _)) return "float";
+        if (rhs.StartsWith("Vector3i(", StringComparison.Ordinal) || rhs.StartsWith("Vector3i.", StringComparison.Ordinal)) return "Vector3i";
+        if (rhs.StartsWith("Color(", StringComparison.Ordinal) || rhs.StartsWith("Color.", StringComparison.Ordinal)) return "Color";
+        if (rhs.StartsWith('[')) return "Array";
+        if (rhs.StartsWith('{')) return "Dictionary";
+        var clean = rhs.Replace("_", "");
+        if (long.TryParse(clean, NumberStyles.Integer, CultureInfo.InvariantCulture, out _)) return "int";
+        if (double.TryParse(clean, NumberStyles.Float, CultureInfo.InvariantCulture, out _)) return "float";
         return "";
     }
 
-    private static List<(string Name, string TypeName, bool Optional)> ParseArgs(string raw)
+    private static List<(string Name, string TypeName, bool Optional)> ParseArgs(string raw, HashSet<string>? enumNames = null)
     {
         var list = new List<(string, string, bool)>();
         if (string.IsNullOrWhiteSpace(raw)) return list;
-        foreach (var part in raw.Split(',', StringSplitOptions.RemoveEmptyEntries))
+        foreach (var part in SplitTopLevel(raw, ','))
         {
             var trimmed = part.Trim();
-            bool optional = trimmed.Contains('=');
-            var noDefault = optional ? trimmed[..trimmed.IndexOf('=')].Trim() : trimmed;
-            var colon = noDefault.IndexOf(':');
+            if (trimmed.Length == 0) continue;
+            // Variadic "...args: Array"
+            if (trimmed.StartsWith("...", StringComparison.Ordinal))
+                trimmed = trimmed[3..].Trim();
+
+            int eq = IndexOfTopLevel(trimmed, '=');
+            bool optional = eq >= 0;
+            var noDefault = optional ? trimmed[..eq].Trim() : trimmed;
+            int colon = IndexOfTopLevel(noDefault, ':');
             if (colon >= 0)
             {
                 var name = noDefault[..colon].Trim();
                 var t = noDefault[(colon + 1)..].Trim();
-                list.Add((name, MapGdTypeNameToCs(t), optional));
+                list.Add((name, MapGdTypeNameToCs(t, enumNames: enumNames), optional));
             }
             else
             {
@@ -171,34 +402,152 @@ public static partial class GdContractParser
         return list;
     }
 
-    public static string MapGdTypeNameToCs(string gdType, bool isReturn = false) => gdType switch
+    private static List<string> SplitTopLevel(string input, char sep)
     {
-        "void" => isReturn ? "void" : "global::Godot.Variant",
-        "bool" => "bool",
-        "int" => "long",
-        "float" => "double",
-        "String" => "string",
-        "StringName" => "global::Godot.StringName",
-        "NodePath" => "global::Godot.NodePath",
-        "Vector2" => "global::Godot.Vector2",
-        "Vector2i" => "global::Godot.Vector2I",
-        "Vector3" => "global::Godot.Vector3",
-        "Vector3i" => "global::Godot.Vector3I",
-        "Color" => "global::Godot.Color",
-        "Array" => "global::Godot.Collections.Array",
-        "Dictionary" => "global::Godot.Collections.Dictionary",
-        "Callable" => "global::Godot.Callable",
-        "Signal" => "global::Godot.Signal",
-        "Object" => "global::Godot.GodotObject",
-        "Node" or "Node2D" or "Node3D" or "Control" or "Resource" or "RefCounted" => $"global::Godot.{gdType}",
-        _ => "global::Godot.Variant",
-    };
+        var parts = new List<string>();
+        int depth = 0, start = 0;
+        bool inDouble = false, inSingle = false, escaped = false;
+        for (int i = 0; i < input.Length; i++)
+        {
+            char c = input[i];
+            if (escaped) { escaped = false; continue; }
+            if ((inDouble || inSingle) && c == '\\') { escaped = true; continue; }
+            if (!inSingle && c == '"') { inDouble = !inDouble; continue; }
+            if (!inDouble && c == '\'') { inSingle = !inSingle; continue; }
+            if (inDouble || inSingle) continue;
+            if (c is '(' or '[' or '{') depth++;
+            else if (c is ')' or ']' or '}') depth--;
+            else if (c == sep && depth == 0)
+            {
+                parts.Add(input[start..i]);
+                start = i + 1;
+            }
+        }
+        if (start <= input.Length)
+            parts.Add(input[start..]);
+        return parts;
+    }
+
+    private static int IndexOfTopLevel(string input, char target)
+    {
+        int depth = 0;
+        bool inDouble = false, inSingle = false, escaped = false;
+        for (int i = 0; i < input.Length; i++)
+        {
+            char c = input[i];
+            if (escaped) { escaped = false; continue; }
+            if ((inDouble || inSingle) && c == '\\') { escaped = true; continue; }
+            if (!inSingle && c == '"') { inDouble = !inDouble; continue; }
+            if (!inDouble && c == '\'') { inSingle = !inSingle; continue; }
+            if (inDouble || inSingle) continue;
+            if (c is '(' or '[' or '{') depth++;
+            else if (c is ')' or ']' or '}') depth--;
+            else if (c == target && depth == 0) return i;
+        }
+        return -1;
+    }
+
+    public static string MapGdTypeNameToCs(string gdType, bool isReturn = false, HashSet<string>? enumNames = null)
+    {
+        gdType = gdType.Trim();
+        if (string.IsNullOrEmpty(gdType))
+            return "global::Godot.Variant";
+
+        if (enumNames != null && enumNames.Contains(gdType))
+            return "long";
+
+        // Typed Array[T]
+        if (gdType.StartsWith("Array[", StringComparison.Ordinal) && gdType.EndsWith(']'))
+        {
+            var elemGd = gdType[6..^1].Trim();
+            var elemCs = MapGdTypeNameToCs(elemGd, enumNames: enumNames);
+            if (IsGodotVariantCompatibleType(elemCs))
+                return $"global::Godot.Collections.Array<{elemCs}>";
+            return "global::Godot.Collections.Array";
+        }
+
+        // Typed Dictionary[K, V]
+        if (gdType.StartsWith("Dictionary[", StringComparison.Ordinal) && gdType.EndsWith(']'))
+        {
+            var inner = gdType[11..^1];
+            var kv = SplitTopLevel(inner, ',');
+            if (kv.Count == 2)
+            {
+                var kCs = MapGdTypeNameToCs(kv[0].Trim(), enumNames: enumNames);
+                var vCs = MapGdTypeNameToCs(kv[1].Trim(), enumNames: enumNames);
+                if (IsGodotVariantCompatibleType(kCs) && IsGodotVariantCompatibleType(vCs))
+                    return $"global::Godot.Collections.Dictionary<{kCs}, {vCs}>";
+            }
+            return "global::Godot.Collections.Dictionary";
+        }
+
+        return gdType switch
+        {
+            "void" => isReturn ? "void" : "global::Godot.Variant",
+            "bool" => "bool",
+            "int" => "long",
+            "float" => "double",
+            "String" => "string",
+            "StringName" => "global::Godot.StringName",
+            "NodePath" => "global::Godot.NodePath",
+            "Vector2" => "global::Godot.Vector2",
+            "Vector2i" => "global::Godot.Vector2I",
+            "Vector3" => "global::Godot.Vector3",
+            "Vector3i" => "global::Godot.Vector3I",
+            "Vector4" => "global::Godot.Vector4",
+            "Vector4i" => "global::Godot.Vector4I",
+            "Rect2" => "global::Godot.Rect2",
+            "Rect2i" => "global::Godot.Rect2I",
+            "Transform2D" => "global::Godot.Transform2D",
+            "Transform3D" => "global::Godot.Transform3D",
+            "Basis" => "global::Godot.Basis",
+            "Quaternion" => "global::Godot.Quaternion",
+            "AABB" => "global::Godot.Aabb",
+            "Plane" => "global::Godot.Plane",
+            "Projection" => "global::Godot.Projection",
+            "Color" => "global::Godot.Color",
+            "RID" => "global::Godot.Rid",
+            "Array" => "global::Godot.Collections.Array",
+            "Dictionary" => "global::Godot.Collections.Dictionary",
+            "Callable" => "global::Godot.Callable",
+            "Signal" => "global::Godot.Signal",
+            "PackedByteArray" => "byte[]",
+            "PackedInt32Array" => "int[]",
+            "PackedInt64Array" => "long[]",
+            "PackedFloat32Array" => "float[]",
+            "PackedFloat64Array" => "double[]",
+            "PackedStringArray" => "string[]",
+            "PackedVector2Array" => "global::Godot.Vector2[]",
+            "PackedVector3Array" => "global::Godot.Vector3[]",
+            "PackedColorArray" => "global::Godot.Color[]",
+            "Object" => "global::Godot.GodotObject",
+            "Node" or "Node2D" or "Node3D" or "Control" or "CanvasItem" or "Label" or "Button" or
+            "MeshInstance3D" or "Camera2D" or "Camera3D" or "CharacterBody2D" or "CharacterBody3D" or
+            "RigidBody2D" or "RigidBody3D" or "Area2D" or "Area3D" or "Sprite2D" or "Sprite3D" or
+            "Timer" or "Resource" or "RefCounted" or "PackedScene" or "Texture2D" or "Material" or
+            "Mesh" or "AudioStream" or "SceneTree" or "Window" or "Viewport"
+                => $"global::Godot.{gdType}",
+            _ => "global::Godot.Variant",
+        };
+    }
+
+    private static bool IsGodotVariantCompatibleType(string csType)
+    {
+        return csType is "bool" or "long" or "double" or "string" or
+               "byte[]" or "int[]" or "long[]" or "float[]" or "double[]" or "string[]"
+            || csType.StartsWith("global::Godot.", StringComparison.Ordinal);
+    }
 
     public static string ToPascalCase(string name)
     {
         if (string.IsNullOrEmpty(name)) return "Script";
         var parts = name.Split('_', StringSplitOptions.RemoveEmptyEntries);
         if (parts.Length == 0) return name;
-        return string.Concat(parts.Select(p => char.ToUpperInvariant(p[0]) + (p.Length > 1 ? p[1..] : "")));
+        return string.Concat(parts.Select(static p =>
+        {
+            bool allUpper = p.Length > 1 && p.All(c => !char.IsLetter(c) || char.IsUpper(c));
+            var tail = p.Length > 1 ? (allUpper ? p[1..].ToLowerInvariant() : p[1..]) : "";
+            return char.ToUpperInvariant(p[0]) + tail;
+        }));
     }
 }

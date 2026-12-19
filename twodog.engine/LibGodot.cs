@@ -94,6 +94,7 @@ internal static unsafe partial class LibGodot
         r_initialization->deinitialize = (nint) (delegate* unmanaged<nint, GDExtensionInitializationLevel, void>) &DeinitializeCallback;
 
         // Load the GDExtension interface functions we need
+        AppContext.SetData("2dog.gdextension.get_proc_address", p_get_proc_address);
         var getProcAddress = (delegate* unmanaged<nint, nint>) p_get_proc_address;
 
         if (!loadMainScene)

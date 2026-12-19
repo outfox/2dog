@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
+using System.Runtime.CompilerServices;
 using Godot;
 
 namespace twodog.GdScript;
@@ -10,7 +11,7 @@ namespace twodog.GdScript;
 /// </summary>
 public interface IGdScriptContract
 {
-    GodotObject Target { get; }
+    GodotObject GdTarget { get; }
 }
 
 /// <summary>
@@ -18,11 +19,47 @@ public interface IGdScriptContract
 /// </summary>
 public abstract class GdContractProxy : IGdScriptContract
 {
-    public GodotObject Target { get; }
+    public GodotObject GdTarget { get; }
 
     protected GdContractProxy(GodotObject target)
     {
-        Target = target ?? throw new ArgumentNullException(nameof(target));
+        GdTarget = target ?? throw new ArgumentNullException(nameof(target));
+    }
+}
+
+/// <summary>
+/// Connects and disconnects typed C# delegates to Godot signals on behalf of M1 contract proxies
+/// and M2 compiled classes.
+/// </summary>
+public static class GdSignalEvents
+{
+    private static readonly ConditionalWeakTable<GodotObject, Dictionary<(string Signal, Delegate Handler), Callable>> Table = new();
+
+    public static void Add(GodotObject target, StringName signalName, Delegate? handler, Func<Callable> makeCallable)
+    {
+        if (handler is null) return;
+        var map = Table.GetOrCreateValue(target);
+        var key = (signalName.ToString(), handler);
+        lock (map)
+        {
+            if (map.ContainsKey(key)) return;
+            var callable = makeCallable();
+            target.Connect(signalName, callable);
+            map[key] = callable;
+        }
+    }
+
+    public static void Remove(GodotObject target, StringName signalName, Delegate? handler)
+    {
+        if (handler is null) return;
+        if (!Table.TryGetValue(target, out var map)) return;
+        var key = (signalName.ToString(), handler);
+        lock (map)
+        {
+            if (!map.Remove(key, out var callable)) return;
+            if (GodotObject.IsInstanceValid(target) && target.IsConnected(signalName, callable))
+                target.Disconnect(signalName, callable);
+        }
     }
 }
 

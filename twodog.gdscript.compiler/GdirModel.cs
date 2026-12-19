@@ -165,6 +165,7 @@ public sealed class GdirVariant
     [JsonPropertyName("name")] public string? Name { get; set; }
     [JsonPropertyName("path")] public string? Path { get; set; }
     [JsonPropertyName("class")] public string? Class { get; set; }
+    [JsonPropertyName("repr")] public string? Repr { get; set; }
 }
 
 public sealed class GdirOp

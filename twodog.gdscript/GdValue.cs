@@ -26,6 +26,7 @@ public enum GdValueKind : byte
     Callable = 15,
     Signal = 16,
     VariantBox = 17,
+    ClassRef = 18,
 }
 
 /// <summary>
@@ -130,6 +131,12 @@ public readonly struct GdValue : IEquatable<GdValue>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static GdValue From(Signal s) => new(GdValueKind.Signal, 0, 0, s);
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static GdValue FromClassRef(IGdClassRef c) => new(GdValueKind.ClassRef, 0, 0, c);
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public IGdClassRef? AsClassRef() => Kind == GdValueKind.ClassRef ? _obj as IGdClassRef : null;
+
     public static GdValue FromVariant(in Variant v)
     {
         return v.VariantType switch
@@ -149,10 +156,18 @@ public readonly struct GdValue : IEquatable<GdValue>
             Variant.Type.Object => From(v.AsGodotObject()),
             Variant.Type.Array => From(v.AsGodotArray()),
             Variant.Type.Dictionary => From(v.AsGodotDictionary()),
-            Variant.Type.Callable => From(v.AsCallable()),
+            Variant.Type.Callable => FromCallableVariant(v),
             Variant.Type.Signal => From(v.AsSignal()),
-            _ => new(GdValueKind.VariantBox, (long)v.VariantType, 0, v),
+            _ => new(GdValueKind.VariantBox, (long)v.VariantType, 0, Variant.CreateTakingOwnershipOfDisposableValue(v.CopyNativeVariant())),
         };
+    }
+
+    private static GdValue FromCallableVariant(in Variant v)
+    {
+        var cb = v.AsCallable();
+        if (cb.Target == null && cb.Delegate == null)
+            return new(GdValueKind.VariantBox, (long)Variant.Type.Callable, 0, Variant.CreateTakingOwnershipOfDisposableValue(v.CopyNativeVariant()));
+        return From(cb);
     }
 
     public static GdValue FromNativeVariant(in godot_variant v)
@@ -196,14 +211,28 @@ public readonly struct GdValue : IEquatable<GdValue>
             GdValueKind.Vector3 => VariantUtils.CreateFrom(AsVector3()),
             GdValueKind.Vector3I => VariantUtils.CreateFrom(AsVector3I()),
             GdValueKind.Color => VariantUtils.CreateFrom(AsColor()),
-            GdValueKind.Object => VariantUtils.CreateFrom((GodotObject)_obj!),
+            GdValueKind.Object => _obj is GodotObject o ? VariantUtils.CreateFrom(o) : default,
             GdValueKind.Array => VariantUtils.CreateFrom((Godot.Collections.Array)_obj!),
             GdValueKind.Dictionary => VariantUtils.CreateFrom((Godot.Collections.Dictionary)_obj!),
-            GdValueKind.Callable => VariantUtils.CreateFrom((Callable)_obj!),
-            GdValueKind.Signal => VariantUtils.CreateFrom((Signal)_obj!),
+            GdValueKind.Callable => CreateNativeCallableVariant((Callable)_obj!),
+            GdValueKind.Signal => CreateNativeSignalVariant((Signal)_obj!),
             GdValueKind.VariantBox => ((Variant)_obj!).CopyNativeVariant(),
             _ => default,
         };
+    }
+
+    private static godot_variant CreateNativeCallableVariant(Callable c)
+    {
+        if (c.Delegate == null && c.Target == null && c.Method is null)
+            return VariantUtils.CreateFrom(new Callable(null, new StringName()));
+        return VariantUtils.CreateFrom(c);
+    }
+
+    private static godot_variant CreateNativeSignalVariant(Signal s)
+    {
+        if (s.Name is null)
+            return VariantUtils.CreateFrom(new Signal(s.Owner, new StringName()));
+        return VariantUtils.CreateFrom(s);
     }
 
     public Variant ToVariant()
@@ -222,12 +251,12 @@ public readonly struct GdValue : IEquatable<GdValue>
             GdValueKind.Vector3 => Variant.From(AsVector3()),
             GdValueKind.Vector3I => Variant.From(AsVector3I()),
             GdValueKind.Color => Variant.From(AsColor()),
-            GdValueKind.Object => Variant.From((GodotObject)_obj!),
+            GdValueKind.Object => _obj is GodotObject o ? Variant.From(o) : default,
             GdValueKind.Array => Variant.From((Godot.Collections.Array)_obj!),
             GdValueKind.Dictionary => Variant.From((Godot.Collections.Dictionary)_obj!),
-            GdValueKind.Callable => Variant.From((Callable)_obj!),
-            GdValueKind.Signal => Variant.From((Signal)_obj!),
-            GdValueKind.VariantBox => (Variant)_obj!,
+            GdValueKind.Callable => Variant.CreateTakingOwnershipOfDisposableValue(CreateNativeCallableVariant((Callable)_obj!)),
+            GdValueKind.Signal => Variant.CreateTakingOwnershipOfDisposableValue(CreateNativeSignalVariant((Signal)_obj!)),
+            GdValueKind.VariantBox => Variant.CreateTakingOwnershipOfDisposableValue(((Variant)_obj!).CopyNativeVariant()),
             _ => default,
         };
     }
@@ -376,7 +405,12 @@ public readonly struct GdValue : IEquatable<GdValue>
     public Godot.Collections.Dictionary AsDictionary() => Kind == GdValueKind.Dictionary ? (Godot.Collections.Dictionary)_obj! : new Godot.Collections.Dictionary();
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public Callable AsCallable() => Kind == GdValueKind.Callable ? (Callable)_obj! : default;
+    public Callable AsCallable() => Kind switch
+    {
+        GdValueKind.Callable => (Callable)_obj!,
+        GdValueKind.VariantBox => ((Variant)_obj!).AsCallable(),
+        _ => default,
+    };
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public Signal AsSignal() => Kind == GdValueKind.Signal ? (Signal)_obj! : default;
@@ -386,19 +420,38 @@ public readonly struct GdValue : IEquatable<GdValue>
         GdValueKind.Nil => "<null>",
         GdValueKind.Bool => _a != 0 ? "true" : "false",
         GdValueKind.Int => _a.ToString(CultureInfo.InvariantCulture),
-        GdValueKind.Float => BitConverter.Int64BitsToDouble(_a).ToString("G15", CultureInfo.InvariantCulture),
+        GdValueKind.Float => FormatGdFloat(BitConverter.Int64BitsToDouble(_a)),
         GdValueKind.String => (string)_obj!,
         GdValueKind.StringName => ((StringName)_obj!).ToString(),
         GdValueKind.NodePath => ((NodePath)_obj!).ToString(),
+        _ => GdNativeBridge.TryVariantStringify(this) ?? FallbackString(),
+    };
+
+    private static string FormatGdFloat(double d)
+    {
+        if (double.IsNaN(d)) return "nan";
+        if (double.IsPositiveInfinity(d)) return "inf";
+        if (double.IsNegativeInfinity(d)) return "-inf";
+        var s = d.ToString("G14", CultureInfo.InvariantCulture);
+        if (!s.Contains('.') && !s.Contains('e') && !s.Contains('E'))
+            return s + ".0";
+        return s;
+    }
+
+    private string FallbackString() => Kind switch
+    {
         GdValueKind.Vector2 => AsVector2().ToString(),
         GdValueKind.Vector2I => AsVector2I().ToString(),
         GdValueKind.Vector3 => AsVector3().ToString(),
         GdValueKind.Vector3I => AsVector3I().ToString(),
         GdValueKind.Color => AsColor().ToString(),
-        GdValueKind.Object => _obj!.ToString() ?? "<Object>",
+        GdValueKind.Object => _obj?.ToString() ?? "<null>",
         GdValueKind.Array => ((Godot.Collections.Array)_obj!).ToString(),
         GdValueKind.Dictionary => ((Godot.Collections.Dictionary)_obj!).ToString(),
+        GdValueKind.Callable => ((Callable)_obj!).ToString() ?? string.Empty,
+        GdValueKind.Signal => ((Signal)_obj!).ToString() ?? string.Empty,
         GdValueKind.VariantBox => ((Variant)_obj!).ToString(),
+        GdValueKind.ClassRef => ((IGdClassRef)_obj!).ClassName,
         _ => string.Empty,
     };
 
@@ -418,8 +471,9 @@ public readonly struct GdValue : IEquatable<GdValue>
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static GdValue AddSlow(in GdValue a, in GdValue b)
     {
-        if (a.Kind == GdValueKind.String && b.Kind == GdValueKind.String)
-            return From((string)a._obj! + (string)b._obj!);
+        if (a.Kind is GdValueKind.String or GdValueKind.StringName &&
+            b.Kind is GdValueKind.String or GdValueKind.StringName)
+            return From(a.AsString() + b.AsString());
         if (a.Kind == GdValueKind.Vector2 && b.Kind == GdValueKind.Vector2)
             return From(a.AsVector2() + b.AsVector2());
         if (a.Kind == GdValueKind.Vector2I && b.Kind == GdValueKind.Vector2I)
@@ -430,12 +484,8 @@ public readonly struct GdValue : IEquatable<GdValue>
             return From(a.AsVector3I() + b.AsVector3I());
         if (a.Kind == GdValueKind.Color && b.Kind == GdValueKind.Color)
             return From(a.AsColor() + b.AsColor());
-        if (a.Kind == GdValueKind.Array && b.Kind == GdValueKind.Array)
-        {
-            var res = ((Godot.Collections.Array)a._obj!).Duplicate();
-            res.AddRange((Godot.Collections.Array)b._obj!);
-            return From(res);
-        }
+        if (GdNativeBridge.TryVariantEvaluate(GdNativeBridge.OpAdd, a, b, out var resNative))
+            return resNative;
         throw new InvalidOperationException($"Invalid operands '{a.Kind}' and '{b.Kind}' for operator '+'.");
     }
 
@@ -465,6 +515,8 @@ public readonly struct GdValue : IEquatable<GdValue>
             return From(a.AsVector3I() - b.AsVector3I());
         if (a.Kind == GdValueKind.Color && b.Kind == GdValueKind.Color)
             return From(a.AsColor() - b.AsColor());
+        if (GdNativeBridge.TryVariantEvaluate(GdNativeBridge.OpSubtract, a, b, out var resNative))
+            return resNative;
         throw new InvalidOperationException($"Invalid operands '{a.Kind}' and '{b.Kind}' for operator '-'.");
     }
 
@@ -498,6 +550,8 @@ public readonly struct GdValue : IEquatable<GdValue>
             return From((float)a.AsDouble() * b.AsVector3());
         if (a.Kind == GdValueKind.Color && b.Kind == GdValueKind.Color)
             return From(a.AsColor() * b.AsColor());
+        if (GdNativeBridge.TryVariantEvaluate(GdNativeBridge.OpMultiply, a, b, out var resNative))
+            return resNative;
         throw new InvalidOperationException($"Invalid operands '{a.Kind}' and '{b.Kind}' for operator '*'.");
     }
 
@@ -515,6 +569,8 @@ public readonly struct GdValue : IEquatable<GdValue>
             return From(a.AsVector2() / b.AsVector2());
         if (a.Kind == GdValueKind.Vector3 && (b.Kind == GdValueKind.Float || b.Kind == GdValueKind.Int))
             return From(a.AsVector3() / (float)b.AsDouble());
+        if (GdNativeBridge.TryVariantEvaluate(GdNativeBridge.OpDivide, a, b, out var resNative))
+            return resNative;
         throw new InvalidOperationException($"Invalid operands '{a.Kind}' and '{b.Kind}' for operator '/'.");
     }
 
@@ -523,6 +579,8 @@ public readonly struct GdValue : IEquatable<GdValue>
     {
         if (a.Kind == GdValueKind.Int && b.Kind == GdValueKind.Int)
             return From(a._a % b._a);
+        if (GdNativeBridge.TryVariantEvaluate(GdNativeBridge.OpModule, a, b, out var resNative))
+            return resNative;
         if (a.Kind == GdValueKind.String)
             return From(FormatPercent((string)a._obj!, b));
         throw new InvalidOperationException($"Invalid operands '{a.Kind}' and '{b.Kind}' for operator '%'.");
@@ -569,7 +627,9 @@ public readonly struct GdValue : IEquatable<GdValue>
         GdValueKind.Vector2I => From(-a.AsVector2I()),
         GdValueKind.Vector3 => From(-a.AsVector3()),
         GdValueKind.Vector3I => From(-a.AsVector3I()),
-        _ => throw new InvalidOperationException($"Invalid operand '{a.Kind}' for unary '-'."),
+        _ => GdNativeBridge.TryVariantEvaluate(GdNativeBridge.OpNegate, a, Nil, out var r)
+            ? r
+            : throw new InvalidOperationException($"Invalid operand '{a.Kind}' for unary '-'."),
     };
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -593,6 +653,10 @@ public readonly struct GdValue : IEquatable<GdValue>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static bool Eq(in GdValue a, in GdValue b)
     {
+        if (a.Kind == GdValueKind.Nil)
+            return b.Kind == GdValueKind.Nil || (b.Kind == GdValueKind.Object && (b._obj is null || !GodotObject.IsInstanceValid((GodotObject)b._obj)));
+        if (b.Kind == GdValueKind.Nil)
+            return a.Kind == GdValueKind.Object && (a._obj is null || !GodotObject.IsInstanceValid((GodotObject)a._obj));
         if (a.Kind == b.Kind)
         {
             return a.Kind switch
@@ -608,7 +672,7 @@ public readonly struct GdValue : IEquatable<GdValue>
                 GdValueKind.String => string.Equals((string)a._obj!, (string)b._obj!, StringComparison.Ordinal),
                 GdValueKind.StringName => Equals(a._obj, b._obj),
                 GdValueKind.Object => ReferenceEquals(a._obj, b._obj),
-                _ => Equals(a._obj, b._obj),
+                _ => EqSlow(a, b),
             };
         }
         if ((a.Kind == GdValueKind.Int && b.Kind == GdValueKind.Float) ||
@@ -617,7 +681,18 @@ public readonly struct GdValue : IEquatable<GdValue>
         if ((a.Kind == GdValueKind.String && b.Kind == GdValueKind.StringName) ||
             (a.Kind == GdValueKind.StringName && b.Kind == GdValueKind.String))
             return string.Equals(a.AsString(), b.AsString(), StringComparison.Ordinal);
-        return false;
+        if ((a.Kind == GdValueKind.Nil && b.Kind == GdValueKind.Object && b._obj is null) ||
+            (b.Kind == GdValueKind.Nil && a.Kind == GdValueKind.Object && a._obj is null))
+            return true;
+        return EqSlow(a, b);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static bool EqSlow(in GdValue a, in GdValue b)
+    {
+        if (GdNativeBridge.TryVariantEvaluate(GdNativeBridge.OpEqual, a, b, out var r))
+            return r.IsTruthy();
+        return a.Kind == b.Kind && Equals(a._obj, b._obj);
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -632,6 +707,8 @@ public readonly struct GdValue : IEquatable<GdValue>
             return a.AsDouble() < b.AsDouble();
         if (a.Kind == GdValueKind.String && b.Kind == GdValueKind.String)
             return string.CompareOrdinal((string)a._obj!, (string)b._obj!) < 0;
+        if (GdNativeBridge.TryVariantEvaluate(GdNativeBridge.OpLess, a, b, out var r))
+            return r.IsTruthy();
         throw new InvalidOperationException($"Invalid operands '{a.Kind}' and '{b.Kind}' for operator '<'.");
     }
 
@@ -647,6 +724,8 @@ public readonly struct GdValue : IEquatable<GdValue>
             return a.AsDouble() <= b.AsDouble();
         if (a.Kind == GdValueKind.String && b.Kind == GdValueKind.String)
             return string.CompareOrdinal((string)a._obj!, (string)b._obj!) <= 0;
+        if (GdNativeBridge.TryVariantEvaluate(GdNativeBridge.OpLessEqual, a, b, out var r))
+            return r.IsTruthy();
         throw new InvalidOperationException($"Invalid operands '{a.Kind}' and '{b.Kind}' for operator '<='.");
     }
 
@@ -656,13 +735,18 @@ public readonly struct GdValue : IEquatable<GdValue>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static bool GreaterEq(in GdValue a, in GdValue b) => LessEq(b, a);
 
-    public static bool In(in GdValue needle, in GdValue haystack) => haystack.Kind switch
+    public static bool In(in GdValue needle, in GdValue haystack)
     {
-        GdValueKind.Array => ((Godot.Collections.Array)haystack._obj!).Contains(needle.ToVariant()),
-        GdValueKind.Dictionary => ((Godot.Collections.Dictionary)haystack._obj!).ContainsKey(needle.ToVariant()),
-        GdValueKind.String => ((string)haystack._obj!).Contains(needle.AsString(), StringComparison.Ordinal),
-        _ => false,
-    };
+        if (GdNativeBridge.TryVariantEvaluate(GdNativeBridge.OpIn, needle, haystack, out var r))
+            return r.IsTruthy();
+        return haystack.Kind switch
+        {
+            GdValueKind.Array => ((Godot.Collections.Array)haystack._obj!).Contains(needle.ToVariant()),
+            GdValueKind.Dictionary => ((Godot.Collections.Dictionary)haystack._obj!).ContainsKey(needle.ToVariant()),
+            GdValueKind.String => ((string)haystack._obj!).Contains(needle.AsString(), StringComparison.Ordinal),
+            _ => false,
+        };
+    }
 
     public bool Equals(GdValue other) => Eq(this, other);
     public override bool Equals(object? obj) => obj is GdValue v && Eq(this, v);

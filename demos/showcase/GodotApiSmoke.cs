@@ -1,5 +1,9 @@
 using System;
 using Godot;
+#if TWODOG_GDSCRIPT_CONTRACTS
+using showcase.Scripts;
+using twodog.GdScript;
+#endif
 
 namespace showcase;
 
@@ -343,8 +347,26 @@ public static class GodotApiSmoke
         });
         RequireSignalReceived(scene, "GDScriptTicker", source =>
         {
+#if TWODOG_GDSCRIPT_CONTRACTS
+            var ticker = source.As<IGdscriptTicker>();
+            long observed = -1;
+            Action<long> onTick = c => observed = c;
+            ticker.Ticked += onTick;
+            try
+            {
+                var count = ticker.Tick();
+                Require(observed == count, $"M1 contract event IGdscriptTicker.Ticked observed {observed}, expected {count}");
+                Require(ticker.Count == count, $"M1 contract property IGdscriptTicker.Count was {ticker.Count}, expected {count}");
+                return (int)count;
+            }
+            finally
+            {
+                ticker.Ticked -= onTick;
+            }
+#else
             using var count = source.Call("tick");
             return count.AsInt32();
+#endif
         });
         RequireSignalReceived(scene, "EngineTimer", source =>
         {
@@ -387,8 +409,18 @@ public static class GodotApiSmoke
 
     private static int GDScriptCounter(Label counter, string property)
     {
+#if TWODOG_GDSCRIPT_CONTRACTS
+        var typed = counter.As<ISignalCounter>();
+        return property switch
+        {
+            "received" => (int)typed.Received,
+            "last_count" => (int)typed.LastCount,
+            _ => counter.Get(property).AsInt32(),
+        };
+#else
         using var value = counter.Get(property);
         return value.AsInt32();
+#endif
     }
 
     // Scene-attached probe scripts record <prefix>_passed (and <prefix>_failure) metadata in _ready().

@@ -2,11 +2,16 @@
     <!-- 2dog.gdscript MSBuild integration.
          Knobs:
            GodotProjectDir          Path to the folder containing project.godot (required)
+           TwoDogEnableGdScript     Auto-enabled when the project directly references 2dog.gdscript
+                                    or sets TwoDogCompileGDScript=true. Set false to disable in host projects.
            TwoDogCompileGDScript    false (default: M1 typed contracts/proxies) | true (M2 compiled classes + contracts)
            TwoDogGdScriptNamespace  Namespace for generated types (default: $(RootNamespace))
     -->
     <PropertyGroup>
         <TwoDogCompileGDScript Condition="'$(TwoDogCompileGDScript)' == ''">false</TwoDogCompileGDScript>
+        <!-- Keep Editor builds interpreted so Stock Godot Editor and 2dog Editor stay 100% compatible. -->
+        <TwoDogCompileGDScript Condition="'$(Configuration)' == 'Editor' And '$(TwoDogForceCompileInEditor)' != 'true'">false</TwoDogCompileGDScript>
+        <TwoDogGdScriptIncludeAddons Condition="'$(TwoDogGdScriptIncludeAddons)' == ''">false</TwoDogGdScriptIncludeAddons>
         <TwoDogGdScriptNamespace Condition="'$(TwoDogGdScriptNamespace)' == ''">$(RootNamespace)</TwoDogGdScriptNamespace>
         <_TwoDogGdScriptDotNetHost Condition="'$(DOTNET_HOST_PATH)' != ''">$(DOTNET_HOST_PATH)</_TwoDogGdScriptDotNetHost>
         <_TwoDogGdScriptDotNetHost Condition="'$(_TwoDogGdScriptDotNetHost)' == ''">dotnet</_TwoDogGdScriptDotNetHost>
@@ -23,13 +28,30 @@
 
     <ItemGroup Condition="'$(_TwoDogGdScriptProjectFullPath)' != '' And Exists('$(_TwoDogGdScriptProjectFullPath)/project.godot')">
         <_TwoDogGdScriptIgnoredDirs Include="$(_TwoDogGdScriptProjectFullPath)/**/.gdignore" />
+        <_TwoDogGdScriptAddonExclude Include="$(_TwoDogGdScriptProjectFullPath)/addons/**" Condition="'$(TwoDogGdScriptIncludeAddons)' != 'true'" />
         <TwoDogGdScriptInputs Include="$(_TwoDogGdScriptProjectFullPath)/**/*.gd"
-                              Exclude="$(_TwoDogGdScriptProjectFullPath)/.godot/**;$(_TwoDogGdScriptProjectFullPath)/bin/**;$(_TwoDogGdScriptProjectFullPath)/obj/**;@(_TwoDogGdScriptIgnoredDirs->'%(RootDir)%(Directory)**')" />
+                              Exclude="$(_TwoDogGdScriptProjectFullPath)/.godot/**;$(_TwoDogGdScriptProjectFullPath)/bin/**;$(_TwoDogGdScriptProjectFullPath)/obj/**;@(_TwoDogGdScriptIgnoredDirs->'%(RootDir)%(Directory)**');@(_TwoDogGdScriptAddonExclude);$(TwoDogGdScriptExclude)" />
     </ItemGroup>
+
+    <!-- Root compiled GDScript assemblies for NativeAOT / WASM / IL trimming so Godot can instantiate them by .tscn path. -->
+    <ItemGroup Condition="'$(TwoDogCompileGDScript)' == 'true'">
+        <TrimmerRootAssembly Include="$(AssemblyName)" />
+    </ItemGroup>
+
+    <!-- Only run codegen in projects that directly reference 2dog.gdscript (or explicitly opt in),
+         preventing duplicate generation in host projects that only reference a Scripts library via ProjectReference. -->
+    <Target Name="_TwoDogGdScriptCheckEnabled">
+        <PropertyGroup>
+            <_TwoDogGdScriptHasDirectPkg Condition="'@(PackageReference->WithMetadataValue('Identity', '2dog.gdscript'))' != '' Or '@(PackageReference->WithMetadataValue('Identity', '2dog.gdscript.double'))' != ''">true</_TwoDogGdScriptHasDirectPkg>
+            <_TwoDogGdScriptEnabled Condition="'$(TwoDogEnableGdScript)' != ''">$(TwoDogEnableGdScript)</_TwoDogGdScriptEnabled>
+            <_TwoDogGdScriptEnabled Condition="'$(_TwoDogGdScriptEnabled)' == '' And ('$(_TwoDogGdScriptHasDirectPkg)' == 'true' Or '$(TwoDogCompileGDScript)' == 'true')">true</_TwoDogGdScriptEnabled>
+            <_TwoDogGdScriptEnabled Condition="'$(_TwoDogGdScriptEnabled)' == ''">false</_TwoDogGdScriptEnabled>
+        </PropertyGroup>
+    </Target>
 
     <!-- Resolve editor libgodot + 2dog.import capability for M2 IR extraction. -->
     <Target Name="_TwoDogGdScriptResolveExtractTools"
-            Condition="'$(TwoDogCompileGDScript)' == 'true'">
+            Condition="'$(_TwoDogGdScriptEnabled)' == 'true' And '$(TwoDogCompileGDScript)' == 'true'">
         <PropertyGroup>
             <_TwoDogGdImportHelper Condition="'$(TwoDogImportHelperPath)' != '' And Exists('$(TwoDogImportHelperPath)')">$(TwoDogImportHelperPath)</_TwoDogGdImportHelper>
             <_TwoDogGdImportHelper Condition="'$(_TwoDogGdImportHelper)' == '' And Exists('$(MSBuildThisFileDirectory)../../twodog.import/bin/Release/net10.0/2dog.import.dll')">$(MSBuildThisFileDirectory)../../twodog.import/bin/Release/net10.0/2dog.import.dll</_TwoDogGdImportHelper>
@@ -54,7 +76,7 @@
             DependsOnTargets="_TwoDogGdScriptResolveExtractTools"
             Inputs="@(TwoDogGdScriptInputs);$(_TwoDogGdScriptProjectFullPath)/project.godot"
             Outputs="$(_TwoDogGdScriptGdirPath)"
-            Condition="'$(DesignTimeBuild)' != 'true' And '$(TwoDogCompileGDScript)' == 'true' And '$(_TwoDogGdScriptProjectFullPath)' != '' And Exists('$(_TwoDogGdScriptProjectFullPath)/project.godot')">
+            Condition="'$(DesignTimeBuild)' != 'true' And '$(_TwoDogGdScriptEnabled)' == 'true' And '$(TwoDogCompileGDScript)' == 'true' And '$(_TwoDogGdScriptProjectFullPath)' != '' And Exists('$(_TwoDogGdScriptProjectFullPath)/project.godot')">
         <MakeDir Directories="$(_TwoDogGdScriptOutDir)" />
         <Error Condition="'$(_TwoDogGdImportHelper)' == '' Or '$(_TwoDogGdEditorLib)' == '' Or '$(_TwoDogGdApiDir)' == '' Or '$(_TwoDogGdToolsDir)' == ''"
                Text="TwoDog.GdScript: TwoDogCompileGDScript=true requires twodog.import, editor libgodot, GodotPlugins, and GodotTools. Reference 2dog.engine (or set TwoDogImportHelperPath, TwoDogEditorLibGodotPath, TwoDogGodotApiSourcePath, _TwoDogToolsDirArg)." />
@@ -67,22 +89,25 @@
             DependsOnTargets="TwoDogExtractGdScriptIr"
             Inputs="@(TwoDogGdScriptInputs);$(_TwoDogGdScriptProjectFullPath)/project.godot;$(TwoDogGdScriptCompilerPath)"
             Outputs="$(_TwoDogGdScriptGenStamp)"
-            Condition="'$(DesignTimeBuild)' != 'true' And '$(_TwoDogGdScriptProjectFullPath)' != '' And Exists('$(_TwoDogGdScriptProjectFullPath)/project.godot') And '@(TwoDogGdScriptInputs)' != ''">
+            Condition="'$(DesignTimeBuild)' != 'true' And '$(_TwoDogGdScriptEnabled)' == 'true' And '$(_TwoDogGdScriptProjectFullPath)' != '' And Exists('$(_TwoDogGdScriptProjectFullPath)/project.godot') And '@(TwoDogGdScriptInputs)' != ''">
         <MakeDir Directories="$(_TwoDogGdScriptOutDir)" />
         <Error Condition="'$(TwoDogGdScriptCompilerPath)' == '' Or !Exists('$(TwoDogGdScriptCompilerPath)')"
                Text="TwoDog.GdScript: compiler tool not found at '$(TwoDogGdScriptCompilerPath)'." />
+        <PropertyGroup>
+            <_TwoDogGdAddonsArg Condition="'$(TwoDogGdScriptIncludeAddons)' == 'true'">--include-addons</_TwoDogGdAddonsArg>
+        </PropertyGroup>
         <Exec Condition="'$(TwoDogCompileGDScript)' != 'true'"
-              Command="&quot;$(_TwoDogGdScriptDotNetHost)&quot; exec &quot;$(TwoDogGdScriptCompilerPath)&quot; --mode contracts --project &quot;$(_TwoDogGdScriptProjectFullPath)&quot; --out &quot;$(_TwoDogGdScriptOutDirArg)&quot; --namespace &quot;$(TwoDogGdScriptNamespace)&quot;" />
+              Command="&quot;$(_TwoDogGdScriptDotNetHost)&quot; exec &quot;$(TwoDogGdScriptCompilerPath)&quot; --mode contracts --project &quot;$(_TwoDogGdScriptProjectFullPath)&quot; --out &quot;$(_TwoDogGdScriptOutDirArg)&quot; --namespace &quot;$(TwoDogGdScriptNamespace)&quot; $(_TwoDogGdAddonsArg)" />
         <Exec Condition="'$(TwoDogCompileGDScript)' == 'true'"
-              Command="&quot;$(_TwoDogGdScriptDotNetHost)&quot; exec &quot;$(TwoDogGdScriptCompilerPath)&quot; --mode compile --project &quot;$(_TwoDogGdScriptProjectFullPath)&quot; --gdir &quot;$(_TwoDogGdScriptGdirPath)&quot; --out &quot;$(_TwoDogGdScriptOutDirArg)&quot; --namespace &quot;$(TwoDogGdScriptNamespace)&quot;" />
+              Command="&quot;$(_TwoDogGdScriptDotNetHost)&quot; exec &quot;$(TwoDogGdScriptCompilerPath)&quot; --mode compile --project &quot;$(_TwoDogGdScriptProjectFullPath)&quot; --gdir &quot;$(_TwoDogGdScriptGdirPath)&quot; --out &quot;$(_TwoDogGdScriptOutDirArg)&quot; --namespace &quot;$(TwoDogGdScriptNamespace)&quot; $(_TwoDogGdAddonsArg)" />
         <Touch Files="$(_TwoDogGdScriptGenStamp)" AlwaysCreate="true" />
     </Target>
 
     <Target Name="TwoDogIncludeGeneratedGdScript"
             BeforeTargets="BeforeCompile"
-            DependsOnTargets="TwoDogGenerateGdScript"
+            DependsOnTargets="_TwoDogGdScriptCheckEnabled;TwoDogGenerateGdScript"
             Condition="'$(_TwoDogGdScriptProjectFullPath)' != '' And Exists('$(_TwoDogGdScriptProjectFullPath)/project.godot')">
-        <ItemGroup Condition="Exists('$(_TwoDogGdScriptOutDir)')">
+        <ItemGroup Condition="'$(_TwoDogGdScriptEnabled)' == 'true' And Exists('$(_TwoDogGdScriptOutDir)')">
             <_TwoDogGeneratedGdCs Include="$(_TwoDogGdScriptOutDir)*.g.cs" />
             <Compile Remove="@(_TwoDogGeneratedGdCs)" />
             <Compile Include="@(_TwoDogGeneratedGdCs)" />

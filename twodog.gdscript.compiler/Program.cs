@@ -6,6 +6,7 @@ string? projectDir = null;
 string? gdirPath = null;
 string? outputDir = null;
 string ns = "Game.Scripts";
+bool includeAddons = false;
 
 for (int i = 0; i < args.Length; i++)
 {
@@ -25,6 +26,9 @@ for (int i = 0; i < args.Length; i++)
             break;
         case "--namespace" when i + 1 < args.Length:
             ns = args[++i];
+            break;
+        case "--include-addons":
+            includeAddons = true;
             break;
     }
 }
@@ -51,8 +55,17 @@ if (mode == "contracts")
         return 1;
     }
 
-    var scripts = GdContractParser.ParseProject(Path.GetFullPath(projectDir));
-    ContractEmitter.EmitContracts(scripts, ns, outputDir, emitRegistrationModuleInitializer: true);
+    var scripts = GdContractParser.ParseProject(Path.GetFullPath(projectDir), includeAddons);
+    var diags = ContractEmitter.EmitContracts(scripts, ns, outputDir, emitRegistrationModuleInitializer: true);
+    bool hasError = false;
+    foreach (var diag in diags)
+    {
+        Console.WriteLine(diag);
+        if (diag.Contains(": error TDGD", StringComparison.Ordinal))
+            hasError = true;
+    }
+    if (hasError)
+        return 1;
     Console.WriteLine($"twodog.gdscript.compiler: generated {scripts.Count} contract(s) in {outputDir}");
     return 0;
 }
@@ -77,7 +90,7 @@ if (mode == "compile")
         return 1;
     }
 
-    var compiler = new CSharpCompiler(doc, ns, projectDir, outputDir);
+    var compiler = new CSharpCompiler(doc, ns, projectDir, outputDir, includeAddons);
     var rc = compiler.Compile();
     foreach (var diag in compiler.Diagnostics)
         Console.WriteLine(diag);

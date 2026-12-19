@@ -364,6 +364,22 @@ public partial class Engine : IDisposable, IAsyncDisposable
     /// </summary>
     public static bool AutoRegisterCompiledGdScript { get; set; } = true;
 
+    private static readonly List<Assembly> ExplicitCompiledGdScriptAssemblies = [];
+
+    /// <summary>
+    /// Registers an assembly containing compiled GDScript classes for startup binding without relying
+    /// on runtime assembly scanning (recommended for NativeAOT and trimmed single-file hosts).
+    /// </summary>
+    public static void RegisterCompiledGdScriptAssembly(Assembly assembly)
+    {
+        ArgumentNullException.ThrowIfNull(assembly);
+        lock (ExplicitCompiledGdScriptAssemblies)
+        {
+            if (!ExplicitCompiledGdScriptAssemblies.Contains(assembly))
+                ExplicitCompiledGdScriptAssemblies.Add(assembly);
+        }
+    }
+
     /// <summary>
     /// Registers any loaded assemblies containing compiled GDScript types with GodotSharp's
     /// ScriptManagerBridge before native engine startup so autoloads and the main scene resolve them.
@@ -375,26 +391,39 @@ public partial class Engine : IDisposable, IAsyncDisposable
         if (!AutoRegisterCompiledGdScript)
             return;
         var seen = new HashSet<Assembly>();
-        var entry = Assembly.GetEntryAssembly();
-        if (entry != null)
+        Assembly[] explicitList;
+        lock (ExplicitCompiledGdScriptAssemblies)
+            explicitList = ExplicitCompiledGdScriptAssemblies.ToArray();
+        foreach (var asm in explicitList)
+            TryRegisterCompiledGdAssembly(asm, seen);
+
+        try
         {
-            foreach (var asmName in entry.GetReferencedAssemblies())
+            var entry = Assembly.GetEntryAssembly();
+            if (entry != null)
             {
-                if (asmName.Name == null ||
-                    asmName.Name.StartsWith("System.", StringComparison.Ordinal) ||
-                    asmName.Name.StartsWith("Microsoft.", StringComparison.Ordinal) ||
-                    asmName.Name.Equals("GodotSharp", StringComparison.Ordinal))
-                    continue;
-                try
+                foreach (var asmName in entry.GetReferencedAssemblies())
                 {
-                    var asm = Assembly.Load(asmName);
-                    TryRegisterCompiledGdAssembly(asm, seen);
-                }
-                catch
-                {
-                    // Optional or platform-specific reference.
+                    if (asmName.Name == null ||
+                        asmName.Name.StartsWith("System.", StringComparison.Ordinal) ||
+                        asmName.Name.StartsWith("Microsoft.", StringComparison.Ordinal) ||
+                        asmName.Name.Equals("GodotSharp", StringComparison.Ordinal))
+                        continue;
+                    try
+                    {
+                        var asm = Assembly.Load(asmName);
+                        TryRegisterCompiledGdAssembly(asm, seen);
+                    }
+                    catch
+                    {
+                        // Optional or platform-specific reference.
+                    }
                 }
             }
+        }
+        catch
+        {
+            // Under NativeAOT, GetReferencedAssemblies() is not supported; fall through to AppDomain/explicit list.
         }
         foreach (var asm in AppDomain.CurrentDomain.GetAssemblies())
             TryRegisterCompiledGdAssembly(asm, seen);

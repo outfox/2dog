@@ -60,6 +60,7 @@ public sealed class CSharpCompiler
     private readonly string _ns;
     private readonly string _projectDir;
     private readonly string _outputDir;
+    private readonly bool _includeAddons;
     private readonly Dictionary<string, CompiledClassInfo> _classesByKey = new(StringComparer.Ordinal);
     private readonly Dictionary<string, CompiledClassInfo> _classesByGlobal = new(StringComparer.Ordinal);
     private readonly List<string> _diagnostics = [];
@@ -73,12 +74,36 @@ public sealed class CSharpCompiler
         bool IsRoot,
         string? ContractInterfaceName);
 
-    public CSharpCompiler(GdirDocument doc, string ns, string projectDir, string outputDir)
+    public CSharpCompiler(GdirDocument doc, string ns, string projectDir, string outputDir, bool includeAddons = false)
     {
         _doc = doc;
         _ns = ns;
         _projectDir = Path.GetFullPath(projectDir);
         _outputDir = outputDir;
+        _includeAddons = includeAddons;
+    }
+
+    private bool ShouldSkipScript(GdirScript s, out string? reason)
+    {
+        reason = null;
+        if (!_includeAddons && s.Path.StartsWith("res://addons/", StringComparison.OrdinalIgnoreCase))
+        {
+            reason = "addon script (excluded by default; set TwoDogGdScriptIncludeAddons=true to include)";
+            return true;
+        }
+        if (s.IsTool)
+        {
+            reason = "@tool script stays interpreted for editor/Inspector compatibility";
+            return true;
+        }
+        if (!string.IsNullOrEmpty(s.NativeBase) &&
+            (s.NativeBase.StartsWith("Editor", StringComparison.Ordinal) ||
+             s.NativeBase.Equals("ScriptExtension", StringComparison.Ordinal)))
+        {
+            reason = $"editor native base '{s.NativeBase}' stays interpreted";
+            return true;
+        }
+        return false;
     }
 
     public int Compile()
@@ -87,8 +112,21 @@ public sealed class CSharpCompiler
 
         // 1. Assign unique C# class names (flattening inner classes so ScriptManagerBridge registers them).
         var usedNames = new HashSet<string>(StringComparer.Ordinal);
+        var skippedKeys = new HashSet<string>(StringComparer.Ordinal);
         foreach (var s in _doc.Scripts)
         {
+            if (ShouldSkipScript(s, out var skipReason))
+            {
+                skippedKeys.Add(s.Key);
+                if (string.IsNullOrEmpty(s.OwnerKey))
+                    _diagnostics.Add($"warning TDGD003: {s.Path}: skipped compilation ({skipReason}).");
+                continue;
+            }
+            if (!string.IsNullOrEmpty(s.OwnerKey) && skippedKeys.Contains(s.OwnerKey))
+            {
+                skippedKeys.Add(s.Key);
+                continue;
+            }
             bool isRoot = string.IsNullOrEmpty(s.OwnerKey);
             string rawName;
             if (!string.IsNullOrEmpty(s.GlobalName))
@@ -123,7 +161,7 @@ public sealed class CSharpCompiler
         var contractScripts = new List<GdContractParser.ContractScript>();
         foreach (var info in _classesByKey.Values.Where(c => c.IsRoot))
             contractScripts.Add(BuildContractModel(info));
-        ContractEmitter.EmitContracts(contractScripts, _ns, _outputDir, emitRegistrationModuleInitializer: false);
+        ContractEmitter.EmitContracts(contractScripts, _ns, _outputDir, emitRegistrationModuleInitializer: false, errorOnNameCollisions: false);
 
         // 3. Emit each compiled GDScript class.
         var registeredScriptTypes = new List<string>();
@@ -252,7 +290,7 @@ public sealed class CSharpCompiler
         sb.AppendLine("{");
 
         if (info.ContractInterfaceName != null)
-            sb.AppendLine("    GodotObject IGdScriptContract.Target => this;");
+            sb.AppendLine("    GodotObject IGdScriptContract.GdTarget => this;");
 
         // Static variables.
         foreach (var sv in s.StaticVars)
@@ -296,8 +334,13 @@ public sealed class CSharpCompiler
         var implicitNew = s.Functions.FirstOrDefault(f => f.Name == "@implicit_new");
         var implicitReady = s.Functions.FirstOrDefault(f => f.Name == "@implicit_ready");
         var staticInit = s.Functions.FirstOrDefault(f => f.Name == "@static_initializer");
+        var userStaticInit = s.Functions.FirstOrDefault(f => f.Name == "_static_init");
         var userInit = s.Functions.FirstOrDefault(f => f.Name == "_init");
-        hasStaticInit = staticInit != null || s.StaticVars.Count > 0;
+        bool hasCompiledBaseStaticInit = !string.IsNullOrEmpty(s.BaseScriptKey) &&
+            _classesByKey.TryGetValue(s.BaseScriptKey, out var baseStaticCls) &&
+            (baseStaticCls.Script.StaticVars.Count > 0 ||
+             baseStaticCls.Script.Functions.Any(f => f.Name is "@static_initializer" or "_static_init"));
+        hasStaticInit = staticInit != null || userStaticInit != null || s.StaticVars.Count > 0;
 
         sb.AppendLine($"    public {info.CsClassName}()");
         sb.AppendLine("    {");
@@ -327,6 +370,8 @@ public sealed class CSharpCompiler
             sb.AppendLine($"    static {info.CsClassName}() => __GdResetStatics();");
             sb.AppendLine("    public static void __GdResetStatics()");
             sb.AppendLine("    {");
+            if (hasCompiledBaseStaticInit && _classesByKey.TryGetValue(s.BaseScriptKey, out var bsc))
+                sb.AppendLine($"        global::System.Runtime.CompilerServices.RuntimeHelpers.RunClassConstructor(typeof({bsc.CsClassName}).TypeHandle);");
             foreach (var sv in s.StaticVars)
                 sb.AppendLine($"        @{sv.Name} = {DefaultValueExpr(MapCsType(sv.Type))};");
             if (staticInit != null)
@@ -336,50 +381,93 @@ public sealed class CSharpCompiler
 
         // Emit all functions (methods, @implicit_new, @implicit_ready, @static_initializer, lambdas).
         var userMethods = new List<GdirFunction>();
+        var emittedUserMethodSigs = new HashSet<string>(StringComparer.Ordinal);
         var userReady = s.Functions.FirstOrDefault(f => f.Name == "_ready");
 
         foreach (var fn in s.Functions)
         {
-            if (fn.Name == "<anonymous lambda>")
+            if (fn.Name == "<anonymous lambda>" || lambdasById.ContainsKey(fn.Id))
             {
-                EmitFunction(sb, info, fn, $"__gd_lambda_{fn.Id}", isPrivate: true, isOverride: false, memberByIndex, callSites, lambdasById);
+                EmitFunction(sb, info, fn, $"__gd_lambda_{fn.Id}", isPrivate: true, isOverride: false, isVirtual: false, memberByIndex, callSites, lambdasById);
                 continue;
             }
             if (fn.Name == "@implicit_new")
             {
-                EmitFunction(sb, info, fn, "__gd_implicit_new", isPrivate: true, isOverride: false, memberByIndex, callSites, lambdasById);
+                EmitFunction(sb, info, fn, "__gd_implicit_new", isPrivate: true, isOverride: false, isVirtual: false, memberByIndex, callSites, lambdasById);
                 continue;
             }
             if (fn.Name == "@implicit_ready")
             {
-                EmitFunction(sb, info, fn, "__gd_implicit_ready", isPrivate: true, isOverride: false, memberByIndex, callSites, lambdasById);
+                EmitFunction(sb, info, fn, "__gd_implicit_ready", isPrivate: true, isOverride: false, isVirtual: false, memberByIndex, callSites, lambdasById);
                 continue;
             }
             if (fn.Name == "@static_initializer")
             {
-                EmitFunction(sb, info, fn, "__gd_static_initializer", isPrivate: true, isOverride: false, memberByIndex, callSites, lambdasById);
+                EmitFunction(sb, info, fn, "__gd_static_initializer", isPrivate: true, isOverride: false, isVirtual: false, memberByIndex, callSites, lambdasById);
                 continue;
             }
+            var sigKey = $"{SanitizeMethodId(fn.Name)}/{fn.Params.Count}";
+            if (!emittedUserMethodSigs.Add(sigKey))
+                continue;
             userMethods.Add(fn);
-            EmitFunction(sb, info, fn, fn.Name, isPrivate: false, isOverride: false, memberByIndex, callSites, lambdasById);
+            bool canBeVirtual = !fn.IsStatic && fn.Name != "_init" && !fn.Name.StartsWith('@');
+            bool isOvr = canBeVirtual && MatchesBaseVirtualSignature(info, fn);
+            bool isVirt = canBeVirtual && !isOvr;
+            EmitFunction(sb, info, fn, fn.Name, isPrivate: false, isOverride: isOvr, isVirtual: isVirt, memberByIndex, callSites, lambdasById);
         }
 
-        // Hook _Ready() when @onready or _ready() exists on a Node subclass.
-        if (implicitReady != null || userReady != null)
+        // Hook _Ready() and base-before-subclass @onready chain when @onready or _ready() exists.
+        bool hasOnreadyChain = HasImplicitReadyInHierarchy(info);
+        bool parentHasOnreadyChain = ParentHasImplicitReady(info);
+        if (hasOnreadyChain)
+        {
+            if (parentHasOnreadyChain)
+            {
+                sb.AppendLine("    protected override void __gd_run_onready()");
+                sb.AppendLine("    {");
+                sb.AppendLine("        base.__gd_run_onready();");
+                if (implicitReady != null) sb.AppendLine("        __gd_implicit_ready();");
+                sb.AppendLine("    }");
+            }
+            else
+            {
+                sb.AppendLine("    private bool __gd_onready_done;");
+                sb.AppendLine("    protected void __gd_ensure_onready()");
+                sb.AppendLine("    {");
+                sb.AppendLine("        if (__gd_onready_done) return;");
+                sb.AppendLine("        __gd_onready_done = true;");
+                sb.AppendLine("        __gd_run_onready();");
+                sb.AppendLine("    }");
+                sb.AppendLine("    protected virtual void __gd_run_onready()");
+                sb.AppendLine("    {");
+                if (implicitReady != null) sb.AppendLine("        __gd_implicit_ready();");
+                sb.AppendLine("    }");
+            }
+        }
+
+        if (implicitReady != null || userReady != null || hasOnreadyChain)
         {
             sb.AppendLine("    public override void _Ready()");
             sb.AppendLine("    {");
-            if (implicitReady != null) sb.AppendLine("        __gd_implicit_ready();");
+            if (hasOnreadyChain) sb.AppendLine("        __gd_ensure_onready();");
             if (userReady != null) sb.AppendLine("        _ready();");
             sb.AppendLine("    }");
+        }
+
+        var userToString = s.Functions.FirstOrDefault(f => f.Name == "_to_string" && !f.IsStatic && f.Params.Count == 0);
+        if (userToString != null)
+        {
+            var tsExpr = ConvertExpr("_to_string()", MapCsType(userToString.ReturnType), "string");
+            sb.AppendLine($"    public override string ToString() => {tsExpr};");
         }
 
         // Emit M1 explicit interface implementation so compiled classes directly satisfy I<ClassName>.
         if (info.ContractInterfaceName != null)
             EmitContractImplementation(sb, info, declaredMembers, userMethods);
 
-        // Emit IGdDynamicDispatch for fast AOT-safe inline-cached dynamic calls between compiled GDScript classes.
+        // Emit IGdDynamicDispatch and __GdClassRef for fast AOT-safe dynamic dispatch and first-class script values.
         EmitDynamicDispatch(sb, info, declaredMembers, userMethods);
+        EmitClassRef(sb, info, userMethods);
 
         // Emit GodotSharp bridge overrides directly (replaces Godot.SourceGenerators).
         EmitGodotBridge(sb, info, declaredMembers, userMethods);
@@ -412,6 +500,32 @@ public sealed class CSharpCompiler
         }
     }
 
+    private bool MatchesBaseVirtualSignature(CompiledClassInfo info, GdirFunction fn)
+    {
+        var baseFn = FindBaseMethodInHierarchy(info, fn.Name);
+        if (baseFn == null || baseFn.IsStatic) return false;
+        if (baseFn.Params.Count != fn.Params.Count) return false;
+        var retA = IsVoidReturn(fn) ? "void" : MapCsType(fn.ReturnType);
+        var retB = IsVoidReturn(baseFn) ? "void" : MapCsType(baseFn.ReturnType);
+        if (retA != retB) return false;
+        for (int i = 0; i < fn.Params.Count; i++)
+        {
+            if (MapCsType(fn.Params[i].Type) != MapCsType(baseFn.Params[i].Type))
+                return false;
+        }
+        return true;
+    }
+
+    private static bool HasDefaultParamOps(GdirFunction fn)
+        => fn.Params.Any(p => p.Optional) && fn.Ops.Any(o => o.Op == "assign_default_param");
+
+    private static int GetRequiredParamCount(GdirFunction fn)
+    {
+        int count = fn.Params.Count;
+        while (count > 0 && fn.Params[count - 1].Optional) count--;
+        return count;
+    }
+
     private void EmitFunction(
         StringBuilder sb,
         CompiledClassInfo info,
@@ -419,6 +533,7 @@ public sealed class CSharpCompiler
         string methodName,
         bool isPrivate,
         bool isOverride,
+        bool isVirtual,
         Dictionary<int, (string Name, string CsType, GdirType? GdType)> memberByIndex,
         List<(string FieldName, string MethodName)> callSites,
         Dictionary<int, GdirFunction> lambdasById)
@@ -429,7 +544,8 @@ public sealed class CSharpCompiler
 
         // Map parameter slots, local slots, constant slots, and temporary slots.
         var paramBySlot = new Dictionary<long, (string CsVar, string CsType, GdirParam Param)>();
-        var localBySlot = new Dictionary<long, (string CsVar, string CsType)>();
+        var localDecls = new Dictionary<(long Slot, string CsType), string>();
+        var localFirstBySlot = new Dictionary<long, (string CsVar, string CsType)>();
         var constBySlot = new Dictionary<long, GdirVariant>();
         foreach (var c in fn.Constants)
         {
@@ -454,20 +570,42 @@ public sealed class CSharpCompiler
         foreach (var l in fn.Locals)
         {
             var csType = MapCsType(l.Type);
-            var varName = $"_l{l.Slot}_{SanitizeId(l.Name)}";
-            if (!usedVarNames.Add(varName)) varName += $"_{localBySlot.Count}";
-            localBySlot[l.Slot] = (varName, csType);
+            var key = (l.Slot, csType);
+            if (!localDecls.ContainsKey(key))
+            {
+                var varName = $"_l{l.Slot}_{SanitizeId(l.Name)}";
+                if (!usedVarNames.Add(varName)) varName += $"_{localDecls.Count}";
+                localDecls[key] = varName;
+                if (!localFirstBySlot.ContainsKey(l.Slot))
+                    localFirstBySlot[l.Slot] = (varName, csType);
+            }
         }
 
-        // Collect all temporary (slot, csType) pairs referenced in ops so reused temp slots never clash.
+        // Collect all temporary and local (slot, csType) pairs referenced in ops so reused slots never clash.
         var tempDecls = new Dictionary<(long Slot, string CsType), string>();
         void RegisterAddr(GdirAddress? a)
         {
-            if (a == null || a.Mode != "temp") return;
-            var t = MapCsType(a.Type);
-            var key = (a.Slot, t);
-            if (!tempDecls.ContainsKey(key))
-                tempDecls[key] = $"_t{a.Slot}_{tempDecls.Count}";
+            if (a == null) return;
+            if (a.Mode == "temp")
+            {
+                var t = MapCsType(a.Type);
+                var key = (a.Slot, t);
+                if (!tempDecls.ContainsKey(key))
+                    tempDecls[key] = $"_t{a.Slot}_{tempDecls.Count}";
+            }
+            else if (a.Mode == "local" && a.Type != null)
+            {
+                var t = MapCsType(a.Type);
+                var key = (a.Slot, t);
+                if (!localDecls.ContainsKey(key))
+                {
+                    var varName = $"_l{a.Slot}_{localDecls.Count}";
+                    while (!usedVarNames.Add(varName)) varName += "_";
+                    localDecls[key] = varName;
+                    if (!localFirstBySlot.ContainsKey(a.Slot))
+                        localFirstBySlot[a.Slot] = (varName, t);
+                }
+            }
         }
         foreach (var op in fn.Ops)
         {
@@ -483,15 +621,42 @@ public sealed class CSharpCompiler
 
         var vis = isPrivate ? "private" : "public";
         var stat = fn.IsStatic ? " static" : "";
-        var ovr = isOverride ? " override" : "";
+        var ovr = isOverride ? " override" : (isVirtual ? " virtual" : "");
         var safeMethod = SanitizeMethodId(methodName);
-        sb.AppendLine($"    {vis}{stat}{ovr} {retCs} {safeMethod}({string.Join(", ", paramDecls)})");
+        bool useDefaultImpl = !isPrivate && HasDefaultParamOps(fn);
+
+        if (useDefaultImpl)
+        {
+            int reqCount = GetRequiredParamCount(fn);
+            for (int arity = reqCount; arity <= fn.Params.Count; arity++)
+            {
+                var ovrMod = arity == fn.Params.Count ? ovr : "";
+                var overloadDecls = paramDecls.Take(arity);
+                var fwdArgs = new List<string>(fn.Params.Count + 1);
+                for (int pi = 0; pi < fn.Params.Count; pi++)
+                {
+                    var p = fn.Params[pi];
+                    var pv = paramBySlot[p.Slot];
+                    fwdArgs.Add(pi < arity ? pv.CsVar : DefaultValueExpr(pv.CsType));
+                }
+                fwdArgs.Add(arity.ToString(CultureInfo.InvariantCulture));
+                sb.AppendLine($"    {vis}{stat}{ovrMod} {retCs} {safeMethod}({string.Join(", ", overloadDecls)}) => {safeMethod}__impl({string.Join(", ", fwdArgs)});");
+            }
+            var implDecls = new List<string>(paramDecls) { "int __argc" };
+            sb.AppendLine($"    internal{stat} {retCs} {safeMethod}__impl({string.Join(", ", implDecls)})");
+        }
+        else
+        {
+            sb.AppendLine($"    {vis}{stat}{ovr} {retCs} {safeMethod}({string.Join(", ", paramDecls)})");
+        }
         sb.AppendLine("    {");
 
-        foreach (var (_, (varName, csType)) in localBySlot)
+        foreach (var ((_, csType), varName) in localDecls)
             sb.AppendLine($"        {csType} {varName} = {DefaultValueExpr(csType)};");
         foreach (var ((_, csType), varName) in tempDecls)
             sb.AppendLine($"        {csType} {varName} = {DefaultValueExpr(csType)};");
+        if (methodName == "_ready" && !fn.IsStatic && HasImplicitReadyInHierarchy(info))
+            sb.AppendLine("        __gd_ensure_onready();");
 
         string AddrExpr(GdirAddress a, out string csType)
         {
@@ -512,7 +677,21 @@ public sealed class CSharpCompiler
                     csType = "GdValue";
                     return "GdValue.Nil";
                 case "local":
-                    if (localBySlot.TryGetValue(a.Slot, out var lv))
+                    if (a.Type != null)
+                    {
+                        var wanted = MapCsType(a.Type);
+                        if (localDecls.TryGetValue((a.Slot, wanted), out var lName))
+                        {
+                            csType = wanted;
+                            return lName;
+                        }
+                    }
+                    else if (localDecls.TryGetValue((a.Slot, "GdValue"), out var varLName))
+                    {
+                        csType = "GdValue";
+                        return varLName;
+                    }
+                    if (localFirstBySlot.TryGetValue(a.Slot, out var lv))
                     {
                         csType = lv.CsType;
                         return lv.CsVar;
@@ -563,26 +742,50 @@ public sealed class CSharpCompiler
         var ternaryStack = new Stack<(GdirAddress Target, string TargetExpr, string TargetType)>();
         var forStack = new Stack<ForFrame>();
         int tmpCounter = 0;
+        int jumpIfSharedDepth = 0;
 
         bool inParametersSection = false;
+        int nextDefaultParamIdx = GetRequiredParamCount(fn);
+        bool inDefaultParamGuard = false;
 
         foreach (var op in fn.Ops)
         {
+            if (useDefaultImpl && inParametersSection && !inDefaultParamGuard && op.Op != "end_parameters")
+            {
+                sb.AppendLine($"{Ind()}if (__argc <= {nextDefaultParamIdx})");
+                sb.AppendLine($"{Ind()}{{");
+                indent++;
+                inDefaultParamGuard = true;
+            }
+
             switch (op.Op)
             {
                 case "start_parameters":
                     inParametersSection = true;
+                    nextDefaultParamIdx = GetRequiredParamCount(fn);
                     break;
                 case "end_parameters":
+                    if (inDefaultParamGuard)
+                    {
+                        indent--;
+                        sb.AppendLine($"{Ind()}}}");
+                        inDefaultParamGuard = false;
+                    }
                     inParametersSection = false;
                     break;
                 case "assign_default_param":
-                    // Default parameters are handled via overloads / bridge dispatch; skip inside direct typed body.
-                    if (!inParametersSection && op.Target != null && op.Source != null)
+                    if ((useDefaultImpl || !inParametersSection) && op.Target != null && op.Target.Mode != "nil" && op.Source != null)
                     {
                         var dst = AddrExpr(op.Target, out var dt);
                         var src = AddrExpr(op.Source, out var st);
                         sb.AppendLine($"{Ind()}{dst} = {ConvertExpr(src, st, dt)};");
+                    }
+                    if (inDefaultParamGuard)
+                    {
+                        indent--;
+                        sb.AppendLine($"{Ind()}}}");
+                        inDefaultParamGuard = false;
+                        nextDefaultParamIdx++;
                     }
                     break;
                 case "line":
@@ -591,20 +794,47 @@ public sealed class CSharpCompiler
                     break;
                 case "start_block":
                 case "end_block":
-                case "jump_if_shared":
-                case "end_jump_if_shared":
                 case "breakpoint":
                     break;
-                case "clear_address":
-                    if (op.Addr != null && op.Addr.Mode is "local" or "temp")
+                case "jump_if_shared":
+                    if (op.ValueAddr != null)
                     {
-                        var dst = AddrExpr(op.Addr, out var dt);
-                        sb.AppendLine($"{Ind()}{dst} = {DefaultValueExpr(dt)};");
+                        var sv = AddrExpr(op.ValueAddr, out var svt);
+                        sb.AppendLine($"{Ind()}if (!GdRuntime.IsSharedValue({ConvertExpr(sv, svt, "GdValue")}))");
+                        sb.AppendLine($"{Ind()}{{");
+                        indent++;
+                        jumpIfSharedDepth++;
+                    }
+                    break;
+                case "end_jump_if_shared":
+                    if (jumpIfSharedDepth > 0)
+                    {
+                        jumpIfSharedDepth--;
+                        indent--;
+                        sb.AppendLine($"{Ind()}}}");
+                    }
+                    break;
+                case "clear_address":
+                    if (op.Addr != null && op.Addr.Mode == "local")
+                    {
+                        foreach (var ((slot, dt), varName) in localDecls)
+                        {
+                            if (slot == op.Addr.Slot)
+                                sb.AppendLine($"{Ind()}{varName} = {DefaultValueExpr(dt)};");
+                        }
+                    }
+                    else if (op.Addr != null && op.Addr.Mode == "temp")
+                    {
+                        foreach (var ((slot, dt), varName) in tempDecls)
+                        {
+                            if (slot == op.Addr.Slot)
+                                sb.AppendLine($"{Ind()}{varName} = {DefaultValueExpr(dt)};");
+                        }
                     }
                     break;
                 case "assign":
                 case "assign_conv":
-                    if (op.Target != null && op.Source != null)
+                    if (op.Target != null && op.Target.Mode != "nil" && op.Source != null)
                     {
                         var dst = AddrExpr(op.Target, out var dt);
                         var src = AddrExpr(op.Source, out var st);
@@ -612,21 +842,21 @@ public sealed class CSharpCompiler
                     }
                     break;
                 case "assign_null":
-                    if (op.Target != null)
+                    if (op.Target != null && op.Target.Mode != "nil")
                     {
                         var dst = AddrExpr(op.Target, out var dt);
                         sb.AppendLine($"{Ind()}{dst} = {DefaultValueExpr(dt)};");
                     }
                     break;
                 case "assign_true":
-                    if (op.Target != null)
+                    if (op.Target != null && op.Target.Mode != "nil")
                     {
                         var dst = AddrExpr(op.Target, out var dt);
                         sb.AppendLine($"{Ind()}{dst} = {ConvertExpr("true", "bool", dt)};");
                     }
                     break;
                 case "assign_false":
-                    if (op.Target != null)
+                    if (op.Target != null && op.Target.Mode != "nil")
                     {
                         var dst = AddrExpr(op.Target, out var dt);
                         sb.AppendLine($"{Ind()}{dst} = {ConvertExpr("false", "bool", dt)};");
@@ -635,7 +865,7 @@ public sealed class CSharpCompiler
                 case "type_adjust":
                     break;
                 case "unary":
-                    if (op.Target != null && op.Left != null)
+                    if (op.Target != null && op.Target.Mode != "nil" && op.Left != null)
                     {
                         var dst = AddrExpr(op.Target, out var dt);
                         var l = AddrExpr(op.Left, out var lt);
@@ -644,7 +874,7 @@ public sealed class CSharpCompiler
                     }
                     break;
                 case "binary":
-                    if (op.Target != null && op.Left != null && op.Right != null)
+                    if (op.Target != null && op.Target.Mode != "nil" && op.Left != null && op.Right != null)
                     {
                         var dst = AddrExpr(op.Target, out var dt);
                         var l = AddrExpr(op.Left, out var lt);
@@ -873,33 +1103,60 @@ public sealed class CSharpCompiler
                     if (op.Target != null && op.Name != null)
                     {
                         var dst = AddrExpr(op.Target, out var dt);
-                        var mType = LookupMemberType(s, op.Name);
-                        sb.AppendLine($"{Ind()}{dst} = {ConvertExpr($"this.@{op.Name}", mType, dt)};");
+                        if (HasScriptMember(info, op.Name, out var mType))
+                        {
+                            if (op.Target.Mode != "nil")
+                                sb.AppendLine($"{Ind()}{dst} = {ConvertExpr($"this.@{op.Name}", mType, dt)};");
+                        }
+                        else
+                        {
+                            var expr = EmitGetNamed("this", info.BaseCsType, op.Name, out var rt);
+                            if (op.Target.Mode != "nil")
+                                sb.AppendLine($"{Ind()}{dst} = {ConvertExpr(expr, rt, dt)};");
+                        }
                     }
                     break;
                 case "set_member":
                     if (op.ValueAddr != null && op.Name != null)
                     {
                         var v = AddrExpr(op.ValueAddr, out var vt);
-                        var mType = LookupMemberType(s, op.Name);
-                        sb.AppendLine($"{Ind()}this.@{op.Name} = {ConvertExpr(v, vt, mType)};");
+                        if (HasScriptMember(info, op.Name, out var mType))
+                            sb.AppendLine($"{Ind()}this.@{op.Name} = {ConvertExpr(v, vt, mType)};");
+                        else
+                            EmitSetNamed(sb, Ind(), "this", info.BaseCsType, op.Name, v, vt);
                     }
                     break;
                 case "get_named":
                     if (op.Target != null && op.Source != null && op.Name != null)
                     {
-                        var dst = AddrExpr(op.Target, out var dt);
-                        var src = AddrExpr(op.Source, out var st);
-                        var expr = EmitGetNamed(src, st, op.Name, out var rt);
-                        sb.AppendLine($"{Ind()}{dst} = {ConvertExpr(expr, rt, dt)};");
+                        if (TryResolveClassConstant(op.Source, constBySlot, info, out var srcCls, out var srcNativeCls))
+                        {
+                            var expr = EmitGetNamedOnClass(srcCls, srcNativeCls, op.Name, out var rt);
+                            AssignResult(sb, Ind(), op.Target, expr, rt, AddrExpr);
+                        }
+                        else
+                        {
+                            var src = AddrExpr(op.Source, out var st);
+                            var expr = EmitGetNamed(src, st, op.Name, out var rt);
+                            AssignResult(sb, Ind(), op.Target, expr, rt, AddrExpr);
+                        }
                     }
                     break;
                 case "set_named":
                     if (op.Target != null && op.Source != null && op.Name != null)
                     {
-                        var tgt = AddrExpr(op.Target, out var tt);
                         var val = AddrExpr(op.Source, out var vt);
-                        EmitSetNamed(sb, Ind(), tgt, tt, op.Name, val, vt);
+                        if (TryResolveClassConstant(op.Target, constBySlot, info, out var tgtCls, out _) && tgtCls != null)
+                        {
+                            var sv = FindStaticVarInHierarchy(tgtCls, op.Name, out var svOwner);
+                            if (sv != null && svOwner != null)
+                                sb.AppendLine($"{Ind()}{svOwner.CsClassName}.@{op.Name} = {ConvertExpr(val, vt, MapCsType(sv.Type))};");
+                        }
+                        else
+                        {
+                            var tgt = AddrExpr(op.Target, out var tt);
+                            EmitSetNamed(sb, Ind(), tgt, tt, op.Name, val, vt);
+                        }
                     }
                     break;
                 case "get":
@@ -975,16 +1232,13 @@ public sealed class CSharpCompiler
                 case "construct":
                     if (op.Target != null && op.Builtin != null)
                     {
-                        var dst = AddrExpr(op.Target, out var dt);
                         var expr = EmitConstructBuiltin(op.Builtin, op.Args ?? [], AddrExpr, out var rt);
-                        sb.AppendLine($"{Ind()}{dst} = {ConvertExpr(expr, rt, dt)};");
+                        AssignResult(sb, Ind(), op.Target, expr, rt, AddrExpr);
                     }
                     break;
                 case "construct_array":
-                case "construct_typed_array":
                     if (op.Target != null)
                     {
-                        var dst = AddrExpr(op.Target, out var dt);
                         var aVar = $"_arr_{tmpCounter++}";
                         sb.AppendLine($"{Ind()}var {aVar} = new global::Godot.Collections.Array();");
                         if (op.Args != null)
@@ -995,14 +1249,22 @@ public sealed class CSharpCompiler
                                 sb.AppendLine($"{Ind()}{aVar}.Add({ToVariantExpr(ae, at)});");
                             }
                         }
-                        sb.AppendLine($"{Ind()}{dst} = {ConvertExpr(aVar, "global::Godot.Collections.Array", dt)};");
+                        AssignResult(sb, Ind(), op.Target, aVar, "global::Godot.Collections.Array", AddrExpr);
+                    }
+                    break;
+                case "construct_typed_array":
+                    if (op.Target != null)
+                    {
+                        var (elemVType, elemCls) = DescribeContainerType(op.ElementType);
+                        var gvElems = (op.Args ?? []).Select(a => ConvertExpr(AddrExpr(a, out var at), at, "GdValue")).ToList();
+                        var spanExpr = gvElems.Count == 0 ? "ReadOnlySpan<GdValue>.Empty" : $"new GdValue[] {{ {string.Join(", ", gvElems)} }}";
+                        var expr = $"GdRuntime.ConstructTypedArray(global::Godot.Variant.Type.{elemVType}, \"{EscapeString(elemCls)}\", {spanExpr})";
+                        AssignResult(sb, Ind(), op.Target, expr, "global::Godot.Collections.Array", AddrExpr);
                     }
                     break;
                 case "construct_dict":
-                case "construct_typed_dict":
                     if (op.Target != null)
                     {
-                        var dst = AddrExpr(op.Target, out var dt);
                         var dVar = $"_dict_{tmpCounter++}";
                         sb.AppendLine($"{Ind()}var {dVar} = new global::Godot.Collections.Dictionary();");
                         if (op.Args != null)
@@ -1014,7 +1276,18 @@ public sealed class CSharpCompiler
                                 sb.AppendLine($"{Ind()}{dVar}[{ToVariantExpr(ke, kt)}] = {ToVariantExpr(ve, vt)};");
                             }
                         }
-                        sb.AppendLine($"{Ind()}{dst} = {ConvertExpr(dVar, "global::Godot.Collections.Dictionary", dt)};");
+                        AssignResult(sb, Ind(), op.Target, dVar, "global::Godot.Collections.Dictionary", AddrExpr);
+                    }
+                    break;
+                case "construct_typed_dict":
+                    if (op.Target != null)
+                    {
+                        var (keyVType, keyCls) = DescribeContainerType(op.KeyType);
+                        var (valVType, valCls) = DescribeContainerType(op.ValueType);
+                        var gvPairs = (op.Args ?? []).Select(a => ConvertExpr(AddrExpr(a, out var at), at, "GdValue")).ToList();
+                        var spanExpr = gvPairs.Count == 0 ? "ReadOnlySpan<GdValue>.Empty" : $"new GdValue[] {{ {string.Join(", ", gvPairs)} }}";
+                        var expr = $"GdRuntime.ConstructTypedDictionary(global::Godot.Variant.Type.{keyVType}, \"{EscapeString(keyCls)}\", global::Godot.Variant.Type.{valVType}, \"{EscapeString(valCls)}\", {spanExpr})";
+                        AssignResult(sb, Ind(), op.Target, expr, "global::Godot.Collections.Dictionary", AddrExpr);
                     }
                     break;
                 case "call_utility":
@@ -1025,6 +1298,14 @@ public sealed class CSharpCompiler
                     break;
                 case "call_builtin":
                     EmitCallBuiltin(sb, Ind(), op, AddrExpr);
+                    break;
+                case "call_builtin_static":
+                    if (op.Builtin != null && op.Name != null)
+                    {
+                        var gvArgs = (op.Args ?? []).Select(a => ConvertExpr(AddrExpr(a, out var at), at, "GdValue")).ToList();
+                        var spanExpr = gvArgs.Count == 0 ? "ReadOnlySpan<GdValue>.Empty" : $"new GdValue[] {{ {string.Join(", ", gvArgs)} }}";
+                        AssignResult(sb, Ind(), op.Target, $"GdRuntime.CallBuiltinStatic(\"{EscapeString(op.Builtin)}\", \"{EscapeString(op.Name)}\", {spanExpr})", "GdValue", AddrExpr);
+                    }
                     break;
                 case "call_native_static":
                 case "call_native_static_validated":
@@ -1039,7 +1320,7 @@ public sealed class CSharpCompiler
                     EmitCallSelf(sb, Ind(), info, op, AddrExpr);
                     break;
                 case "super_call":
-                    EmitSuperCall(sb, Ind(), op, AddrExpr);
+                    EmitSuperCall(sb, Ind(), info, op, AddrExpr);
                     break;
                 case "call":
                 case "call_async":
@@ -1070,10 +1351,19 @@ public sealed class CSharpCompiler
                 case "cast":
                     if (op.Target != null && op.Source != null && op.Type != null)
                     {
-                        var dst = AddrExpr(op.Target, out var dt);
                         var src = AddrExpr(op.Source, out var st);
                         var targetCs = MapCsType(op.Type);
-                        sb.AppendLine($"{Ind()}{dst} = {ConvertExpr(ConvertExpr(src, st, targetCs), targetCs, dt)};");
+                        string castExpr;
+                        if (op.Type.Kind is "native" or "gdscript")
+                        {
+                            var objSrc = st == "GdValue" ? $"({src}).AsObject()" : $"(object?)({src})";
+                            castExpr = $"({objSrc} as {targetCs})";
+                        }
+                        else
+                        {
+                            castExpr = ConvertExpr(src, st, targetCs);
+                        }
+                        AssignResult(sb, Ind(), op.Target, castExpr, targetCs, AddrExpr);
                     }
                     break;
                 case "assert":
@@ -1316,7 +1606,16 @@ public sealed class CSharpCompiler
             return;
         }
 
-        // General GodotObject.Call fallback for method binds.
+        // General GodotObject.Call fallback for method binds (route non-object builtins to CallBuiltinValue).
+        if (!IsNativeGodotObjectCsType(bt) && bt != "GdValue" && !_classesByKey.Values.Any(c => c.CsClassName == bt))
+        {
+            var gvBuiltinArgs = args.Select(a => ConvertExpr(addr(a, out var at), at, "GdValue")).ToList();
+            var spanBuiltin = gvBuiltinArgs.Count == 0
+                ? "ReadOnlySpan<GdValue>.Empty"
+                : $"new GdValue[] {{ {string.Join(", ", gvBuiltinArgs)} }}";
+            AssignResult(sb, ind, op.Target, $"GdRuntime.CallBuiltinValue({ConvertExpr(b, bt, "GdValue")}, \"{EscapeString(m)}\", {spanBuiltin})", "GdValue", addr);
+            return;
+        }
         var vargs = args.Select(a => ToVariantExpr(addr(a, out var at), at)).ToList();
         var argStr = vargs.Count == 0 ? "" : ", " + string.Join(", ", vargs);
         var objExpr = bt == "GdValue" ? $"{b}.AsObject()!" : b;
@@ -1352,16 +1651,63 @@ public sealed class CSharpCompiler
             sb.AppendLine($"{ind}{fallback};");
     }
 
-    private void EmitSuperCall(StringBuilder sb, string ind, GdirOp op, AddrResolver addr)
+    private void EmitSuperCall(StringBuilder sb, string ind, CompiledClassInfo info, GdirOp op, AddrResolver addr)
     {
         var m = op.Name ?? "";
         var args = op.Args ?? [];
-        var callArgs = args.Select(a => addr(a, out _)).ToList();
+        var baseFn = FindBaseMethodInHierarchy(info, m);
+        List<string> callArgs;
+        string retType;
+        if (baseFn != null)
+        {
+            callArgs = BuildMatchedArgs(baseFn, args, addr);
+            retType = IsVoidReturn(baseFn) ? "void" : MapCsType(baseFn.ReturnType);
+        }
+        else
+        {
+            callArgs = args.Select(a => addr(a, out _)).ToList();
+            retType = "GdValue";
+        }
         var callExpr = $"base.{SanitizeMethodId(m)}({string.Join(", ", callArgs)})";
-        if (op.Target != null && op.Target.Mode != "nil")
-            AssignResult(sb, ind, op.Target, callExpr, "GdValue", addr);
+        if (retType != "void" && op.Target != null && op.Target.Mode != "nil")
+            AssignResult(sb, ind, op.Target, callExpr, retType, addr);
         else
             sb.AppendLine($"{ind}{callExpr};");
+    }
+
+    private GdirFunction? FindBaseMethodInHierarchy(CompiledClassInfo info, string name)
+    {
+        if (!string.IsNullOrEmpty(info.Script.BaseScriptKey) &&
+            _classesByKey.TryGetValue(info.Script.BaseScriptKey, out var baseCls))
+            return FindMethodInHierarchy(baseCls, name);
+        return null;
+    }
+
+    private bool HasScriptMember(CompiledClassInfo info, string name, out string csType)
+    {
+        var cur = info;
+        while (cur != null)
+        {
+            var slot = cur.Script.MemberSlots.FirstOrDefault(m => m.Name == name);
+            if (slot != null)
+            {
+                csType = MapCsType(slot.Type);
+                return true;
+            }
+            var mem = cur.Script.Members.FirstOrDefault(m => m.Name == name);
+            if (mem != null)
+            {
+                csType = MapCsType(mem.Type);
+                return true;
+            }
+            if (!string.IsNullOrEmpty(cur.Script.BaseScriptKey) &&
+                _classesByKey.TryGetValue(cur.Script.BaseScriptKey, out var baseCls))
+                cur = baseCls;
+            else
+                break;
+        }
+        csType = "GdValue";
+        return false;
     }
 
     private void EmitCallGeneral(
@@ -1377,15 +1723,25 @@ public sealed class CSharpCompiler
         var m = op.Name ?? "";
         var args = op.Args ?? [];
 
-        // 1. Check for `SomeCompiledClass.new(...)` or `InnerClass.new(...)` on a GDScript constant!
-        if (m == "new" && op.Base.Mode == "constant" && constBySlot.TryGetValue(op.Base.Slot, out var cv))
+        // 1. Check for `SomeCompiledClass.new(...)`, `InnerClass.new(...)`, or `NativeClass.new(...)` / static native calls!
+        if (op.Base.Mode == "constant" && constBySlot.TryGetValue(op.Base.Slot, out var cv))
         {
-            if (cv.Type == "Object" && cv.Kind == "gdscript" && !string.IsNullOrEmpty(cv.ScriptKey) &&
+            if (m == "new" && cv.Type == "Object" && cv.Kind == "gdscript" && !string.IsNullOrEmpty(cv.ScriptKey) &&
                 _classesByKey.TryGetValue(cv.ScriptKey, out var targetCls))
             {
                 var initFn = targetCls.Script.Functions.FirstOrDefault(f => f.Name == "_init");
                 var ctorArgs = initFn != null ? BuildMatchedArgs(initFn, args, addr) : [];
                 AssignResult(sb, ind, op.Target, $"new {targetCls.CsClassName}({string.Join(", ", ctorArgs)})", targetCls.CsClassName, addr);
+                return;
+            }
+            var nativeClsName = cv.Kind == "native_class" ? (cv.Name ?? cv.Class) : null;
+            if (!string.IsNullOrEmpty(nativeClsName))
+            {
+                var gvNativeArgs = args.Select(a => ConvertExpr(addr(a, out var at), at, "GdValue")).ToList();
+                var spanNative = gvNativeArgs.Count == 0
+                    ? "ReadOnlySpan<GdValue>.Empty"
+                    : $"new GdValue[] {{ {string.Join(", ", gvNativeArgs)} }}";
+                AssignResult(sb, ind, op.Target, $"GdRuntime.CallNativeStatic(\"{EscapeString(nativeClsName)}\", \"{EscapeString(m)}\", {spanNative})", "GdValue", addr);
                 return;
             }
         }
@@ -1395,13 +1751,29 @@ public sealed class CSharpCompiler
             scv.Type == "Object" && scv.Kind == "gdscript" && !string.IsNullOrEmpty(scv.ScriptKey) &&
             _classesByKey.TryGetValue(scv.ScriptKey, out var staticCls))
         {
-            var staticFn = staticCls.Script.Functions.FirstOrDefault(f => f.Name == m && f.IsStatic);
-            if (staticFn != null)
+            var staticFn = FindMethodInHierarchy(staticCls, m, includeStatic: true, out var staticOwner);
+            if (staticFn != null && staticFn.IsStatic)
             {
                 var callArgs = BuildMatchedArgs(staticFn, args, addr);
-                var callExpr = $"{staticCls.CsClassName}.{SanitizeMethodId(m)}({string.Join(", ", callArgs)})";
+                var callExpr = $"{(staticOwner ?? staticCls).CsClassName}.{SanitizeMethodId(m)}({string.Join(", ", callArgs)})";
                 if (IsVoidReturn(staticFn)) sb.AppendLine($"{ind}{callExpr};");
                 else AssignResult(sb, ind, op.Target, callExpr, MapCsType(staticFn.ReturnType), addr);
+                return;
+            }
+        }
+
+        // 2b. Check for direct call on `self` or `class` (including static methods/getters/setters called from lambdas).
+        if (op.Base.Mode is "self" or "class")
+        {
+            var selfFn = FindMethodInHierarchy(info, m, includeStatic: true, out var selfOwner);
+            if (selfFn != null)
+            {
+                var callArgs = BuildMatchedArgs(selfFn, args, addr);
+                var callExpr = (selfFn.IsStatic || op.Base.Mode == "class")
+                    ? $"{(selfOwner ?? info).CsClassName}.{SanitizeMethodId(m)}({string.Join(", ", callArgs)})"
+                    : $"this.{SanitizeMethodId(m)}({string.Join(", ", callArgs)})";
+                if (IsVoidReturn(selfFn)) sb.AppendLine($"{ind}{callExpr};");
+                else AssignResult(sb, ind, op.Target, callExpr, MapCsType(selfFn.ReturnType), addr);
                 return;
             }
         }
@@ -1410,13 +1782,21 @@ public sealed class CSharpCompiler
         if (op.Base.Type?.Kind == "gdscript" && !string.IsNullOrEmpty(op.Base.Type.ScriptKey) &&
             _classesByKey.TryGetValue(op.Base.Type.ScriptKey, out var recvCls))
         {
-            var directFn = FindMethodInHierarchy(recvCls, m);
+            var directFn = FindMethodInHierarchy(recvCls, m, includeStatic: true, out var directOwner);
             if (directFn != null)
             {
-                var b = addr(op.Base, out var bt);
-                var recvExpr = bt == recvCls.CsClassName ? b : $"(({recvCls.CsClassName}){ConvertExpr(b, bt, recvCls.CsClassName)})";
                 var callArgs = BuildMatchedArgs(directFn, args, addr);
-                var callExpr = $"{recvExpr}.{SanitizeMethodId(m)}({string.Join(", ", callArgs)})";
+                string callExpr;
+                if (directFn.IsStatic)
+                {
+                    callExpr = $"{(directOwner ?? recvCls).CsClassName}.{SanitizeMethodId(m)}({string.Join(", ", callArgs)})";
+                }
+                else
+                {
+                    var b = addr(op.Base, out var bt);
+                    var recvExpr = bt == recvCls.CsClassName ? b : $"(({recvCls.CsClassName}){ConvertExpr(b, bt, recvCls.CsClassName)})";
+                    callExpr = $"{recvExpr}.{SanitizeMethodId(m)}({string.Join(", ", callArgs)})";
+                }
                 if (IsVoidReturn(directFn)) sb.AppendLine($"{ind}{callExpr};");
                 else AssignResult(sb, ind, op.Target, callExpr, MapCsType(directFn.ReturnType), addr);
                 return;
@@ -1462,13 +1842,26 @@ public sealed class CSharpCompiler
     private List<string> BuildMatchedArgs(GdirFunction fn, List<GdirAddress> args, AddrResolver addr)
     {
         var result = new List<string>();
-        for (int i = 0; i < fn.Params.Count; i++)
+        int targetCount = HasDefaultParamOps(fn) && args.Count >= GetRequiredParamCount(fn) && args.Count < fn.Params.Count
+            ? args.Count
+            : fn.Params.Count;
+        for (int i = 0; i < targetCount; i++)
         {
-            var pt = MapCsType(fn.Params[i].Type);
+            var gdParamType = fn.Params[i].Type;
+            var pt = MapCsType(gdParamType);
             if (i < args.Count)
             {
                 var ae = addr(args[i], out var at);
-                result.Add(ConvertExpr(ae, at, pt));
+                if (gdParamType?.Kind == "builtin" && gdParamType.Builtin == "Array" &&
+                    gdParamType.Elements is { Count: 1 } && at != "global::Godot.Collections.Array")
+                {
+                    var (elemVType, elemCls) = DescribeContainerType(gdParamType.Elements[0]);
+                    result.Add($"GdRuntime.ConvertTypedArray({ConvertExpr(ae, at, "GdValue")}, global::Godot.Variant.Type.{elemVType}, \"{EscapeString(elemCls)}\")");
+                }
+                else
+                {
+                    result.Add(ConvertExpr(ae, at, pt));
+                }
             }
             else
             {
@@ -1479,18 +1872,181 @@ public sealed class CSharpCompiler
     }
 
     private GdirFunction? FindMethodInHierarchy(CompiledClassInfo info, string methodName)
+        => FindMethodInHierarchy(info, methodName, includeStatic: false, out _);
+
+    private GdirFunction? FindMethodInHierarchy(CompiledClassInfo info, string methodName, bool includeStatic, out CompiledClassInfo? owner)
     {
         var cur = info;
         while (cur != null)
         {
-            var fn = cur.Script.Functions.FirstOrDefault(f => f.Name == methodName && !f.IsStatic);
-            if (fn != null) return fn;
+            var fn = cur.Script.Functions.FirstOrDefault(f => f.Name == methodName && (includeStatic || !f.IsStatic));
+            if (fn != null) { owner = cur; return fn; }
+            if (!string.IsNullOrEmpty(cur.Script.BaseScriptKey) && _classesByKey.TryGetValue(cur.Script.BaseScriptKey, out var parent))
+                cur = parent;
+            else
+                break;
+        }
+        owner = null;
+        return null;
+    }
+
+    private GdirStaticVar? FindStaticVarInHierarchy(CompiledClassInfo info, string name, out CompiledClassInfo? owner)
+    {
+        var cur = info;
+        while (cur != null)
+        {
+            var sv = cur.Script.StaticVars.FirstOrDefault(v => v.Name == name);
+            if (sv != null) { owner = cur; return sv; }
+            if (!string.IsNullOrEmpty(cur.Script.BaseScriptKey) && _classesByKey.TryGetValue(cur.Script.BaseScriptKey, out var parent))
+                cur = parent;
+            else
+                break;
+        }
+        owner = null;
+        return null;
+    }
+
+    private GdirNamedConstant? FindConstantInHierarchy(CompiledClassInfo info, string name)
+    {
+        var cur = info;
+        while (cur != null)
+        {
+            var c = cur.Script.Constants.FirstOrDefault(x => x.Name == name);
+            if (c != null) return c;
             if (!string.IsNullOrEmpty(cur.Script.BaseScriptKey) && _classesByKey.TryGetValue(cur.Script.BaseScriptKey, out var parent))
                 cur = parent;
             else
                 break;
         }
         return null;
+    }
+
+    private bool HasImplicitReadyInHierarchy(CompiledClassInfo info)
+    {
+        var cur = info;
+        while (cur != null)
+        {
+            if (cur.Script.Functions.Any(f => f.Name == "@implicit_ready")) return true;
+            if (!string.IsNullOrEmpty(cur.Script.BaseScriptKey) && _classesByKey.TryGetValue(cur.Script.BaseScriptKey, out var parent))
+                cur = parent;
+            else
+                break;
+        }
+        return false;
+    }
+
+    private bool ParentHasImplicitReady(CompiledClassInfo info)
+    {
+        if (!string.IsNullOrEmpty(info.Script.BaseScriptKey) && _classesByKey.TryGetValue(info.Script.BaseScriptKey, out var parent))
+            return HasImplicitReadyInHierarchy(parent);
+        return false;
+    }
+
+    private bool TryResolveClassConstant(
+        GdirAddress addr,
+        Dictionary<long, GdirVariant> constBySlot,
+        CompiledClassInfo currentInfo,
+        out CompiledClassInfo? compiledCls,
+        out string? nativeClsName)
+    {
+        compiledCls = null;
+        nativeClsName = null;
+        if (addr.Mode == "class")
+        {
+            compiledCls = currentInfo;
+            return true;
+        }
+        if (addr.Mode == "constant" && constBySlot.TryGetValue(addr.Slot, out var cv))
+        {
+            if (cv.Type == "Object" && cv.Kind == "gdscript" && !string.IsNullOrEmpty(cv.ScriptKey) &&
+                _classesByKey.TryGetValue(cv.ScriptKey, out var cls))
+            {
+                compiledCls = cls;
+                return true;
+            }
+            if (cv.Kind == "native_class")
+            {
+                nativeClsName = cv.Name ?? cv.Class;
+                return !string.IsNullOrEmpty(nativeClsName);
+            }
+        }
+        return false;
+    }
+
+    private string EmitGetNamedOnClass(CompiledClassInfo? cls, string? nativeCls, string name, out string resultType)
+    {
+        if (cls != null)
+        {
+            var sv = FindStaticVarInHierarchy(cls, name, out var svOwner);
+            if (sv != null && svOwner != null)
+            {
+                resultType = MapCsType(sv.Type);
+                return $"{svOwner.CsClassName}.@{name}";
+            }
+            var c = FindConstantInHierarchy(cls, name);
+            if (c?.Value != null)
+                return ConstantExpr(c.Value, out resultType);
+            if (name == "new")
+            {
+                resultType = "global::Godot.Callable";
+                return EmitNewCallableExpr(cls);
+            }
+            var fn = FindMethodInHierarchy(cls, name, includeStatic: true, out var fnOwner);
+            if (fn != null && fn.IsStatic && fnOwner != null)
+            {
+                resultType = "global::Godot.Callable";
+                return EmitStaticMethodCallableExpr(fnOwner.CsClassName, fn);
+            }
+            // Fallback to native base class static method/constant (e.g., Node.NOTIFICATION_READY).
+            resultType = "global::Godot.Callable";
+            return $"GdRuntime.MakeNativeStaticCallable(\"{EscapeString(cls.Script.NativeBase)}\", \"{EscapeString(name)}\")";
+        }
+        if (!string.IsNullOrEmpty(nativeCls))
+        {
+            resultType = "global::Godot.Callable";
+            return $"GdRuntime.MakeNativeStaticCallable(\"{EscapeString(nativeCls)}\", \"{EscapeString(name)}\")";
+        }
+        resultType = "GdValue";
+        return "GdValue.Nil";
+    }
+
+    private string EmitStaticMethodCallableExpr(string ownerCsClass, GdirFunction fn)
+    {
+        int n = fn.Params.Count;
+        var pNames = Enumerable.Range(0, n).Select(i => $"_sa{i}").ToList();
+        var callArgs = new List<string>(n);
+        for (int i = 0; i < n; i++)
+        {
+            var pt = MapCsType(fn.Params[i].Type);
+            callArgs.Add(ConvertExpr($"GdValue.FromVariant({pNames[i]})", "GdValue", pt));
+        }
+        var callExpr = $"{ownerCsClass}.{SanitizeMethodId(fn.Name)}({string.Join(", ", callArgs)})";
+        if (IsVoidReturn(fn))
+        {
+            var typeArgs = n == 0 ? "" : "<" + string.Join(", ", Enumerable.Repeat("Variant", n)) + ">";
+            return $"global::Godot.Callable.From{typeArgs}(({string.Join(", ", pNames)}) => {callExpr})";
+        }
+        var retCs = MapCsType(fn.ReturnType);
+        var rTypeArgs = "<" + string.Join(", ", Enumerable.Repeat("Variant", n + 1)) + ">";
+        return $"global::Godot.Callable.From{rTypeArgs}(({string.Join(", ", pNames)}) => {ToVariantExpr(callExpr, retCs)})";
+    }
+
+    private string EmitNewCallableExpr(CompiledClassInfo cls)
+    {
+        var initFn = cls.Script.Functions.FirstOrDefault(f => f.Name == "_init");
+        int n = initFn?.Params.Count ?? 0;
+        var pNames = Enumerable.Range(0, n).Select(i => $"_na{i}").ToList();
+        var ctorArgs = new List<string>(n);
+        if (initFn != null)
+        {
+            for (int i = 0; i < n; i++)
+            {
+                var pt = MapCsType(initFn.Params[i].Type);
+                ctorArgs.Add(ConvertExpr($"GdValue.FromVariant({pNames[i]})", "GdValue", pt));
+            }
+        }
+        var typeArgs = "<" + string.Join(", ", Enumerable.Repeat("Variant", n + 1)) + ">";
+        return $"global::Godot.Callable.From{typeArgs}(({string.Join(", ", pNames)}) => global::Godot.Variant.From((global::Godot.GodotObject)new {cls.CsClassName}({string.Join(", ", ctorArgs)})))";
     }
 
     private void AssignResult(StringBuilder sb, string ind, GdirAddress? target, string expr, string exprType, AddrResolver addr)
@@ -1502,6 +2058,19 @@ public sealed class CSharpCompiler
         }
         var dst = addr(target, out var dt);
         sb.AppendLine($"{ind}{dst} = {ConvertExpr(expr, exprType, dt)};");
+    }
+
+    private static bool IsNativeGodotObjectCsType(string csType)
+    {
+        if (!csType.StartsWith("global::Godot.", StringComparison.Ordinal)) return false;
+        if (csType.StartsWith("global::Godot.Collections.", StringComparison.Ordinal)) return false;
+        return csType is not (
+            "global::Godot.Variant" or "global::Godot.StringName" or "global::Godot.NodePath" or
+            "global::Godot.Vector2" or "global::Godot.Vector2I" or "global::Godot.Vector3" or "global::Godot.Vector3I" or
+            "global::Godot.Vector4" or "global::Godot.Vector4I" or "global::Godot.Color" or "global::Godot.Rect2" or
+            "global::Godot.Rect2I" or "global::Godot.Transform2D" or "global::Godot.Transform3D" or "global::Godot.Basis" or
+            "global::Godot.Quaternion" or "global::Godot.Aabb" or "global::Godot.Plane" or "global::Godot.Projection" or
+            "global::Godot.Rid" or "global::Godot.Callable" or "global::Godot.Signal");
     }
 
     private string EmitGetNamed(string src, string srcType, string name, out string resultType)
@@ -1517,7 +2086,7 @@ public sealed class CSharpCompiler
             if (name == "y") { resultType = "double"; return $"(double){src}.Y"; }
             if (name == "z") { resultType = "double"; return $"(double){src}.Z"; }
         }
-        if (srcType.StartsWith("global::Godot.", StringComparison.Ordinal) && KnownNativePropertyMap.TryGetValue(name, out var propName))
+        if (IsNativeGodotObjectCsType(srcType) && KnownNativePropertyMap.TryGetValue(name, out var propName))
         {
             resultType = name is "position" or "global_position" or "scale" or "velocity" ? "global::Godot.Vector2"
                 : name is "rotation" or "global_rotation" ? "double"
@@ -1528,21 +2097,45 @@ public sealed class CSharpCompiler
                 return $"GdValue.FromVariant({src}.Get(\"{EscapeString(name)}\"))";
             return $"{src}.{propName}";
         }
-        // Check if srcType is a compiled script class with a known member.
+        // Check if srcType is a compiled script class with a known member/static/constant/signal/method.
         var compiled = _classesByKey.Values.FirstOrDefault(c => c.CsClassName == srcType);
         if (compiled != null)
         {
-            var mem = compiled.Script.Members.FirstOrDefault(m => m.Name == name);
-            if (mem != null)
+            var memInfo = FindMemberInHierarchy(compiled, name);
+            if (memInfo != null)
             {
-                resultType = MapCsType(mem.Type);
+                resultType = MapCsType(memInfo.Type);
+                if (!string.IsNullOrEmpty(memInfo.Getter))
+                    return $"{src}.{SanitizeMethodId(memInfo.Getter)}()";
                 return $"{src}.@{name}";
             }
+            if (HasScriptMember(compiled, name, out var memCsType))
+            {
+                resultType = memCsType;
+                return $"{src}.@{name}";
+            }
+            var sv = FindStaticVarInHierarchy(compiled, name, out var svOwner);
+            if (sv != null && svOwner != null)
+            {
+                resultType = MapCsType(sv.Type);
+                return $"{svOwner.CsClassName}.@{name}";
+            }
+            var c = FindConstantInHierarchy(compiled, name);
+            if (c?.Value != null)
+                return ConstantExpr(c.Value, out resultType);
             var sig = compiled.Script.Signals.FirstOrDefault(sg => sg.Name == name);
             if (sig != null)
             {
                 resultType = "global::Godot.Signal";
                 return $"new global::Godot.Signal({src}, \"{EscapeString(name)}\")";
+            }
+            var fn = FindMethodInHierarchy(compiled, name, includeStatic: true, out var fnOwner);
+            if (fn != null)
+            {
+                resultType = "global::Godot.Callable";
+                if (fn.IsStatic && fnOwner != null)
+                    return EmitStaticMethodCallableExpr(fnOwner.CsClassName, fn);
+                return $"new global::Godot.Callable({src}, \"{EscapeString(name)}\")";
             }
         }
         resultType = "GdValue";
@@ -1551,6 +2144,7 @@ public sealed class CSharpCompiler
 
     private void EmitSetNamed(StringBuilder sb, string ind, string tgt, string tgtType, string name, string val, string valType)
     {
+        if (tgt == "GdValue.Nil") return;
         if (tgtType == "global::Godot.Vector2")
         {
             if (name == "x") { sb.AppendLine($"{ind}{tgt}.X = (float)({ConvertExpr(val, valType, "double")});"); return; }
@@ -1562,7 +2156,7 @@ public sealed class CSharpCompiler
             if (name == "y") { sb.AppendLine($"{ind}{tgt}.Y = (float)({ConvertExpr(val, valType, "double")});"); return; }
             if (name == "z") { sb.AppendLine($"{ind}{tgt}.Z = (float)({ConvertExpr(val, valType, "double")});"); return; }
         }
-        if (tgtType.StartsWith("global::Godot.", StringComparison.Ordinal) && KnownNativePropertyMap.TryGetValue(name, out var propName))
+        if (IsNativeGodotObjectCsType(tgtType) && KnownNativePropertyMap.TryGetValue(name, out var propName))
         {
             if (name is "position" or "global_position" or "scale" or "velocity")
             {
@@ -1583,21 +2177,39 @@ public sealed class CSharpCompiler
         var compiled = _classesByKey.Values.FirstOrDefault(c => c.CsClassName == tgtType);
         if (compiled != null)
         {
-            var mem = compiled.Script.Members.FirstOrDefault(m => m.Name == name);
-            if (mem != null)
+            var memInfo = FindMemberInHierarchy(compiled, name);
+            if (memInfo != null)
             {
-                var mt = MapCsType(mem.Type);
-                sb.AppendLine($"{ind}{tgt}.@{name} = {ConvertExpr(val, valType, mt)};");
+                var mt = MapCsType(memInfo.Type);
+                if (!string.IsNullOrEmpty(memInfo.Setter))
+                    sb.AppendLine($"{ind}{tgt}.{SanitizeMethodId(memInfo.Setter)}({ConvertExpr(val, valType, mt)});");
+                else
+                    sb.AppendLine($"{ind}{tgt}.@{name} = {ConvertExpr(val, valType, mt)};");
+                return;
+            }
+            if (HasScriptMember(compiled, name, out var mtFallback))
+            {
+                sb.AppendLine($"{ind}{tgt}.@{name} = {ConvertExpr(val, valType, mtFallback)};");
+                return;
+            }
+            var sv = FindStaticVarInHierarchy(compiled, name, out var svOwner);
+            if (sv != null && svOwner != null)
+            {
+                sb.AppendLine($"{ind}{svOwner.CsClassName}.@{name} = {ConvertExpr(val, valType, MapCsType(sv.Type))};");
                 return;
             }
         }
-        if (tgtType == "GdValue")
+        if (tgtType == "GdValue" && !tgt.StartsWith("GdValue.", StringComparison.Ordinal) && tgt != "this")
         {
             sb.AppendLine($"{ind}GdRuntime.SetNamed(ref {tgt}, \"{EscapeString(name)}\", {ConvertExpr(val, valType, "GdValue")});");
         }
-        else
+        else if (IsNativeGodotObjectCsType(tgtType) || _classesByKey.Values.Any(c => c.CsClassName == tgtType))
         {
             sb.AppendLine($"{ind}{tgt}.Set(\"{EscapeString(name)}\", {ToVariantExpr(val, valType)});");
+        }
+        else
+        {
+            sb.AppendLine($"{ind}{{ var __sn_t = {ConvertExpr(tgt, tgtType, "GdValue")}; GdRuntime.SetNamed(ref __sn_t, \"{EscapeString(name)}\", {ConvertExpr(val, valType, "GdValue")}); }}");
         }
     }
 
@@ -1782,6 +2394,8 @@ public sealed class CSharpCompiler
         {
             var nt = MapNativeType(testType.Native);
             var objExpr = srcType == "GdValue" ? $"{src}.AsObject()" : $"(object?){src}";
+            if (testType.Native == "GDScript" && srcType == "GdValue")
+                return $"({objExpr} is {nt} || ({src}.AsClassRef()?.IsCompiledScript == true))";
             return $"({objExpr} is {nt})";
         }
         if (testType.Kind == "builtin" && !string.IsNullOrEmpty(testType.Builtin))
@@ -1798,7 +2412,7 @@ public sealed class CSharpCompiler
         List<GdirFunction> userMethods)
     {
         var iface = info.ContractInterfaceName!;
-        var used = new HashSet<string>(StringComparer.Ordinal) { "Target" };
+        var used = new HashSet<string>(StringComparer.Ordinal) { "GdTarget" };
         foreach (var (mName, (m, mCsType)) in declaredMembers)
         {
             if (mName.StartsWith('_')) continue;
@@ -1813,23 +2427,50 @@ public sealed class CSharpCompiler
         }
         foreach (var fn in userMethods)
         {
-            if (fn.IsStatic || fn.Name.StartsWith('_')) continue;
+            if (fn.IsStatic || fn.Name.StartsWith('_') || fn.Name.StartsWith('@')) continue;
             var csName = GdContractParser.ToPascalCase(fn.Name);
             if (!used.Add(csName)) continue;
             var retContract = IsVoidReturn(fn) ? "void" : MapContractType(fn.ReturnType, isReturn: true);
-            var prms = string.Join(", ", fn.Params.Select(p => $"{MapContractType(p.Type)} @{p.Name}"));
-            var args = string.Join(", ", fn.Params.Select(p => ConvertFromContractExpr($"@{p.Name}", MapContractType(p.Type), MapCsType(p.Type))));
-            sb.AppendLine($"    {retContract} {iface}.{csName}({prms})");
-            if (retContract == "void")
-                sb.AppendLine($"        => this.{SanitizeMethodId(fn.Name)}({args});");
-            else
-                sb.AppendLine($"        => {ConvertToContractExpr($"this.{SanitizeMethodId(fn.Name)}({args})", MapCsType(fn.ReturnType), retContract)};");
+            var contractParams = fn.Params.Select(p => (p.Name, MapContractType(p.Type), p.Optional)).ToList();
+            int minArity = ContractEmitter.GetRequiredParamCount(contractParams);
+            for (int arity = minArity; arity <= fn.Params.Count; arity++)
+            {
+                var prms = string.Join(", ", fn.Params.Take(arity).Select(p => $"{MapContractType(p.Type)} @{p.Name}"));
+                var argsList = new List<string>(fn.Params.Count);
+                for (int pi = 0; pi < fn.Params.Count; pi++)
+                {
+                    var p = fn.Params[pi];
+                    if (pi < arity)
+                        argsList.Add(ConvertFromContractExpr($"@{p.Name}", MapContractType(p.Type), MapCsType(p.Type)));
+                    else
+                        argsList.Add(DefaultValueExpr(MapCsType(p.Type)));
+                }
+                var args = string.Join(", ", argsList);
+                sb.AppendLine($"    {retContract} {iface}.{csName}({prms})");
+                if (retContract == "void")
+                    sb.AppendLine($"        => this.{SanitizeMethodId(fn.Name)}({args});");
+                else
+                    sb.AppendLine($"        => {ConvertToContractExpr($"this.{SanitizeMethodId(fn.Name)}({args})", MapCsType(fn.ReturnType), retContract)};");
+            }
         }
         foreach (var sig in info.Script.Signals)
         {
-            var sigProp = GdContractParser.ToPascalCase(sig.Name) + "Signal";
-            if (!used.Add(sigProp)) continue;
-            sb.AppendLine($"    global::Godot.Signal {iface}.{sigProp} => new global::Godot.Signal(this, __sig_{sig.Name});");
+            var cleanCsName = GdContractParser.ToPascalCase(sig.Name);
+            var sigProp = cleanCsName + "Signal";
+            if (used.Add(sigProp))
+                sb.AppendLine($"    global::Godot.Signal {iface}.{sigProp} => new global::Godot.Signal(this, __sig_{sig.Name});");
+
+            var sigArgs = sig.Args.Select(a => (a.Name, GdContractParser.MapGdTypeNameToCs(a.Type))).ToList();
+            if (sigArgs.Count <= 4 && used.Add(cleanCsName))
+            {
+                var eventType = ContractEmitter.GetSignalEventType(sigArgs);
+                var callableExpr = ContractEmitter.BuildSignalCallableExpr("value", sigArgs);
+                sb.AppendLine($"    event {eventType}? {iface}.{cleanCsName}");
+                sb.AppendLine("    {");
+                sb.AppendLine($"        add => GdSignalEvents.Add(this, __sig_{sig.Name}, value, () => {callableExpr});");
+                sb.AppendLine($"        remove => GdSignalEvents.Remove(this, __sig_{sig.Name}, value);");
+                sb.AppendLine("    }");
+            }
         }
     }
 
@@ -1840,10 +2481,13 @@ public sealed class CSharpCompiler
         List<GdirFunction> userMethods)
     {
         var instMethods = userMethods.Where(f => !f.IsStatic).ToList();
+        var emittedDn = new HashSet<string>(StringComparer.Ordinal);
         foreach (var fn in instMethods)
         {
-            sb.AppendLine($"    private static readonly StringName __dn_{fn.Name} = \"{EscapeString(fn.Name)}\";");
-            sb.AppendLine($"    private static readonly GdDispatchDelegate __dd_{fn.Name} = static (GodotObject t, ReadOnlySpan<GdValue> a) =>");
+            var safe = SanitizeId(fn.Name);
+            if (!emittedDn.Add(safe)) continue;
+            sb.AppendLine($"    private static readonly StringName __dn_{safe} = \"{EscapeString(fn.Name)}\";");
+            sb.AppendLine($"    private static readonly GdDispatchDelegate __dd_{safe} = static (GodotObject t, ReadOnlySpan<GdValue> a) =>");
             sb.AppendLine("    {");
             sb.AppendLine($"        var self = ({info.CsClassName})t;");
             var callArgs = new List<string>();
@@ -1852,39 +2496,254 @@ public sealed class CSharpCompiler
                 var pt = MapCsType(fn.Params[i].Type);
                 callArgs.Add($"a.Length > {i} ? {ConvertExpr($"a[{i}]", "GdValue", pt)} : {DefaultValueExpr(pt)}");
             }
+            var targetCallName = HasDefaultParamOps(fn) ? $"{SanitizeMethodId(fn.Name)}__impl" : SanitizeMethodId(fn.Name);
+            if (HasDefaultParamOps(fn)) callArgs.Add("a.Length");
             if (IsVoidReturn(fn))
             {
-                sb.AppendLine($"        self.{SanitizeMethodId(fn.Name)}({string.Join(", ", callArgs)});");
+                sb.AppendLine($"        self.{targetCallName}({string.Join(", ", callArgs)});");
                 sb.AppendLine("        return GdValue.Nil;");
             }
             else
             {
                 var rt = MapCsType(fn.ReturnType);
-                sb.AppendLine($"        return {ConvertExpr($"self.{SanitizeMethodId(fn.Name)}({string.Join(", ", callArgs)})", rt, "GdValue")};");
+                sb.AppendLine($"        return {ConvertExpr($"self.{targetCallName}({string.Join(", ", callArgs)})", rt, "GdValue")};");
             }
             sb.AppendLine("    };");
         }
 
         sb.AppendLine("    GdDispatchDelegate? IGdDynamicDispatch.ResolveGdMethod(StringName method)");
         sb.AppendLine("    {");
+        emittedDn.Clear();
         foreach (var fn in instMethods)
-            sb.AppendLine($"        if (method == __dn_{fn.Name}) return __dd_{fn.Name};");
+        {
+            var safe = SanitizeId(fn.Name);
+            if (!emittedDn.Add(safe)) continue;
+            sb.AppendLine($"        if (method == __dn_{safe}) return __dd_{safe};");
+        }
+        var allStaticForDispatch = CollectHierarchyStaticMethods(info);
+        foreach (var (sfn, sOwner) in allStaticForDispatch)
+        {
+            var safe = SanitizeId(sfn.Name);
+            if (!emittedDn.Add(safe)) continue;
+            var sCallArgs = new List<string>();
+            for (int i = 0; i < sfn.Params.Count; i++)
+            {
+                var pt = MapCsType(sfn.Params[i].Type);
+                sCallArgs.Add($"a.Length > {i} ? {ConvertExpr($"a[{i}]", "GdValue", pt)} : {DefaultValueExpr(pt)}");
+            }
+            var targetCall = HasDefaultParamOps(sfn) ? $"{SanitizeMethodId(sfn.Name)}__impl" : SanitizeMethodId(sfn.Name);
+            if (HasDefaultParamOps(sfn)) sCallArgs.Add("a.Length");
+            if (IsVoidReturn(sfn))
+                sb.AppendLine($"        if (method == \"{EscapeString(sfn.Name)}\") return static (_, a) => {{ {sOwner.CsClassName}.{targetCall}({string.Join(", ", sCallArgs)}); return GdValue.Nil; }};");
+            else
+                sb.AppendLine($"        if (method == \"{EscapeString(sfn.Name)}\") return static (_, a) => {ConvertExpr($"{sOwner.CsClassName}.{targetCall}({string.Join(", ", sCallArgs)})", MapCsType(sfn.ReturnType), "GdValue")};");
+        }
         sb.AppendLine("        return null;");
         sb.AppendLine("    }");
 
+        var allHierarchyMembers = CollectHierarchyMembers(info);
+        var allHierarchyStatics = CollectHierarchyStaticVars(info);
+        var allHierarchyConsts = CollectHierarchyConstants(info);
+
         sb.AppendLine("    bool IGdDynamicDispatch.TryGdGet(StringName property, out GdValue result)");
         sb.AppendLine("    {");
-        foreach (var (mName, (_, csType)) in declaredMembers)
-            sb.AppendLine($"        if (property == \"{EscapeString(mName)}\") {{ result = {ConvertExpr($"this.@{mName}", csType, "GdValue")}; return true; }}");
+        foreach (var (mName, csType, getter, _) in allHierarchyMembers)
+        {
+            var readExpr = !string.IsNullOrEmpty(getter) ? $"this.{SanitizeMethodId(getter)}()" : $"this.@{mName}";
+            sb.AppendLine($"        if (property == \"{EscapeString(mName)}\") {{ result = {ConvertExpr(readExpr, csType, "GdValue")}; return true; }}");
+        }
+        foreach (var (sv, svOwner) in allHierarchyStatics)
+            sb.AppendLine($"        if (property == \"{EscapeString(sv.Name)}\") {{ result = {ConvertExpr($"{svOwner.CsClassName}.@{sv.Name}", MapCsType(sv.Type), "GdValue")}; return true; }}");
+        foreach (var c in allHierarchyConsts)
+        {
+            if (c.Value == null) continue;
+            var ce = ConstantExpr(c.Value, out var ct);
+            sb.AppendLine($"        if (property == \"{EscapeString(c.Name)}\") {{ result = {ConvertExpr(ce, ct, "GdValue")}; return true; }}");
+        }
         sb.AppendLine("        result = GdValue.Nil; return false;");
         sb.AppendLine("    }");
 
         sb.AppendLine("    bool IGdDynamicDispatch.TryGdSet(StringName property, in GdValue value)");
         sb.AppendLine("    {");
-        foreach (var (mName, (_, csType)) in declaredMembers)
-            sb.AppendLine($"        if (property == \"{EscapeString(mName)}\") {{ this.@{mName} = {ConvertExpr("value", "GdValue", csType)}; return true; }}");
+        foreach (var (mName, csType, _, setter) in allHierarchyMembers)
+        {
+            var convVal = ConvertExpr("value", "GdValue", csType);
+            if (!string.IsNullOrEmpty(setter))
+                sb.AppendLine($"        if (property == \"{EscapeString(mName)}\") {{ this.{SanitizeMethodId(setter)}({convVal}); return true; }}");
+            else
+                sb.AppendLine($"        if (property == \"{EscapeString(mName)}\") {{ this.@{mName} = {convVal}; return true; }}");
+        }
+        foreach (var (sv, svOwner) in allHierarchyStatics)
+            sb.AppendLine($"        if (property == \"{EscapeString(sv.Name)}\") {{ {svOwner.CsClassName}.@{sv.Name} = {ConvertExpr("value", "GdValue", MapCsType(sv.Type))}; return true; }}");
         sb.AppendLine("        return false;");
         sb.AppendLine("    }");
+    }
+
+    private void EmitClassRef(StringBuilder sb, CompiledClassInfo info, List<GdirFunction> userMethods)
+    {
+        var allStatics = CollectHierarchyStaticVars(info);
+        var allConsts = CollectHierarchyConstants(info);
+        var allStaticFns = CollectHierarchyStaticMethods(info);
+        var initFn = info.Script.Functions.FirstOrDefault(f => f.Name == "_init");
+
+        sb.AppendLine($"    public static readonly GdCompiledClassRef __GdClassRef = new GdCompiledClassRef(");
+        sb.AppendLine($"        \"{EscapeString(info.CsClassName)}\",");
+        sb.AppendLine("        static (StringName name) =>");
+        sb.AppendLine("        {");
+        foreach (var (sv, svOwner) in allStatics)
+            sb.AppendLine($"            if (name == \"{EscapeString(sv.Name)}\") return (true, {ConvertExpr($"{svOwner.CsClassName}.@{sv.Name}", MapCsType(sv.Type), "GdValue")});");
+        foreach (var c in allConsts)
+        {
+            if (c.Value == null) continue;
+            var ce = ConstantExpr(c.Value, out var ct);
+            sb.AppendLine($"            if (name == \"{EscapeString(c.Name)}\") return (true, {ConvertExpr(ce, ct, "GdValue")});");
+        }
+        sb.AppendLine($"            if (name == \"new\") return (true, GdValue.From({EmitNewCallableExpr(info)}));");
+        foreach (var (sfn, sOwner) in allStaticFns)
+            sb.AppendLine($"            if (name == \"{EscapeString(sfn.Name)}\") return (true, GdValue.From({EmitStaticMethodCallableExpr(sOwner.CsClassName, sfn)}));");
+        sb.AppendLine("            return (false, GdValue.Nil);");
+        sb.AppendLine("        },");
+        sb.AppendLine("        static (StringName name, GdValue value) =>");
+        sb.AppendLine("        {");
+        foreach (var (sv, svOwner) in allStatics)
+            sb.AppendLine($"            if (name == \"{EscapeString(sv.Name)}\") {{ {svOwner.CsClassName}.@{sv.Name} = {ConvertExpr("value", "GdValue", MapCsType(sv.Type))}; return true; }}");
+        sb.AppendLine("            return false;");
+        sb.AppendLine("        },");
+        sb.AppendLine("        static (StringName method, ReadOnlySpan<GdValue> a) =>");
+        sb.AppendLine("        {");
+        if (initFn != null && initFn.Params.Count > 0)
+        {
+            var ctorArgs = new List<string>();
+            for (int i = 0; i < initFn.Params.Count; i++)
+            {
+                var pt = MapCsType(initFn.Params[i].Type);
+                ctorArgs.Add($"a.Length > {i} ? {ConvertExpr($"a[{i}]", "GdValue", pt)} : {DefaultValueExpr(pt)}");
+            }
+            sb.AppendLine($"            if (method == \"new\") return (true, GdValue.From((global::Godot.GodotObject)new {info.CsClassName}({string.Join(", ", ctorArgs)})));");
+        }
+        else
+        {
+            sb.AppendLine($"            if (method == \"new\") return (true, GdValue.From((global::Godot.GodotObject)new {info.CsClassName}()));");
+        }
+        foreach (var (sfn, sOwner) in allStaticFns)
+        {
+            var sCallArgs = new List<string>();
+            for (int i = 0; i < sfn.Params.Count; i++)
+            {
+                var pt = MapCsType(sfn.Params[i].Type);
+                sCallArgs.Add($"a.Length > {i} ? {ConvertExpr($"a[{i}]", "GdValue", pt)} : {DefaultValueExpr(pt)}");
+            }
+            var targetCall = HasDefaultParamOps(sfn) ? $"{SanitizeMethodId(sfn.Name)}__impl" : SanitizeMethodId(sfn.Name);
+            if (HasDefaultParamOps(sfn)) sCallArgs.Add("a.Length");
+            if (IsVoidReturn(sfn))
+                sb.AppendLine($"            if (method == \"{EscapeString(sfn.Name)}\") {{ {sOwner.CsClassName}.{targetCall}({string.Join(", ", sCallArgs)}); return (true, GdValue.Nil); }}");
+            else
+                sb.AppendLine($"            if (method == \"{EscapeString(sfn.Name)}\") return (true, {ConvertExpr($"{sOwner.CsClassName}.{targetCall}({string.Join(", ", sCallArgs)})", MapCsType(sfn.ReturnType), "GdValue")});");
+        }
+        sb.AppendLine("            return (false, GdValue.Nil);");
+        sb.AppendLine("        });");
+    }
+
+    private GdirMember? FindMemberInHierarchy(CompiledClassInfo info, string name)
+    {
+        var cur = info;
+        while (cur != null)
+        {
+            var m = cur.Script.Members.FirstOrDefault(x => x.Name == name);
+            if (m != null) return m;
+            if (!string.IsNullOrEmpty(cur.Script.BaseScriptKey) && _classesByKey.TryGetValue(cur.Script.BaseScriptKey, out var parent))
+                cur = parent;
+            else break;
+        }
+        return null;
+    }
+
+    private List<(string Name, string CsType, string Getter, string Setter)> CollectHierarchyMembers(CompiledClassInfo info)
+    {
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        var list = new List<(string, string, string, string)>();
+        var cur = info;
+        while (cur != null)
+        {
+            foreach (var m in cur.Script.Members)
+            {
+                if (seen.Add(m.Name))
+                    list.Add((m.Name, MapCsType(m.Type), m.Getter, m.Setter));
+            }
+            if (!string.IsNullOrEmpty(cur.Script.BaseScriptKey) && _classesByKey.TryGetValue(cur.Script.BaseScriptKey, out var parent))
+                cur = parent;
+            else break;
+        }
+        return list;
+    }
+
+    private List<(GdirStaticVar Var, CompiledClassInfo Owner)> CollectHierarchyStaticVars(CompiledClassInfo info)
+    {
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        var list = new List<(GdirStaticVar, CompiledClassInfo)>();
+        var cur = info;
+        while (cur != null)
+        {
+            foreach (var sv in cur.Script.StaticVars)
+            {
+                if (seen.Add(sv.Name))
+                    list.Add((sv, cur));
+            }
+            if (!string.IsNullOrEmpty(cur.Script.BaseScriptKey) && _classesByKey.TryGetValue(cur.Script.BaseScriptKey, out var parent))
+                cur = parent;
+            else break;
+        }
+        return list;
+    }
+
+    private List<GdirNamedConstant> CollectHierarchyConstants(CompiledClassInfo info)
+    {
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        var list = new List<GdirNamedConstant>();
+        var cur = info;
+        while (cur != null)
+        {
+            foreach (var c in cur.Script.Constants)
+            {
+                if (seen.Add(c.Name))
+                    list.Add(c);
+            }
+            if (!string.IsNullOrEmpty(cur.Script.BaseScriptKey) && _classesByKey.TryGetValue(cur.Script.BaseScriptKey, out var parent))
+                cur = parent;
+            else break;
+        }
+        return list;
+    }
+
+    private List<(GdirFunction Fn, CompiledClassInfo Owner)> CollectHierarchyStaticMethods(CompiledClassInfo info)
+    {
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        var list = new List<(GdirFunction, CompiledClassInfo)>();
+        var cur = info;
+        while (cur != null)
+        {
+            foreach (var fn in cur.Script.Functions)
+            {
+                if (fn.IsStatic && !fn.Name.StartsWith('@') && fn.Name != "<anonymous lambda>" && seen.Add(fn.Name))
+                    list.Add((fn, cur));
+            }
+            if (!string.IsNullOrEmpty(cur.Script.BaseScriptKey) && _classesByKey.TryGetValue(cur.Script.BaseScriptKey, out var parent))
+                cur = parent;
+            else break;
+        }
+        return list;
+    }
+
+    private static (string VariantTypeName, string ClassName) DescribeContainerType(GdirType? t)
+    {
+        if (t == null || t.Kind == "variant") return ("Nil", "");
+        if (t.Kind == "builtin" && !string.IsNullOrEmpty(t.Builtin))
+            return (MapVariantTypeEnum(t.Builtin), "");
+        if (t.Kind == "native" && !string.IsNullOrEmpty(t.Native))
+            return ("Object", t.Native);
+        if (t.Kind == "gdscript")
+            return ("Object", "");
+        return ("Nil", "");
     }
 
     private void EmitGodotBridge(
@@ -1900,9 +2759,12 @@ public sealed class CSharpCompiler
         // InvokeGodotClassMethod
         sb.AppendLine("    protected override bool InvokeGodotClassMethod(in godot_string_name method, NativeVariantPtrArgs args, out godot_variant ret)");
         sb.AppendLine("    {");
+        var seenInst = new HashSet<string>(StringComparer.Ordinal);
         foreach (var fn in instMethods)
         {
-            sb.AppendLine($"        if (method == __dn_{fn.Name})");
+            var safe = SanitizeId(fn.Name);
+            if (!seenInst.Add(safe)) continue;
+            sb.AppendLine($"        if (method == __dn_{safe})");
             sb.AppendLine("        {");
             var callArgs = new List<string>();
             for (int i = 0; i < fn.Params.Count; i++)
@@ -1910,15 +2772,17 @@ public sealed class CSharpCompiler
                 var pt = MapCsType(fn.Params[i].Type);
                 callArgs.Add($"args.Count > {i} ? {FromNativeVariantExpr($"args[{i}]", pt)} : {DefaultValueExpr(pt)}");
             }
+            var targetCallName = HasDefaultParamOps(fn) ? $"{SanitizeMethodId(fn.Name)}__impl" : SanitizeMethodId(fn.Name);
+            if (HasDefaultParamOps(fn)) callArgs.Add("args.Count");
             if (IsVoidReturn(fn))
             {
-                sb.AppendLine($"            this.{SanitizeMethodId(fn.Name)}({string.Join(", ", callArgs)});");
+                sb.AppendLine($"            this.{targetCallName}({string.Join(", ", callArgs)});");
                 sb.AppendLine("            ret = default; return true;");
             }
             else
             {
                 var rt = MapCsType(fn.ReturnType);
-                sb.AppendLine($"            var __r = this.{SanitizeMethodId(fn.Name)}({string.Join(", ", callArgs)});");
+                sb.AppendLine($"            var __r = this.{targetCallName}({string.Join(", ", callArgs)});");
                 sb.AppendLine($"            ret = {ToNativeVariantExpr("__r", rt)}; return true;");
             }
             sb.AppendLine("        }");
@@ -1928,14 +2792,22 @@ public sealed class CSharpCompiler
 
         if (staticMethods.Count > 0)
         {
+            var seenStatic = new HashSet<string>(StringComparer.Ordinal);
             foreach (var fn in staticMethods)
-                sb.AppendLine($"    private static readonly StringName __sn_{fn.Name} = \"{EscapeString(fn.Name)}\";");
+            {
+                var safe = SanitizeId(fn.Name);
+                if (!seenStatic.Add(safe)) continue;
+                sb.AppendLine($"    private static readonly StringName __sn_{safe} = \"{EscapeString(fn.Name)}\";");
+            }
 
             sb.AppendLine("    internal new static bool InvokeGodotClassStaticMethod(in godot_string_name method, NativeVariantPtrArgs args, out godot_variant ret)");
             sb.AppendLine("    {");
+            seenStatic.Clear();
             foreach (var fn in staticMethods)
             {
-                sb.AppendLine($"        if (method == __sn_{fn.Name})");
+                var safe = SanitizeId(fn.Name);
+                if (!seenStatic.Add(safe)) continue;
+                sb.AppendLine($"        if (method == __sn_{safe})");
                 sb.AppendLine("        {");
                 var callArgs = new List<string>();
                 for (int i = 0; i < fn.Params.Count; i++)
@@ -1963,8 +2835,13 @@ public sealed class CSharpCompiler
         // HasGodotClassMethod
         sb.AppendLine("    protected override bool HasGodotClassMethod(in godot_string_name method)");
         sb.AppendLine("    {");
+        seenInst.Clear();
         foreach (var fn in instMethods)
-            sb.AppendLine($"        if (method == __dn_{fn.Name}) return true;");
+        {
+            var safe = SanitizeId(fn.Name);
+            if (!seenInst.Add(safe)) continue;
+            sb.AppendLine($"        if (method == __dn_{safe}) return true;");
+        }
         sb.AppendLine("        return base.HasGodotClassMethod(in method);");
         sb.AppendLine("    }");
 
@@ -2069,21 +2946,102 @@ public sealed class CSharpCompiler
                 if (cv.Value is { ValueKind: JsonValueKind.Array } v2 && v2.GetArrayLength() == 2)
                     return $"new global::Godot.Vector2({FormatFloat((float)v2[0].GetDouble())}, {FormatFloat((float)v2[1].GetDouble())})";
                 return "global::Godot.Vector2.Zero";
+            case "Vector2i":
+                csType = "global::Godot.Vector2I";
+                if (cv.Value is { ValueKind: JsonValueKind.Array } v2i && v2i.GetArrayLength() == 2)
+                    return $"new global::Godot.Vector2I({v2i[0].GetInt32()}, {v2i[1].GetInt32()})";
+                return "global::Godot.Vector2I.Zero";
             case "Vector3":
                 csType = "global::Godot.Vector3";
                 if (cv.Value is { ValueKind: JsonValueKind.Array } v3 && v3.GetArrayLength() == 3)
                     return $"new global::Godot.Vector3({FormatFloat((float)v3[0].GetDouble())}, {FormatFloat((float)v3[1].GetDouble())}, {FormatFloat((float)v3[2].GetDouble())})";
                 return "global::Godot.Vector3.Zero";
+            case "Vector3i":
+                csType = "global::Godot.Vector3I";
+                if (cv.Value is { ValueKind: JsonValueKind.Array } v3i && v3i.GetArrayLength() == 3)
+                    return $"new global::Godot.Vector3I({v3i[0].GetInt32()}, {v3i[1].GetInt32()}, {v3i[2].GetInt32()})";
+                return "global::Godot.Vector3I.Zero";
+            case "Color":
+                csType = "global::Godot.Color";
+                if (cv.Value is { ValueKind: JsonValueKind.Array } col && col.GetArrayLength() == 4)
+                    return $"new global::Godot.Color({FormatFloat((float)col[0].GetDouble())}, {FormatFloat((float)col[1].GetDouble())}, {FormatFloat((float)col[2].GetDouble())}, {FormatFloat((float)col[3].GetDouble())})";
+                return "global::Godot.Colors.Black";
+            case "Array":
+            {
+                csType = "global::Godot.Collections.Array";
+                var elems = new List<string>();
+                if (cv.Value is { ValueKind: JsonValueKind.Array } arr)
+                {
+                    foreach (var el in arr.EnumerateArray())
+                    {
+                        var ev = el.Deserialize<GdirVariant>();
+                        if (ev != null)
+                        {
+                            var expr = ConstantExpr(ev, out var et);
+                            elems.Add(ConvertExpr(expr, et, "GdValue"));
+                        }
+                    }
+                }
+                return elems.Count == 0
+                    ? "GdRuntime.MakeConstArray()"
+                    : $"GdRuntime.MakeConstArray({string.Join(", ", elems)})";
+            }
+            case "Dictionary":
+            {
+                csType = "global::Godot.Collections.Dictionary";
+                var kvArgs = new List<string>();
+                if (cv.Value is { ValueKind: JsonValueKind.Array } pairs)
+                {
+                    foreach (var pair in pairs.EnumerateArray())
+                    {
+                        if (pair.TryGetProperty("k", out var kEl) && pair.TryGetProperty("v", out var vEl))
+                        {
+                            var kv = kEl.Deserialize<GdirVariant>();
+                            var vv = vEl.Deserialize<GdirVariant>();
+                            if (kv != null && vv != null)
+                            {
+                                var ke = ConstantExpr(kv, out var kt);
+                                var ve = ConstantExpr(vv, out var vt);
+                                kvArgs.Add(ConvertExpr(ke, kt, "GdValue"));
+                                kvArgs.Add(ConvertExpr(ve, vt, "GdValue"));
+                            }
+                        }
+                    }
+                }
+                return kvArgs.Count == 0
+                    ? "GdRuntime.MakeConstDict()"
+                    : $"GdRuntime.MakeConstDict({string.Join(", ", kvArgs)})";
+            }
             case "Object":
                 if (cv.Kind == "resource" && !string.IsNullOrEmpty(cv.Path))
                 {
                     csType = "global::Godot.Resource";
                     return $"global::Godot.ResourceLoader.Load(\"{EscapeString(cv.Path)}\")";
                 }
+                if (cv.Kind == "gdscript" && !string.IsNullOrEmpty(cv.ScriptKey) &&
+                    _classesByKey.TryGetValue(cv.ScriptKey, out var scriptCls))
+                {
+                    csType = "GdValue";
+                    return $"GdValue.FromClassRef({scriptCls.CsClassName}.__GdClassRef)";
+                }
+                if (cv.Kind == "native_class")
+                {
+                    var nCls = cv.Name ?? cv.Class;
+                    if (!string.IsNullOrEmpty(nCls))
+                    {
+                        csType = "GdValue";
+                        return $"GdValue.FromClassRef(GdRuntime.GetNativeClassRef(\"{EscapeString(nCls)}\"))";
+                    }
+                }
                 csType = "GdValue";
                 return "GdValue.Nil";
             default:
                 csType = "GdValue";
+                if (!string.IsNullOrEmpty(cv.Type) && cv.Type != "Nil")
+                {
+                    var reprLit = cv.Repr != null ? $"\"{EscapeString(cv.Repr)}\"" : "null";
+                    return $"GdRuntime.ParseConstVariant(\"{EscapeString(cv.Type)}\", {reprLit})";
+                }
                 return "GdValue.Nil";
         }
     }
@@ -2108,7 +3066,7 @@ public sealed class CSharpCompiler
                 "Color" => "global::Godot.Color",
                 "Array" => "global::Godot.Collections.Array",
                 "Dictionary" => "global::Godot.Collections.Dictionary",
-                "Callable" => "global::Godot.Callable",
+                "Callable" => "GdValue",
                 "Signal" => "global::Godot.Signal",
                 _ => "GdValue",
             };
@@ -2124,17 +3082,51 @@ public sealed class CSharpCompiler
     {
         if (t == null || t.Kind == "variant") return "global::Godot.Variant";
         if (t.Kind == "builtin" && t.Builtin == "Nil") return isReturn ? "void" : "global::Godot.Variant";
+        if (t.Kind == "builtin" && t.Builtin == "Callable") return "global::Godot.Callable";
         var cs = MapCsType(t);
         if (cs == "GdValue") return "global::Godot.Variant";
         if (_classesByKey.Values.Any(c => c.CsClassName == cs)) return "global::Godot.GodotObject";
         return cs;
     }
 
-    private static string MapNativeType(string nativeName) => nativeName switch
+    private static readonly Dictionary<string, string> GodotSharpNativeTypes = BuildGodotSharpTypeMap();
+
+    private static Dictionary<string, string> BuildGodotSharpTypeMap()
     {
-        "Object" => "global::Godot.GodotObject",
-        _ => $"global::Godot.{nativeName}",
-    };
+        var map = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["Object"] = "global::Godot.GodotObject",
+            ["JSON"] = "global::Godot.Json",
+            ["AABB"] = "global::Godot.Aabb",
+            ["RID"] = "global::Godot.Rid",
+            ["OS"] = "global::Godot.OS",
+            ["IP"] = "global::Godot.IP",
+            ["HTTPRequest"] = "global::Godot.HttpRequest",
+            ["HTTPClient"] = "global::Godot.HttpClient",
+            ["TCPServer"] = "global::Godot.TcpServer",
+            ["UDPServer"] = "global::Godot.UdpServer",
+            ["AESContext"] = "global::Godot.AesContext",
+            ["TLSOptions"] = "global::Godot.TlsOptions",
+            ["UPNP"] = "global::Godot.Upnp",
+            ["CSGBox3D"] = "global::Godot.CsgBox3D",
+            ["CPUParticles2D"] = "global::Godot.CpuParticles2D",
+            ["CPUParticles3D"] = "global::Godot.CpuParticles3D",
+            ["GPUParticles2D"] = "global::Godot.GpuParticles2D",
+            ["GPUParticles3D"] = "global::Godot.GpuParticles3D",
+            ["XMLParser"] = "global::Godot.XmlParser",
+            ["ZIPReader"] = "global::Godot.ZipReader",
+            ["ZIPPacker"] = "global::Godot.ZipPacker",
+        };
+        return map;
+    }
+
+    private static string MapNativeType(string nativeName)
+    {
+        if (string.IsNullOrEmpty(nativeName)) return "global::Godot.GodotObject";
+        if (GodotSharpNativeTypes.TryGetValue(nativeName, out var mapped))
+            return mapped;
+        return $"global::Godot.{nativeName}";
+    }
 
     private string LookupMemberType(GdirScript s, string name)
     {
@@ -2184,6 +3176,8 @@ public sealed class CSharpCompiler
         if (from == "double" && to == "long") return $"(long)({expr})";
         if (to == "bool") return ToBoolExpr(expr, from);
         if (to == "string") return $"GdValue.From({expr}).AsString()";
+        if (from is "long" or "double" or "bool" or "string" or "global::Godot.StringName" or "global::Godot.NodePath")
+            return ConvertExpr($"GdValue.From({expr})", "GdValue", to);
         return $"({to})({expr})";
     }
 
@@ -2278,14 +3272,36 @@ public sealed class CSharpCompiler
         "NodePath" => "NodePath",
         "Vector2" => "Vector2",
         "Vector2i" => "Vector2I",
+        "Rect2" => "Rect2",
+        "Rect2i" => "Rect2I",
         "Vector3" => "Vector3",
         "Vector3i" => "Vector3I",
+        "Transform2D" => "Transform2D",
+        "Vector4" => "Vector4",
+        "Vector4i" => "Vector4I",
+        "Plane" => "Plane",
+        "Quaternion" => "Quaternion",
+        "AABB" => "Aabb",
+        "Basis" => "Basis",
+        "Transform3D" => "Transform3D",
+        "Projection" => "Projection",
         "Color" => "Color",
-        "Array" => "Array",
-        "Dictionary" => "Dictionary",
+        "RID" => "Rid",
+        "Object" => "Object",
         "Callable" => "Callable",
         "Signal" => "Signal",
-        "Object" => "Object",
+        "Dictionary" => "Dictionary",
+        "Array" => "Array",
+        "PackedByteArray" => "PackedByteArray",
+        "PackedInt32Array" => "PackedInt32Array",
+        "PackedInt64Array" => "PackedInt64Array",
+        "PackedFloat32Array" => "PackedFloat32Array",
+        "PackedFloat64Array" => "PackedFloat64Array",
+        "PackedStringArray" => "PackedStringArray",
+        "PackedVector2Array" => "PackedVector2Array",
+        "PackedVector3Array" => "PackedVector3Array",
+        "PackedColorArray" => "PackedColorArray",
+        "PackedVector4Array" => "PackedVector4Array",
         _ => "Nil",
     };
 

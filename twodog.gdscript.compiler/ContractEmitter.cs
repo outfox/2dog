@@ -4,17 +4,19 @@ namespace twodog.GdScript.Compiler;
 
 /// <summary>
 /// Emits M1 C# contract interfaces (IPlayer), proxies over interpreted/JIT GDScript objects,
-/// and a ModuleInitializer registering every proxy factory with GdScriptRuntime.
+/// typed signal events, constants/enums, optional-parameter overloads, and registration glue.
 /// </summary>
 public static class ContractEmitter
 {
-    public static void EmitContracts(
+    public static List<string> EmitContracts(
         IReadOnlyList<GdContractParser.ContractScript> scripts,
         string ns,
         string outputDir,
-        bool emitRegistrationModuleInitializer = true)
+        bool emitRegistrationModuleInitializer = true,
+        bool errorOnNameCollisions = true)
     {
         Directory.CreateDirectory(outputDir);
+        var diagnostics = new List<string>();
         var usedNames = new HashSet<string>(StringComparer.Ordinal);
         var registrations = new List<(string InterfaceName, string ProxyName)>();
 
@@ -34,27 +36,106 @@ public static class ContractEmitter
             sb.AppendLine();
             sb.AppendLine($"namespace {ns};");
             sb.AppendLine();
+            AppendXmlDoc(sb, "", script.Doc);
             sb.AppendLine($"public interface {ifaceName} : IGdScriptContract");
             sb.AppendLine("{");
 
-            var usedMembers = new HashSet<string>(StringComparer.Ordinal) { "Target" };
+            var usedMembers = new HashSet<string>(StringComparer.Ordinal) { "GdTarget" };
+            var emittedProps = new List<GdContractParser.ContractProperty>();
+            var emittedMethods = new List<GdContractParser.ContractMethod>();
+            var emittedSignals = new List<GdContractParser.ContractSignal>();
+
+            void ClaimMember(string csName, string kind, string gdName, int line, Action emit)
+            {
+                if (!usedMembers.Add(csName))
+                {
+                    if (errorOnNameCollisions)
+                        diagnostics.Add($"{script.ResPath}({line},1): error TDGD002: {kind} '{gdName}' maps to C# contract member '{csName}' which collides with another member on '{ifaceName}'.");
+                    return;
+                }
+                emit();
+            }
+
+            if (script.Enums != null)
+            {
+                foreach (var en in script.Enums)
+                {
+                    ClaimMember(en.CsName, "enum", en.GdName, en.Line, () =>
+                    {
+                        AppendXmlDoc(sb, "    ", en.Doc);
+                        sb.AppendLine($"    public enum {en.CsName} : long");
+                        sb.AppendLine("    {");
+                        var usedVals = new HashSet<string>(StringComparer.Ordinal);
+                        foreach (var v in en.Values)
+                        {
+                            if (!usedVals.Add(v.CsName)) continue;
+                            sb.AppendLine($"        {v.CsName} = {v.Value}L,");
+                        }
+                        sb.AppendLine("    }");
+                    });
+                }
+            }
+
+            if (script.Constants != null)
+            {
+                foreach (var c in script.Constants)
+                {
+                    ClaimMember(c.CsName, "constant", c.GdName, c.Line, () =>
+                    {
+                        AppendXmlDoc(sb, "    ", c.Doc);
+                        sb.AppendLine($"    public const {c.TypeName} {c.CsName} = {c.CsLiteral};");
+                    });
+                }
+            }
 
             foreach (var p in script.Properties)
             {
-                if (!usedMembers.Add(p.CsName)) continue;
-                sb.AppendLine($"    {p.TypeName} {p.CsName} {{ get; set; }}");
+                ClaimMember(p.CsName, "property", p.GdName, p.Line, () =>
+                {
+                    emittedProps.Add(p);
+                    AppendXmlDoc(sb, "    ", p.Doc);
+                    sb.AppendLine($"    {p.TypeName} {p.CsName} {{ get; set; }}");
+                });
             }
+
             foreach (var m in script.Methods)
             {
-                if (m.IsStatic || !usedMembers.Add(m.CsName)) continue;
-                var plist = string.Join(", ", m.Params.Select(a => $"{a.TypeName} @{a.Name}"));
-                sb.AppendLine($"    {m.ReturnType} {m.CsName}({plist});");
+                if (m.IsStatic) continue;
+                ClaimMember(m.CsName, "method", m.GdName, m.Line, () =>
+                {
+                    emittedMethods.Add(m);
+                    int minArity = GetRequiredParamCount(m.Params);
+                    for (int arity = minArity; arity <= m.Params.Count; arity++)
+                    {
+                        AppendXmlDoc(sb, "    ", m.Doc);
+                        var plist = string.Join(", ", m.Params.Take(arity).Select(a => $"{a.TypeName} @{a.Name}"));
+                        sb.AppendLine($"    {m.ReturnType} {m.CsName}({plist});");
+                    }
+                });
             }
+
             foreach (var s in script.Signals)
             {
-                var sigName = s.CsName + "Signal";
-                if (!usedMembers.Add(sigName)) continue;
-                sb.AppendLine($"    global::Godot.Signal {sigName} {{ get; }}");
+                var sigPropName = s.CsName + "Signal";
+                ClaimMember(sigPropName, "signal", s.GdName, s.Line, () =>
+                {
+                    AppendXmlDoc(sb, "    ", s.Doc);
+                    sb.AppendLine($"    global::Godot.Signal {sigPropName} {{ get; }}");
+                });
+
+                bool emitEvent = s.Args.Count <= 4 && usedMembers.Add(s.CsName);
+                if (emitEvent)
+                {
+                    AppendXmlDoc(sb, "    ", s.Doc);
+                    var eventType = GetSignalEventType(s.Args);
+                    sb.AppendLine($"    event {eventType}? {s.CsName};");
+                    emittedSignals.Add(s);
+                }
+                else
+                {
+                    // Still track signal for Signal property in proxy (with Event suppressed if name clashed with method/prop).
+                    emittedSignals.Add(s with { CsName = "\0" + s.CsName });
+                }
             }
 
             sb.AppendLine("}");
@@ -63,41 +144,52 @@ public static class ContractEmitter
             sb.AppendLine("{");
             sb.AppendLine($"    public {proxyName}(GodotObject target) : base(target) {{ }}");
 
-            usedMembers.Clear();
-            usedMembers.Add("Target");
-
-            foreach (var p in script.Properties)
+            foreach (var p in emittedProps)
             {
-                if (!usedMembers.Add(p.CsName)) continue;
                 sb.AppendLine($"    private static readonly StringName _prop_{p.GdName} = \"{p.GdName}\";");
                 sb.AppendLine($"    public {p.TypeName} {p.CsName}");
                 sb.AppendLine("    {");
-                sb.AppendLine($"        get => {FromVariantExpr($"Target.Get(_prop_{p.GdName})", p.TypeName)};");
-                sb.AppendLine($"        set => Target.Set(_prop_{p.GdName}, {ToVariantExpr("value", p.TypeName)});");
+                sb.AppendLine($"        get => {FromVariantExpr($"GdTarget.Get(_prop_{p.GdName})", p.TypeName)};");
+                sb.AppendLine($"        set => GdTarget.Set(_prop_{p.GdName}, {ToVariantExpr("value", p.TypeName)});");
                 sb.AppendLine("    }");
             }
 
-            foreach (var m in script.Methods)
+            foreach (var m in emittedMethods)
             {
-                if (m.IsStatic || !usedMembers.Add(m.CsName)) continue;
                 sb.AppendLine($"    private static readonly StringName _fn_{m.GdName} = \"{m.GdName}\";");
-                var plist = string.Join(", ", m.Params.Select(a => $"{a.TypeName} @{a.Name}"));
-                var callArgs = m.Params.Count == 0
-                    ? ""
-                    : ", " + string.Join(", ", m.Params.Select(a => ToVariantExpr($"@{a.Name}", a.TypeName)));
-                sb.AppendLine($"    public {m.ReturnType} {m.CsName}({plist})");
-                if (m.ReturnType == "void")
-                    sb.AppendLine($"        => Target.Call(_fn_{m.GdName}{callArgs});");
-                else
-                    sb.AppendLine($"        => {FromVariantExpr($"Target.Call(_fn_{m.GdName}{callArgs})", m.ReturnType)};");
+                int minArity = GetRequiredParamCount(m.Params);
+                for (int arity = minArity; arity <= m.Params.Count; arity++)
+                {
+                    var taken = m.Params.Take(arity).ToList();
+                    var plist = string.Join(", ", taken.Select(a => $"{a.TypeName} @{a.Name}"));
+                    var callArgs = taken.Count == 0
+                        ? ""
+                        : ", " + string.Join(", ", taken.Select(a => ToVariantExpr($"@{a.Name}", a.TypeName)));
+                    sb.AppendLine($"    public {m.ReturnType} {m.CsName}({plist})");
+                    if (m.ReturnType == "void")
+                        sb.AppendLine($"        => GdTarget.Call(_fn_{m.GdName}{callArgs});");
+                    else
+                        sb.AppendLine($"        => {FromVariantExpr($"GdTarget.Call(_fn_{m.GdName}{callArgs})", m.ReturnType)};");
+                }
             }
 
-            foreach (var s in script.Signals)
+            foreach (var s in emittedSignals)
             {
-                var sigName = s.CsName + "Signal";
-                if (!usedMembers.Add(sigName)) continue;
+                bool hasEvent = !s.CsName.StartsWith('\0');
+                var cleanCsName = hasEvent ? s.CsName : s.CsName[1..];
+                var sigPropName = cleanCsName + "Signal";
                 sb.AppendLine($"    private static readonly StringName _sig_{s.GdName} = \"{s.GdName}\";");
-                sb.AppendLine($"    public global::Godot.Signal {sigName} => new global::Godot.Signal(Target, _sig_{s.GdName});");
+                sb.AppendLine($"    public global::Godot.Signal {sigPropName} => new global::Godot.Signal(GdTarget, _sig_{s.GdName});");
+                if (hasEvent)
+                {
+                    var eventType = GetSignalEventType(s.Args);
+                    var callableExpr = BuildSignalCallableExpr("value", s.Args);
+                    sb.AppendLine($"    public event {eventType}? {cleanCsName}");
+                    sb.AppendLine("    {");
+                    sb.AppendLine($"        add => GdSignalEvents.Add(GdTarget, _sig_{s.GdName}, value, () => {callableExpr});");
+                    sb.AppendLine($"        remove => GdSignalEvents.Remove(GdTarget, _sig_{s.GdName}, value);");
+                    sb.AppendLine("    }");
+                }
             }
 
             sb.AppendLine("}");
@@ -126,6 +218,40 @@ public static class ContractEmitter
             reg.AppendLine("}");
             File.WriteAllText(Path.Combine(outputDir, "GdScriptContracts.Init.g.cs"), reg.ToString());
         }
+
+        return diagnostics;
+    }
+
+    private static void AppendXmlDoc(StringBuilder sb, string indent, string? doc)
+    {
+        if (string.IsNullOrWhiteSpace(doc)) return;
+        var escaped = System.Security.SecurityElement.Escape(doc.Trim()) ?? "";
+        if (escaped.Length == 0) return;
+        sb.AppendLine($"{indent}/// <summary>{escaped}</summary>");
+    }
+
+    public static int GetRequiredParamCount(IReadOnlyList<(string Name, string TypeName, bool Optional)> prms)
+    {
+        int count = prms.Count;
+        while (count > 0 && prms[count - 1].Optional)
+            count--;
+        return count;
+    }
+
+    public static string GetSignalEventType(IReadOnlyList<(string Name, string TypeName)> args)
+    {
+        if (args.Count == 0) return "global::System.Action";
+        return $"global::System.Action<{string.Join(", ", args.Select(a => a.TypeName))}>";
+    }
+
+    public static string BuildSignalCallableExpr(string handlerVar, IReadOnlyList<(string Name, string TypeName)> args)
+    {
+        if (args.Count == 0)
+            return $"global::Godot.Callable.From(() => {handlerVar}!())";
+        var variantTypes = string.Join(", ", Enumerable.Repeat("global::Godot.Variant", args.Count));
+        var paramNames = string.Join(", ", Enumerable.Range(0, args.Count).Select(i => $"__a{i}"));
+        var callArgs = string.Join(", ", args.Select((a, i) => FromVariantExpr($"__a{i}", a.TypeName)));
+        return $"global::Godot.Callable.From<{variantTypes}>(({paramNames}) => {handlerVar}!({callArgs}))";
     }
 
     public static string Deduplicate(string name, HashSet<string> used)
@@ -136,28 +262,62 @@ public static class ContractEmitter
         return name + i;
     }
 
-    public static string FromVariantExpr(string expr, string csType) => csType switch
+    public static string FromVariantExpr(string expr, string csType)
     {
-        "bool" => $"({expr}).AsBool()",
-        "long" => $"({expr}).AsInt64()",
-        "double" => $"({expr}).AsDouble()",
-        "string" => $"({expr}).AsString()",
-        "global::Godot.StringName" => $"({expr}).AsStringName()",
-        "global::Godot.NodePath" => $"({expr}).AsNodePath()",
-        "global::Godot.Vector2" => $"({expr}).AsVector2()",
-        "global::Godot.Vector2I" => $"({expr}).AsVector2I()",
-        "global::Godot.Vector3" => $"({expr}).AsVector3()",
-        "global::Godot.Vector3I" => $"({expr}).AsVector3I()",
-        "global::Godot.Color" => $"({expr}).AsColor()",
-        "global::Godot.Collections.Array" => $"({expr}).AsGodotArray()",
-        "global::Godot.Collections.Dictionary" => $"({expr}).AsGodotDictionary()",
-        "global::Godot.Callable" => $"({expr}).AsCallable()",
-        "global::Godot.Signal" => $"({expr}).AsSignal()",
-        "global::Godot.GodotObject" => $"({expr}).AsGodotObject()",
-        "global::Godot.Variant" => expr,
-        _ when csType.StartsWith("global::Godot.", StringComparison.Ordinal) => $"({csType})({expr}).AsGodotObject()",
-        _ => expr,
-    };
+        if (csType.StartsWith("global::Godot.Collections.Array<", StringComparison.Ordinal) && csType.EndsWith('>'))
+        {
+            var inner = csType["global::Godot.Collections.Array<".Length..^1];
+            return $"({expr}).AsGodotArray<{inner}>()";
+        }
+        if (csType.StartsWith("global::Godot.Collections.Dictionary<", StringComparison.Ordinal) && csType.EndsWith('>'))
+        {
+            var inner = csType["global::Godot.Collections.Dictionary<".Length..^1];
+            return $"({expr}).AsGodotDictionary<{inner}>()";
+        }
+        return csType switch
+        {
+            "bool" => $"({expr}).AsBool()",
+            "long" => $"({expr}).AsInt64()",
+            "double" => $"({expr}).AsDouble()",
+            "string" => $"({expr}).AsString()",
+            "global::Godot.StringName" => $"({expr}).AsStringName()",
+            "global::Godot.NodePath" => $"({expr}).AsNodePath()",
+            "global::Godot.Vector2" => $"({expr}).AsVector2()",
+            "global::Godot.Vector2I" => $"({expr}).AsVector2I()",
+            "global::Godot.Vector3" => $"({expr}).AsVector3()",
+            "global::Godot.Vector3I" => $"({expr}).AsVector3I()",
+            "global::Godot.Vector4" => $"({expr}).AsVector4()",
+            "global::Godot.Vector4I" => $"({expr}).AsVector4I()",
+            "global::Godot.Rect2" => $"({expr}).AsRect2()",
+            "global::Godot.Rect2I" => $"({expr}).AsRect2I()",
+            "global::Godot.Transform2D" => $"({expr}).AsTransform2D()",
+            "global::Godot.Transform3D" => $"({expr}).AsTransform3D()",
+            "global::Godot.Basis" => $"({expr}).AsBasis()",
+            "global::Godot.Quaternion" => $"({expr}).AsQuaternion()",
+            "global::Godot.Aabb" => $"({expr}).AsAabb()",
+            "global::Godot.Plane" => $"({expr}).AsPlane()",
+            "global::Godot.Projection" => $"({expr}).AsProjection()",
+            "global::Godot.Color" => $"({expr}).AsColor()",
+            "global::Godot.Rid" => $"({expr}).AsRid()",
+            "global::Godot.Collections.Array" => $"({expr}).AsGodotArray()",
+            "global::Godot.Collections.Dictionary" => $"({expr}).AsGodotDictionary()",
+            "global::Godot.Callable" => $"({expr}).AsCallable()",
+            "global::Godot.Signal" => $"({expr}).AsSignal()",
+            "byte[]" => $"({expr}).AsByteArray()",
+            "int[]" => $"({expr}).AsInt32Array()",
+            "long[]" => $"({expr}).AsInt64Array()",
+            "float[]" => $"({expr}).AsFloat32Array()",
+            "double[]" => $"({expr}).AsFloat64Array()",
+            "string[]" => $"({expr}).AsStringArray()",
+            "global::Godot.Vector2[]" => $"({expr}).AsVector2Array()",
+            "global::Godot.Vector3[]" => $"({expr}).AsVector3Array()",
+            "global::Godot.Color[]" => $"({expr}).AsColorArray()",
+            "global::Godot.GodotObject" => $"({expr}).AsGodotObject()",
+            "global::Godot.Variant" => expr,
+            _ when csType.StartsWith("global::Godot.", StringComparison.Ordinal) => $"({csType})({expr}).AsGodotObject()",
+            _ => expr,
+        };
+    }
 
     public static string ToVariantExpr(string expr, string csType) => csType switch
     {

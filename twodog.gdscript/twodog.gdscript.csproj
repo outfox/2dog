@@ -6,6 +6,7 @@
         <RootNamespace>twodog.GdScript</RootNamespace>
         <Nullable>enable</Nullable>
         <LangVersion>latest</LangVersion>
+        <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
         <IsTrimmable>true</IsTrimmable>
         <VerifyReferenceTrimCompatibility>true</VerifyReferenceTrimCompatibility>
         <GenerateDocumentationFile>true</GenerateDocumentationFile>

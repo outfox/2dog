@@ -18,6 +18,63 @@ public interface IGdDynamicDispatch
     bool TryGdSet(StringName property, in GdValue value);
 }
 
+public interface IGdClassRef
+{
+    string ClassName { get; }
+    bool IsCompiledScript { get; }
+    bool TryGetNamed(StringName name, out GdValue result);
+    bool TrySetNamed(StringName name, in GdValue value);
+    GdValue Invoke(StringName method, ReadOnlySpan<GdValue> args);
+}
+
+public sealed class GdNativeClassRef(string className) : IGdClassRef
+{
+    public string ClassName { get; } = className;
+    public bool IsCompiledScript => false;
+
+    public bool TryGetNamed(StringName name, out GdValue result)
+    {
+        if (ClassDB.ClassExists(ClassName) && ClassDB.ClassHasIntegerConstant(ClassName, name))
+        {
+            result = GdValue.From(ClassDB.ClassGetIntegerConstant(ClassName, name));
+            return true;
+        }
+        result = GdValue.From(GdRuntime.MakeNativeStaticCallable(ClassName, name.ToString()));
+        return true;
+    }
+
+    public bool TrySetNamed(StringName name, in GdValue value) => false;
+
+    public GdValue Invoke(StringName method, ReadOnlySpan<GdValue> args)
+        => GdRuntime.CallNativeStatic(ClassName, method.ToString(), args);
+}
+
+public sealed class GdCompiledClassRef(
+    string className,
+    Func<StringName, (bool Found, GdValue Value)> getter,
+    Func<StringName, GdValue, bool> setter,
+    Func<StringName, ReadOnlySpan<GdValue>, (bool Found, GdValue Value)> invoker) : IGdClassRef
+{
+    public string ClassName { get; } = className;
+    public bool IsCompiledScript => true;
+
+    public bool TryGetNamed(StringName name, out GdValue result)
+    {
+        var (ok, val) = getter(name);
+        result = val;
+        return ok;
+    }
+
+    public bool TrySetNamed(StringName name, in GdValue value) => setter(name, value);
+
+    public GdValue Invoke(StringName method, ReadOnlySpan<GdValue> args)
+    {
+        var (ok, val) = invoker(method, args);
+        if (ok) return val;
+        throw new MissingMethodException(ClassName, method.ToString());
+    }
+}
+
 /// <summary>
 /// AOT-safe monomorphic inline cache for an untyped GDScript call site.
 /// </summary>
@@ -50,6 +107,9 @@ public struct GdCallSite
             return InvokeObjectSlow(obj, type, args);
         }
 
+        if (receiver.Kind == GdValueKind.ClassRef && receiver.AsClassRef() is { } clsRef)
+            return clsRef.Invoke(_method, args);
+
         return GdRuntime.CallBuiltinValue(receiver, _method, args);
     }
 
@@ -79,6 +139,23 @@ public struct GdCallSite
 
 public static class GdRuntime
 {
+    /// <summary>
+    /// Optional sink for GDScript print/prints/printt/printraw output (used by test harnesses).
+    /// When null, output goes to Godot's GD.Print / GD.PrintRaw.
+    /// </summary>
+    public static Action<string>? PrintSink { get; set; }
+
+    private static void EmitPrint(string text, bool newline)
+    {
+        if (PrintSink is { } sink)
+        {
+            sink(newline ? text + "\n" : text);
+            return;
+        }
+        if (newline) GD.Print(text);
+        else GD.PrintRaw(text);
+    }
+
     public static GdValue CallBuiltinValue(in GdValue receiver, StringName method, ReadOnlySpan<GdValue> args)
     {
         string m = method.ToString();
@@ -232,24 +309,44 @@ public static class GdRuntime
                     for (int i = 0; i < args.Length; i++) vargs[i] = args[i].ToVariant();
                     return GdValue.FromVariant(cb.Call(vargs));
                 }
-                if (m == "is_valid")
-                    return GdValue.From(cb.Target != null);
                 break;
             }
         }
+
+        // Cold path: forward to Godot's native Variant::call (covers all ~790 built-in Variant methods).
+        var recvCopy = receiver;
+        if (GdNativeBridge.TryVariantCall(ref recvCopy, method, args, out var nativeResult))
+            return nativeResult;
+
         throw new NotSupportedException($"Builtin call '{receiver.Kind}.{m}' is not implemented yet.");
+    }
+
+    public static GdValue CallBuiltinValueMut(ref GdValue receiver, StringName method, ReadOnlySpan<GdValue> args)
+    {
+        if (GdNativeBridge.TryVariantCall(ref receiver, method, args, out var nativeResult))
+            return nativeResult;
+        return CallBuiltinValue(receiver, method, args);
     }
 
     public static GdValue GetNamed(in GdValue source, StringName name)
     {
         switch (source.Kind)
         {
+            case GdValueKind.ClassRef:
+                if (source.AsClassRef() is { } clsRef && clsRef.TryGetNamed(name, out var clsVal))
+                    return clsVal;
+                throw new InvalidOperationException($"Cannot get property '{name}' on class '{source.AsClassRef()?.ClassName}'.");
             case GdValueKind.Object:
             {
                 var obj = source.AsObject() ?? throw new InvalidOperationException($"Cannot get '{name}' on null.");
                 if (obj is IGdDynamicDispatch disp && disp.TryGdGet(name, out var res))
                     return res;
-                return GdValue.FromVariant(obj.Get(name));
+                var v = obj.Get(name);
+                if (v.VariantType != Variant.Type.Nil)
+                    return GdValue.FromVariant(v);
+                if (GdNativeBridge.TryVariantGetNamed(source, name, out var nativeObjProp))
+                    return nativeObjProp;
+                return GdValue.Nil;
             }
             case GdValueKind.Vector2:
             {
@@ -281,6 +378,8 @@ public static class GdRuntime
                     ? GdValue.FromVariant(dv)
                     : GdValue.Nil;
         }
+        if (GdNativeBridge.TryVariantGetNamed(source, name, out var nativeProp))
+            return nativeProp;
         throw new InvalidOperationException($"Cannot get property '{name}' on '{source.Kind}'.");
     }
 
@@ -288,6 +387,10 @@ public static class GdRuntime
     {
         switch (target.Kind)
         {
+            case GdValueKind.ClassRef:
+                if (target.AsClassRef() is { } clsRef && clsRef.TrySetNamed(name, value))
+                    return;
+                throw new InvalidOperationException($"Cannot set property '{name}' on class '{target.AsClassRef()?.ClassName}'.");
             case GdValueKind.Object:
             {
                 var obj = target.AsObject() ?? throw new InvalidOperationException($"Cannot set '{name}' on null.");
@@ -317,6 +420,8 @@ public static class GdRuntime
                 target.AsDictionary()[Variant.From(name.ToString())] = value.ToVariant();
                 return;
         }
+        if (GdNativeBridge.TryVariantSetNamed(ref target, name, value))
+            return;
         throw new InvalidOperationException($"Cannot set property '{name}' on '{target.Kind}'.");
     }
 
@@ -338,6 +443,8 @@ public static class GdRuntime
             }
             case GdValueKind.String:
             {
+                if (GdNativeBridge.TryVariantGetIndexed(source, index.AsLong(), out var cp))
+                    return cp;
                 var s = source.AsString();
                 int i = (int)index.AsLong();
                 if (i < 0) i += s.Length;
@@ -346,6 +453,10 @@ public static class GdRuntime
             case GdValueKind.Object:
                 return GetNamed(source, new StringName(index.AsString()));
         }
+        if (index.Kind == GdValueKind.Int && GdNativeBridge.TryVariantGetIndexed(source, index.AsLong(), out var idxVal))
+            return idxVal;
+        if (GdNativeBridge.TryVariantGetKeyed(source, index, out var keyVal))
+            return keyVal;
         throw new InvalidOperationException($"Cannot index '{source.Kind}' with '{index.Kind}'.");
     }
 
@@ -371,6 +482,11 @@ public static class GdRuntime
                 return;
             }
         }
+        var copy = target;
+        if (index.Kind == GdValueKind.Int && GdNativeBridge.TryVariantSetIndexed(ref copy, index.AsLong(), value))
+            return;
+        if (GdNativeBridge.TryVariantSetKeyed(ref copy, index, value))
+            return;
         throw new InvalidOperationException($"Cannot index-assign '{target.Kind}'.");
     }
 
@@ -415,7 +531,36 @@ public static class GdRuntime
             {
                 var sb = new System.Text.StringBuilder();
                 for (int i = 0; i < args.Length; i++) sb.Append(args[i].AsString());
-                GD.Print(sb.ToString());
+                EmitPrint(sb.ToString(), newline: true);
+                return GdValue.Nil;
+            }
+            case "prints":
+            {
+                var sb = new System.Text.StringBuilder();
+                for (int i = 0; i < args.Length; i++)
+                {
+                    if (i > 0) sb.Append(' ');
+                    sb.Append(args[i].AsString());
+                }
+                EmitPrint(sb.ToString(), newline: true);
+                return GdValue.Nil;
+            }
+            case "printt":
+            {
+                var sb = new System.Text.StringBuilder();
+                for (int i = 0; i < args.Length; i++)
+                {
+                    if (i > 0) sb.Append('\t');
+                    sb.Append(args[i].AsString());
+                }
+                EmitPrint(sb.ToString(), newline: true);
+                return GdValue.Nil;
+            }
+            case "printraw":
+            {
+                var sb = new System.Text.StringBuilder();
+                for (int i = 0; i < args.Length; i++) sb.Append(args[i].AsString());
+                EmitPrint(sb.ToString(), newline: false);
                 return GdValue.Nil;
             }
             case "push_error":
@@ -430,9 +575,91 @@ public static class GdRuntime
                 return GdValue.From((double)GD.Randf());
             case "randi":
                 return GdValue.From((long)GD.Randi());
+            case "var_to_str":
+                return GdValue.From(GD.VarToStr(args[0].ToVariant()));
+            case "str_to_var":
+                return GdValue.FromVariant(GD.StrToVar(args[0].AsString()));
+            case "var_to_bytes":
+                return GdValue.FromVariant(Variant.From(GD.VarToBytes(args[0].ToVariant())));
+            case "bytes_to_var":
+                return GdValue.FromVariant(GD.BytesToVar(args[0].ToVariant().AsByteArray()));
+            case "type_string":
+                return GdValue.From(GdNativeBridge.TypeName((Variant.Type)args[0].AsLong()));
+            case "hash":
+                return GdValue.From((long)GD.Hash(args[0].ToVariant()));
+            case "is_same":
+                return GdValue.From(IsSameValue(args[0], args[1]));
+            case "is_equal_approx":
+                return GdValue.From(Mathf.IsEqualApprox(args[0].AsDouble(), args[1].AsDouble()));
+            case "is_zero_approx":
+                return GdValue.From(Mathf.IsZeroApprox(args[0].AsDouble()));
+            case "sign":
+                return args[0].Kind == GdValueKind.Int
+                    ? GdValue.From((long)Math.Sign(args[0].AsLong()))
+                    : GdValue.From((double)Math.Sign(args[0].AsDouble()));
+            case "signi": return GdValue.From((long)Math.Sign(args[0].AsLong()));
+            case "signf": return GdValue.From((double)Math.Sign(args[0].AsDouble()));
+            case "absi": return GdValue.From(Math.Abs(args[0].AsLong()));
+            case "absf": return GdValue.From(Math.Abs(args[0].AsDouble()));
+            case "mini": return GdValue.From(Math.Min(args[0].AsLong(), args[1].AsLong()));
+            case "maxi": return GdValue.From(Math.Max(args[0].AsLong(), args[1].AsLong()));
+            case "minf": return GdValue.From(Math.Min(args[0].AsDouble(), args[1].AsDouble()));
+            case "maxf": return GdValue.From(Math.Max(args[0].AsDouble(), args[1].AsDouble()));
+            case "clampi": return GdValue.From(Math.Clamp(args[0].AsLong(), args[1].AsLong(), args[2].AsLong()));
+            case "clampf": return GdValue.From(Math.Clamp(args[0].AsDouble(), args[1].AsDouble(), args[2].AsDouble()));
+            case "floori": return GdValue.From((long)Math.Floor(args[0].AsDouble()));
+            case "ceili": return GdValue.From((long)Math.Ceiling(args[0].AsDouble()));
+            case "roundi": return GdValue.From((long)Math.Round(args[0].AsDouble(), MidpointRounding.AwayFromZero));
+            case "deg_to_rad": return GdValue.From(Mathf.DegToRad(args[0].AsDouble()));
+            case "rad_to_deg": return GdValue.From(Mathf.RadToDeg(args[0].AsDouble()));
+            case "snapped": return GdValue.From(Mathf.Snapped(args[0].AsDouble(), args[1].AsDouble()));
+            case "snappedi": return GdValue.From((long)Mathf.Snapped(args[0].AsDouble(), args[1].AsDouble()));
+            case "snappedf": return GdValue.From(Mathf.Snapped(args[0].AsDouble(), args[1].AsDouble()));
+            case "wrapi": return GdValue.From((long)Mathf.Wrap((int)args[0].AsLong(), (int)args[1].AsLong(), (int)args[2].AsLong()));
+            case "wrapf": return GdValue.From(Mathf.Wrap(args[0].AsDouble(), args[1].AsDouble(), args[2].AsDouble()));
+            case "fmod": return GdValue.From(args[0].AsDouble() % args[1].AsDouble());
+            case "posmod": return GdValue.From((long)Mathf.PosMod((int)args[0].AsLong(), (int)args[1].AsLong()));
+            case "fposmod": return GdValue.From(Mathf.PosMod(args[0].AsDouble(), args[1].AsDouble()));
+            case "exp": return GdValue.From(Math.Exp(args[0].AsDouble()));
+            case "log": return GdValue.From(Math.Log(args[0].AsDouble()));
+            case "lerpf": return GdValue.From(Mathf.Lerp(args[0].AsDouble(), args[1].AsDouble(), args[2].AsDouble()));
+            case "inverse_lerp": return GdValue.From(Mathf.InverseLerp(args[0].AsDouble(), args[1].AsDouble(), args[2].AsDouble()));
+            case "remap": return GdValue.From(Mathf.Remap(args[0].AsDouble(), args[1].AsDouble(), args[2].AsDouble(), args[3].AsDouble(), args[4].AsDouble()));
+            case "smoothstep": return GdValue.From(Mathf.SmoothStep(args[0].AsDouble(), args[1].AsDouble(), args[2].AsDouble()));
+            case "move_toward": return GdValue.From(Mathf.MoveToward(args[0].AsDouble(), args[1].AsDouble(), args[2].AsDouble()));
+            case "printerr":
+            {
+                var sb = new System.Text.StringBuilder();
+                for (int i = 0; i < args.Length; i++) sb.Append(args[i].AsString());
+                GD.PrintErr(sb.ToString());
+                return GdValue.Nil;
+            }
+            case "instance_from_id":
+                return GdValue.From(GodotObject.InstanceFromId((ulong)args[0].AsLong()));
+            case "is_instance_id_valid":
+                return GdValue.From(GodotObject.IsInstanceIdValid((ulong)args[0].AsLong()));
+            case "weakref":
+                return GdValue.From(GodotObject.WeakRef(args[0].AsObject()));
+            case "error_string":
+                return GdValue.From(((Error)args[0].AsLong()).ToString());
             default:
                 throw new NotSupportedException($"Utility function '{name}' is not implemented yet.");
         }
+    }
+
+    private static bool IsSameValue(in GdValue a, in GdValue b)
+    {
+        if (a.GodotType != b.GodotType) return false;
+        return a.Kind switch
+        {
+            GdValueKind.Nil => true,
+            GdValueKind.Bool or GdValueKind.Int => a.AsLong() == b.AsLong(),
+            GdValueKind.Float => BitConverter.DoubleToInt64Bits(a.AsDouble()) == BitConverter.DoubleToInt64Bits(b.AsDouble()),
+            GdValueKind.Object => ReferenceEquals(a.AsObject(), b.AsObject()),
+            GdValueKind.Array => ReferenceEquals(a.AsArray(), b.AsArray()),
+            GdValueKind.Dictionary => ReferenceEquals(a.AsDictionary(), b.AsDictionary()),
+            _ => GdValue.Eq(a, b),
+        };
     }
 
     public static GdValue CallGdUtility(string name, ReadOnlySpan<GdValue> args)
@@ -462,9 +689,61 @@ public static class GdRuntime
             }
             case "type_exists":
                 return GdValue.From(ClassDB.ClassExists(args[0].AsString()));
+            case "ord":
+            {
+                var s = args[0].AsString();
+                return GdValue.From(s.Length > 0 ? (long)char.ConvertToUtf32(s, 0) : 0L);
+            }
+            case "char":
+                return GdValue.From(char.ConvertFromUtf32((int)args[0].AsLong()));
+            case "get_stack":
+                return GdValue.From(new Godot.Collections.Array());
             default:
                 throw new NotSupportedException($"GDScript utility '{name}' is not implemented yet.");
         }
+    }
+
+    public static Godot.Collections.Array MakeConstArray(params GdValue[] items)
+    {
+        var arr = new Godot.Collections.Array();
+        for (int i = 0; i < items.Length; i++)
+            arr.Add(items[i].ToVariant());
+        arr.MakeReadOnly();
+        return arr;
+    }
+
+    public static Godot.Collections.Dictionary MakeConstDict(params GdValue[] kvPairs)
+    {
+        var d = new Godot.Collections.Dictionary();
+        for (int i = 0; i + 1 < kvPairs.Length; i += 2)
+            d[kvPairs[i].ToVariant()] = kvPairs[i + 1].ToVariant();
+        d.MakeReadOnly();
+        return d;
+    }
+
+    public static GdValue ParseConstVariant(string typeName, string? repr)
+    {
+        if (GdNativeBridge.TryParseVariantType(typeName, out var vtype))
+        {
+            if (!string.IsNullOrEmpty(repr))
+            {
+                if (repr.StartsWith(typeName + "(", StringComparison.Ordinal))
+                {
+                    var parsed = GD.StrToVar(repr);
+                    if (parsed.VariantType == vtype)
+                        return GdValue.FromVariant(parsed);
+                }
+                else if (repr.StartsWith('(') && repr.EndsWith(')'))
+                {
+                    var parsed = GD.StrToVar(typeName + repr);
+                    if (parsed.VariantType == vtype)
+                        return GdValue.FromVariant(parsed);
+                }
+            }
+            if (GdNativeBridge.TryVariantConstruct(vtype, ReadOnlySpan<GdValue>.Empty, out var defVal))
+                return defVal;
+        }
+        return GdValue.Nil;
     }
 
     public static GdValue ConstructBuiltin(string builtinName, ReadOnlySpan<GdValue> args)
@@ -513,11 +792,17 @@ public static class GdRuntime
                     4 => GdValue.From(new Color((float)args[0].AsDouble(), (float)args[1].AsDouble(), (float)args[2].AsDouble(), (float)args[3].AsDouble())),
                     _ => GdValue.From(Colors.Black),
                 };
-            case "Array": return GdValue.From(new Godot.Collections.Array());
-            case "Dictionary": return GdValue.From(new Godot.Collections.Dictionary());
-            default:
-                throw new NotSupportedException($"Construct builtin '{builtinName}' is not implemented yet.");
+            case "Array":
+                if (args.Length == 0) return GdValue.From(new Godot.Collections.Array());
+                break;
+            case "Dictionary":
+                if (args.Length == 0) return GdValue.From(new Godot.Collections.Dictionary());
+                break;
         }
+        if (GdNativeBridge.TryParseVariantType(builtinName, out var vtype) &&
+            GdNativeBridge.TryVariantConstruct(vtype, args, out var constructed))
+            return constructed;
+        throw new NotSupportedException($"Construct builtin '{builtinName}' is not implemented yet.");
     }
 
     public static GdListEnumerable Enumerate(in GdValue list) => new(list);
@@ -535,15 +820,35 @@ public static class GdRuntime
         private readonly Godot.Collections.Array? _array;
         private readonly Godot.Collections.Array? _dictKeys;
         private readonly string? _str;
+        private readonly GodotObject? _iterObj;
+        private readonly Godot.Collections.Array? _iterState;
+        private readonly bool _isCustomIter;
+        private readonly bool _isIndexedBox;
+        private bool _customStarted;
+        private bool _customHasFirst;
         private readonly long _limit;
         private long _index;
         public GdValue Current { get; private set; }
+
+        private static readonly StringName _snIterInit = "_iter_init";
+        private static readonly StringName _snIterNext = "_iter_next";
+        private static readonly StringName _snIterGet = "_iter_get";
+        private static readonly StringName _snSize = "size";
 
         public GdListEnumerator(in GdValue list)
         {
             _list = list;
             _index = -1;
             Current = GdValue.Nil;
+            _array = null;
+            _dictKeys = null;
+            _str = null;
+            _iterObj = null;
+            _iterState = null;
+            _isCustomIter = false;
+            _isIndexedBox = false;
+            _customStarted = false;
+            _customHasFirst = false;
             switch (list.Kind)
             {
                 case GdValueKind.Int:
@@ -562,17 +867,82 @@ public static class GdRuntime
                     _str = list.AsString();
                     _limit = _str.Length;
                     break;
+                case GdValueKind.Object:
+                {
+                    var obj = list.AsObject();
+                    if (obj != null)
+                    {
+                        _iterObj = obj;
+                        _iterState = new Godot.Collections.Array { default(Variant) };
+                        _isCustomIter = true;
+                        var initArg = GdValue.From(_iterState);
+                        var ok = InvokeObjMethod(obj, _snIterInit, new ReadOnlySpan<GdValue>(in initArg));
+                        _customHasFirst = ok.IsTruthy();
+                    }
+                    _limit = 0;
+                    break;
+                }
+                case GdValueKind.VariantBox:
+                {
+                    var copy = list;
+                    if (GdNativeBridge.TryVariantCall(ref copy, _snSize, ReadOnlySpan<GdValue>.Empty, out var sz))
+                    {
+                        _isIndexedBox = true;
+                        _limit = sz.AsLong();
+                    }
+                    else
+                    {
+                        _limit = 0;
+                    }
+                    break;
+                }
                 default:
                     _limit = 0;
                     break;
             }
         }
 
+        private static GdValue InvokeObjMethod(GodotObject obj, StringName method, ReadOnlySpan<GdValue> args)
+        {
+            if (obj is IGdDynamicDispatch disp && disp.ResolveGdMethod(method) is { } del)
+                return del(obj, args);
+            if (args.Length == 0)
+                return GdValue.FromVariant(obj.Call(method));
+            var vargs = new Variant[args.Length];
+            for (int i = 0; i < args.Length; i++) vargs[i] = args[i].ToVariant();
+            return GdValue.FromVariant(obj.Call(method, vargs));
+        }
+
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public bool MoveNext()
         {
+            if (_isCustomIter)
+            {
+                if (_iterObj == null || _iterState == null) return false;
+                bool cont;
+                if (!_customStarted)
+                {
+                    _customStarted = true;
+                    cont = _customHasFirst;
+                }
+                else
+                {
+                    var nextArg = GdValue.From(_iterState);
+                    cont = InvokeObjMethod(_iterObj, _snIterNext, new ReadOnlySpan<GdValue>(in nextArg)).IsTruthy();
+                }
+                if (!cont) return false;
+                var getArg = GdValue.FromVariant(_iterState[0]);
+                Current = InvokeObjMethod(_iterObj, _snIterGet, new ReadOnlySpan<GdValue>(in getArg));
+                return true;
+            }
+
             long next = ++_index;
             if (next >= _limit) return false;
+            if (_isIndexedBox)
+            {
+                Current = GdNativeBridge.TryVariantGetIndexed(_list, next, out var elem) ? elem : GdValue.Nil;
+                return true;
+            }
             switch (_list.Kind)
             {
                 case GdValueKind.Int:
@@ -615,6 +985,112 @@ public static class GdRuntime
             return GdValue.From(ResourceLoader.Load(args[0].AsString()));
         if (ClassDB.ClassExists(className) && method == "new")
             return GdValue.FromVariant(ClassDB.Instantiate(className));
+        if (ClassDB.ClassExists(className))
+        {
+            if (args.Length == 0)
+                return GdValue.FromVariant(ClassDB.ClassCallStatic(className, method));
+            var vargs = new Variant[args.Length];
+            for (int i = 0; i < args.Length; i++) vargs[i] = args[i].ToVariant();
+            return GdValue.FromVariant(ClassDB.ClassCallStatic(className, method, vargs));
+        }
+        if (GdNativeBridge.TryParseVariantType(className, out var vtype) &&
+            GdNativeBridge.TryVariantCallStatic(vtype, method, args, out var staticRes))
+            return staticRes;
         throw new NotSupportedException($"Native static call '{className}.{method}' is not implemented yet.");
+    }
+
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, GdNativeClassRef> _nativeClassRefs = new(StringComparer.Ordinal);
+
+    public static GdNativeClassRef GetNativeClassRef(string className)
+        => _nativeClassRefs.GetOrAdd(className, static n => new GdNativeClassRef(n));
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static bool IsSharedValue(in GdValue value)
+        => value.Kind is GdValueKind.Object or GdValueKind.Array or GdValueKind.Dictionary;
+
+    public static GdValue CallBuiltinStatic(string builtinType, string method, ReadOnlySpan<GdValue> args)
+    {
+        if (GdNativeBridge.TryParseVariantType(builtinType, out var vtype) &&
+            GdNativeBridge.TryVariantCallStatic(vtype, method, args, out var res))
+            return res;
+        throw new NotSupportedException($"Builtin static call '{builtinType}.{method}' is not implemented yet.");
+    }
+
+    public static Godot.Collections.Array ConstructTypedArray(
+        Variant.Type elementType,
+        string elementClassName,
+        ReadOnlySpan<GdValue> elements)
+    {
+        var baseArr = new Godot.Collections.Array();
+        for (int i = 0; i < elements.Length; i++)
+            baseArr.Add(elements[i].ToVariant());
+        return ConvertTypedArray(GdValue.From(baseArr), elementType, elementClassName);
+    }
+
+    public static Godot.Collections.Array ConvertTypedArray(
+        in GdValue src,
+        Variant.Type elementType,
+        string elementClassName)
+    {
+        Godot.Collections.Array baseArr;
+        if (src.Kind == GdValueKind.Array)
+        {
+            baseArr = src.AsArray();
+        }
+        else if (GdNativeBridge.TryVariantConstruct(Variant.Type.Array, new GdValue[] { src }, out var arrVal) &&
+                 arrVal.Kind == GdValueKind.Array)
+        {
+            baseArr = arrVal.AsArray();
+        }
+        else
+        {
+            baseArr = new Godot.Collections.Array();
+        }
+        var ctorArgs = new GdValue[]
+        {
+            GdValue.From(baseArr),
+            GdValue.From((long)elementType),
+            GdValue.From(new StringName(elementClassName)),
+            GdValue.Nil,
+        };
+        if (GdNativeBridge.TryVariantConstruct(Variant.Type.Array, ctorArgs, out var typed) &&
+            typed.Kind == GdValueKind.Array)
+            return typed.AsArray();
+        return baseArr;
+    }
+
+    public static Godot.Collections.Dictionary ConstructTypedDictionary(
+        Variant.Type keyType,
+        string keyClassName,
+        Variant.Type valueType,
+        string valueClassName,
+        ReadOnlySpan<GdValue> kvPairs)
+    {
+        var baseDict = new Godot.Collections.Dictionary();
+        for (int i = 0; i + 1 < kvPairs.Length; i += 2)
+            baseDict[kvPairs[i].ToVariant()] = kvPairs[i + 1].ToVariant();
+        var ctorArgs = new GdValue[]
+        {
+            GdValue.From(baseDict),
+            GdValue.From((long)keyType),
+            GdValue.From(new StringName(keyClassName)),
+            GdValue.Nil,
+            GdValue.From((long)valueType),
+            GdValue.From(new StringName(valueClassName)),
+            GdValue.Nil,
+        };
+        if (GdNativeBridge.TryVariantConstruct(Variant.Type.Dictionary, ctorArgs, out var typed) &&
+            typed.Kind == GdValueKind.Dictionary)
+            return typed.AsDictionary();
+        return baseDict;
+    }
+
+    public static Callable MakeNativeStaticCallable(string className, string methodName)
+    {
+        if (methodName == "new" && ClassDB.ClassExists(className))
+            return Callable.From<Variant>(() => ClassDB.Instantiate(className));
+        // Wrap common arities (0..4) using Godot's Variant Callable for static native methods.
+        return Callable.From<Variant, Variant>(a0 =>
+            CallNativeStatic(className, methodName, new GdValue[] { GdValue.FromVariant(a0) }).ToVariant());
     }
 }
