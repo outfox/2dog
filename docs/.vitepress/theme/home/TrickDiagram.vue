@@ -6,6 +6,7 @@ export type Diagram =
   | 'webgpu'
   | 'instances'
   | 'double'
+  | 'gdscript-il'
   | 'gdscript-jit'
   | 'agile-flushing'
   | 'wasm-threads'
@@ -225,6 +226,32 @@ const dogIcon = computed(() => withBase(isDark.value ? '/icon.svg' : '/icon-ligh
       <g class="c-godot grow">
         <circle class="f" cx="176" cy="65" r="14" />
         <ellipse class="s" cx="176" cy="65" rx="24" ry="6" transform="rotate(-20 176 65)" />
+      </g>
+    </template>
+
+    <template v-else-if="name === 'gdscript-il'">
+      <g class="c-godot">
+        <rect class="f" x="4" y="16" width="112" height="73" rx="7" />
+        <text x="15" y="36">Player.gd</text>
+        <path class="s fine" d="M4 45 H116" />
+        <text class="mono ink" x="15" y="62">func heal():</text>
+        <text class="mono" x="28" y="78">hp += 10</text>
+      </g>
+      <g class="c-hot">
+        <text class="small" x="144" y="43" text-anchor="middle">MSBuild</text>
+        <path class="s flow" d="M121 54 H163" />
+        <path class="s" d="M158 49 l5 5 -5 5" />
+      </g>
+      <g class="c-net">
+        <rect class="f" x="172" y="16" width="112" height="73" rx="7" />
+        <text x="184" y="36">.NET assembly</text>
+        <path class="s fine" d="M172 45 H284" />
+        <text class="mono ink" x="184" y="62">IPlayer</text>
+        <text class="mono" x="198" y="78">Heal()</text>
+        <path class="s" d="M228 118 H246 V95 m-5 5 5 -5 5 5" />
+        <rect class="f" x="58" y="104" width="170" height="28" rx="5" />
+        <text x="71" y="122">C#</text>
+        <text class="mono ink" x="101" y="122">player.Heal();</text>
       </g>
     </template>
 

@@ -16,6 +16,7 @@ Forward+ rendering in the browser.
 | --- | --- |
 | Show C# export comments as tooltips | [C# Docs in the Inspector](./inspector-docs) |
 | Read new input between physics ticks | [Agile Event Flushing](./agile-event-flushing) |
+| Compile GDScript at build time and call it from C# | [GDScript to .NET IL](/cli/configure#choose-how-to-run-gdscript) |
 | Compile GDScript to native code at runtime | [GDScript JIT](./gdscript-jit) |
 | Open a level from a link | [URI Schemes](./uri-schemas) |
 | Render off-screen with the GPU | [Hidden Window](./hidden-window) |
