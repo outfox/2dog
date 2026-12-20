@@ -23,7 +23,12 @@ public static partial class GdContractParser
 
     public sealed record ContractProperty(string GdName, string CsName, string TypeName, bool Exported, int Line = 1, string? Doc = null);
     public sealed record ContractSignal(string GdName, string CsName, List<(string Name, string TypeName)> Args, int Line = 1, string? Doc = null);
-    public sealed record ContractMethod(string GdName, string CsName, string ReturnType, List<(string Name, string TypeName, bool Optional)> Params, bool IsStatic, int Line = 1, string? Doc = null);
+    public sealed record ContractMethod(string GdName, string CsName, string ReturnType, List<(string Name, string TypeName, bool Optional)> Params, bool IsStatic, int Line = 1, string? Doc = null, bool Coroutine = false)
+    {
+        public string ApiReturnType => !Coroutine ? ReturnType : ReturnType == "void"
+            ? "global::System.Threading.Tasks.ValueTask"
+            : $"global::System.Threading.Tasks.ValueTask<{ReturnType}>";
+    }
     public sealed record ContractConst(string GdName, string CsName, string TypeName, string CsLiteral, int Line = 1, string? Doc = null);
     public sealed record ContractEnum(string GdName, string CsName, List<(string GdName, string CsName, long Value)> Values, int Line = 1, string? Doc = null);
 
@@ -249,7 +254,8 @@ public static partial class GdContractParser
                 var ret = fm.Groups[4].Success && !string.IsNullOrWhiteSpace(fm.Groups[4].Value)
                     ? MapGdTypeNameToCs(fm.Groups[4].Value.Trim(), isReturn: true, enumNames: enumNames)
                     : "global::Godot.Variant";
-                methods.Add(new ContractMethod(fname, ToPascalCase(fname), ret, prms, isStatic, lineNo, doc));
+                methods.Add(new ContractMethod(fname, ToPascalCase(fname), ret, prms, isStatic, lineNo, doc,
+                    HasAwait(line[(colon + 1)..], lines, idx)));
                 continue;
             }
 
@@ -265,6 +271,42 @@ public static partial class GdContractParser
             if (className.Length == 0 || char.IsDigit(className[0])) className = "Script" + className;
         }
         return new ContractScript(resPath, className, baseType, props, signals, methods, consts, enums, classDoc);
+    }
+
+    private static bool HasAwait(string line, string[] lines, int index)
+    {
+        string? quote = null;
+        while (true)
+        {
+            for (int i = 0; i < line.Length; i++)
+            {
+                if (quote != null)
+                {
+                    if (line[i] == '\\') i++;
+                    else if (line.AsSpan(i).StartsWith(quote, StringComparison.Ordinal))
+                    {
+                        i += quote.Length - 1;
+                        quote = null;
+                    }
+                    continue;
+                }
+                if (line[i] == '#') break;
+                if (line[i] is '"' or '\'')
+                {
+                    var triple = new string(line[i], 3);
+                    quote = line.AsSpan(i).StartsWith(triple, StringComparison.Ordinal) ? triple : line[i].ToString();
+                    i += quote.Length - 1;
+                    continue;
+                }
+                if (!char.IsLetterOrDigit(line[i]) && line[i] != '_') continue;
+                int start = i;
+                while (i + 1 < line.Length && (char.IsLetterOrDigit(line[i + 1]) || line[i + 1] == '_')) i++;
+                if (line.AsSpan(start, i - start + 1).SequenceEqual("await")) return true;
+            }
+            if (++index >= lines.Length) return false;
+            line = lines[index];
+            if (quote == null && line.Length > 0 && !char.IsWhiteSpace(line[0]) && line[0] != '#') return false;
+        }
     }
 
     public static string StripLineComment(string line)

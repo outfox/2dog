@@ -31,13 +31,13 @@ internal static class Program
         "await_signal_with_parameters",
         "await_with_overwritten_coroutine",
         "await_without_coroutine",
-        "coroutine_clearing",
         "emit_after_await",
         "untyped_override_return_compatible_value_coroutine",
     };
 
     private static readonly HashSet<string> M3LifetimeTests = new(StringComparer.OrdinalIgnoreCase)
     {
+        "coroutine_clearing", // Asserts deterministic predelete of every RefCounted local.
         "release_at_end_of_statement",
         "set_does_not_leak",
         "self_destruction",
@@ -155,7 +155,7 @@ internal static class Program
         Console.WriteLine($"Analyzer warning differences: {analyzerFailures}/{outcomes.Count}");
         PrintSummary(outcomes);
         foreach (var error in doc.Errors) Console.Error.WriteLine(error);
-        return analyzerFailures != 0 || doc.Errors.Count != 0 || outcomes.Any(o => o.Scope == "M2" && o.Status != "PASS") ? 1 : 0;
+        return analyzerFailures != 0 || doc.Errors.Count != 0 || outcomes.Any(o => IsRequired(o) && o.Status != "PASS") ? 1 : 0;
     }
 
     private static TestOutcome RunSingleTest(
@@ -457,10 +457,13 @@ internal static class Program
         return $"\"{one}\"";
     }
 
+    private static bool IsRequired(TestOutcome outcome) => outcome.Scope is "M2" or "M3:await";
+
     private static void PrintSummary(List<TestOutcome> outcomes)
     {
         var m2 = outcomes.Where(o => o.Scope == "M2").ToList();
-        var m3 = outcomes.Where(o => o.Scope != "M2").ToList();
+        var awaits = outcomes.Where(o => o.Scope == "M3:await").ToList();
+        var deferred = outcomes.Where(o => !IsRequired(o)).ToList();
 
         Console.WriteLine();
         Console.WriteLine($"=== GODOT GDSCRIPT CORPUS SCOREBOARD ===");
@@ -468,12 +471,14 @@ internal static class Program
         foreach (var g in m2.GroupBy(o => o.Status).OrderByDescending(g => g.Count()))
             Console.WriteLine($"  {g.Key,-14} {g.Count(),3}");
 
-        Console.WriteLine($"M3 deferred: {m3.Count(o => o.Status == "PASS")}/{m3.Count} PASS (await/lifetime/reflection/errors)");
-        if (m2.All(o => o.Status == "PASS")) return;
+        Console.WriteLine($"M3 await: {awaits.Count(o => o.Status == "PASS")}/{awaits.Count} PASS");
+        Console.WriteLine($"M3 deferred: {deferred.Count(o => o.Status == "PASS")}/{deferred.Count} PASS (lifetime/reflection/errors)");
+        var failures = outcomes.Where(o => IsRequired(o) && o.Status != "PASS").ToList();
+        if (failures.Count == 0) return;
 
         Console.WriteLine();
-        Console.WriteLine("--- Top M2 failure reasons ---");
-        foreach (var g in m2.Where(o => o.Status != "PASS")
+        Console.WriteLine("--- Top failure reasons ---");
+        foreach (var g in failures
             .GroupBy(o => $"{o.Status}: {NormalizeReason(o.Detail)}")
             .OrderByDescending(g => g.Count())
             .Take(25))

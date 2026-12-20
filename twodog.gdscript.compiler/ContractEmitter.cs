@@ -109,7 +109,7 @@ public static class ContractEmitter
                     {
                         AppendXmlDoc(sb, "    ", m.Doc);
                         var plist = string.Join(", ", m.Params.Take(arity).Select(a => $"{a.TypeName} @{a.Name}"));
-                        sb.AppendLine($"    {m.ReturnType} {m.CsName}({plist});");
+                        sb.AppendLine($"    {m.ApiReturnType} {m.CsName}({plist});");
                     }
                 });
             }
@@ -165,8 +165,10 @@ public static class ContractEmitter
                     var callArgs = taken.Count == 0
                         ? ""
                         : ", " + string.Join(", ", taken.Select(a => ToVariantExpr($"@{a.Name}", a.TypeName)));
-                    sb.AppendLine($"    public {m.ReturnType} {m.CsName}({plist})");
-                    if (m.ReturnType == "void")
+                    sb.AppendLine($"    public {(m.Coroutine ? "async " : "")}{m.ApiReturnType} {m.CsName}({plist})");
+                    if (m.Coroutine)
+                        EmitAwaitBody(sb, m, "GdTarget", $"GdValue.FromVariant(GdTarget.Call(_fn_{m.GdName}{callArgs}))");
+                    else if (m.ReturnType == "void")
                         sb.AppendLine($"        => GdTarget.Call(_fn_{m.GdName}{callArgs});");
                     else
                         sb.AppendLine($"        => {FromVariantExpr($"GdTarget.Call(_fn_{m.GdName}{callArgs})", m.ReturnType)};");
@@ -228,6 +230,14 @@ public static class ContractEmitter
         var escaped = System.Security.SecurityElement.Escape(doc.Trim()) ?? "";
         if (escaped.Length == 0) return;
         sb.AppendLine($"{indent}/// <summary>{escaped}</summary>");
+    }
+
+    internal static void EmitAwaitBody(StringBuilder sb, GdContractParser.ContractMethod method, string target, string call)
+    {
+        var result = $"await GdCoroutine.AwaitContract({target}, {call})";
+        if (method.ReturnType != "void")
+            result = FromVariantExpr($"({result}).ToVariant()", method.ReturnType);
+        sb.AppendLine($"        => {result};");
     }
 
     public static int GetRequiredParamCount(IReadOnlyList<(string Name, string TypeName, bool Optional)> prms)

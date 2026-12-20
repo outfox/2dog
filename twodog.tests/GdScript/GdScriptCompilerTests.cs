@@ -8,6 +8,26 @@ namespace twodog.tests.GdScript;
 public sealed class GdScriptCompilerTests
 {
     [Fact]
+    public void Contracts_ExposeAwaitableResultsForCoroutineBodies()
+    {
+        var parsed = GdContractParser.ParseFile("res://clock.gd", """
+            extends Node
+            func immediate() -> String:
+                # await tick
+                var awaiting := "await"
+                return awaiting
+            func delay() -> void: await ready
+            func read(
+                offset: int = 2
+            ) -> int:
+                var value: int = await tick
+                return value + offset
+            """);
+        Assert.Equal(["string", "global::System.Threading.Tasks.ValueTask", "global::System.Threading.Tasks.ValueTask<long>"],
+            parsed.Methods.Select(m => m.ApiReturnType));
+    }
+
+    [Fact]
     public void Contracts_ParseNestedDefaultsAndEvaluateEnumsWithoutGuessing()
     {
         var parsed = GdContractParser.ParseFile("res://flags.gd", """

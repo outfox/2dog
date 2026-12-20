@@ -141,6 +141,7 @@ public sealed class GdirTemporary
 
 public sealed class GdirType
 {
+    [JsonPropertyName("extension")] public bool Extension { get; set; }
     [JsonPropertyName("kind")] public string Kind { get; set; } = "variant";
     [JsonPropertyName("builtin")] public string? Builtin { get; set; }
     [JsonPropertyName("native")] public string? Native { get; set; }

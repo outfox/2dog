@@ -30,7 +30,19 @@ Tool scripts stay interpreted and retain their proxies.
 
 Compilation requires matching 2dog editor, runtime and GodotSharp builds. The editor records
 GDScript instructions and the compiler generates C# with source locations in the original scripts.
-Both modes generate the same public contracts. Use contracts for double-precision games (TDGD005)
-and scripts containing `await` (TDGD008). A missing script or failed extraction reports TDGD006.
+Both modes generate the same public contracts. Use contracts for double-precision games (TDGD005).
+A missing script or failed extraction reports TDGD006. Unsupported instructions report TDGD008.
 An excluded base script or unsupported GDExtension base reports TDGD007. Include the required
 base scripts or keep the affected scripts interpreted.
+
+## Coroutines (experimental)
+
+For a GDScript method such as `func wait_for_tick() -> int` that uses `await`, the generated
+contract returns `ValueTask<long>`. A coroutine returning `void` exposes a `ValueTask`.
+Use `await node.As<IClock>().WaitForTick()` from C# and keep the engine running while waiting.
+Blocking the engine thread prevents signals and timers from advancing.
+
+Compiled methods run until they suspend or return. A signal resumes the method during emission.
+Zero signal arguments yield nil, one yields the argument and multiple arguments yield an array.
+Freeing the compiled owner disconnects its pending waits. Managed `RefCounted` locals still follow
+GC lifetime, which can delay predelete notifications.

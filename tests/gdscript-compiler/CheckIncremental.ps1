@@ -57,5 +57,6 @@ extends Node
 func run():
     await ready
 '@ | Set-Content "$game/async.gd"
-Invoke-ProbeBuild compile @() TDGD008
+Invoke-ProbeBuild compile
+if (!(Select-String 'await GdCoroutine.Await' "$compiled/Async.Compiled.g.cs")) { throw 'Missing await' }
 Write-Output 'Incremental GDScript checks passed.'

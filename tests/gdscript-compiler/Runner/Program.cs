@@ -206,7 +206,57 @@ internal static class Program
             target.Free();
         }
 
+        VerifyCoroutines(engine, gameDir);
         scene.QueueFree();
+    }
+
+    static void VerifyCoroutines(Engine engine, string gameDir)
+    {
+        using var script = LoadInterpretedScript(Path.Combine(gameDir, "suspension.gd"));
+        var interpreted = script.New().AsGodotObject();
+        var compiled = new Suspension();
+        foreach (var target in new GodotObject[] { interpreted, compiled })
+        {
+            var pending = target.As<GdTest.Compiled.ISuspension>().WaitForTick();
+            Check("typed contract waits for signal", !pending.IsCompleted);
+            target.EmitSignal("tick", 40);
+            Check("typed contract gets coroutine result", pending.IsCompletedSuccessfully && pending.Result == 42);
+        }
+        foreach (var (listener, emitter) in new (GodotObject, GodotObject)[]
+                 { (interpreted, compiled), (compiled, interpreted), (compiled, compiled) })
+        {
+            listener.Set("answer", 0);
+            listener.Call("listen", emitter);
+            Check("nested call suspends", listener.Get("answer").AsInt64() == 0);
+            emitter.EmitSignal("tick", 40);
+            Check("nested call resumes inline with result", listener.Get("answer").AsInt64() == 42);
+        }
+        compiled.answer = 0;
+        compiled.twice();
+        compiled.EmitSignal("tick", 17);
+        Check("second wait survives first emission", compiled.answer == 0);
+        compiled.EmitSignal("tick", 25);
+        Check("local survives suspension", compiled.answer == 42);
+        compiled.answer = 0;
+        compiled.until(new Signal(interpreted, "tick"), 42);
+        interpreted.EmitSignal("tick", 9);
+        Check("wait loop skips unrelated emission", compiled.answer == 0);
+        interpreted.EmitSignal("tick", 42);
+        Check("wait loop resumes on match", compiled.answer == 42);
+        compiled.answer = 0;
+        engine.Tree.Root.AddChild(compiled);
+        compiled.after_timer();
+        Check("timer suspends until next frame", compiled.answer == 0);
+        for (int i = 0; i < 4 && compiled.answer == 0; i++) engine.Update();
+        Check("timer resumes nested coroutine", compiled.answer == 42);
+        compiled.listen_signal(new Signal(interpreted, "tick"));
+        Check("external wait connected", interpreted.GetSignalConnectionList("tick").Count == 1);
+        var cancelled = ((GdTest.Compiled.ISuspension)compiled).WaitForTick();
+        compiled.Free();
+        Check("freeing waiter cancels typed call", cancelled.IsCanceled);
+        Check("freeing waiter disconnects external signal", interpreted.GetSignalConnectionList("tick").Count == 0);
+        interpreted.EmitSignal("tick", 1);
+        interpreted.Free();
     }
 
     static (double Milliseconds, long Bytes) BestMs(Action a, int runs = 7)
