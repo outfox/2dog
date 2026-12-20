@@ -22,6 +22,9 @@ internal sealed class Report
 
     // new / add
     public ReportProject? Project { get; set; }
+    public Dictionary<string, string>? Settings { get; set; }
+    public List<string>? Overrides { get; set; }
+    public string? Target { get; set; }
     public List<ReportHost>? Hosts { get; set; }
     public bool? DryRun { get; set; }
     public bool? Cancelled { get; set; }

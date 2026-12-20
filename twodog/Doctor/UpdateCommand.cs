@@ -128,6 +128,10 @@ internal static class UpdateCommand
     private static void PlanDotNet(List<PlannedAction> plan, List<string> warnings, ProjectModel model, int major)
     {
         var files = model.HostCsprojs.Prepend(model.GameCsprojPath).OfType<string>()
+            .Concat(model.Hosts.Where(h => (h.ClientDoc ?? h.Doc)?.Descendants("ProjectReference")
+                .Any(r => (string?)r.Attribute("Include") == h.ScriptsReference &&
+                          (string?)r.Parent?.Attribute("Label") == ConfigureCommand.Label) == true)
+                .Select(h => h.ScriptsPath).Where(File.Exists))
             .Concat(model.Hosts.Select(h => Path.Combine(model.Dir, h.Folder, "global.json")).Where(File.Exists));
         foreach (var path in files)
         {

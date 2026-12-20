@@ -103,7 +103,7 @@ def pack_local_feed(args, arch, feed, properties):
     # This feed is an APK build artifact and must never be published.
     pack = [*properties, f"-p:PackageOutputPath={feed}"]
     run([args.dotnet, "pack", REPO / "platforms", "-c", "Release", "-p:ForcePackAllPlatforms=true", *pack])
-    for project in ("twodog.godotsharp", "twodog.godotsharp.editor", "twodog.engine"):
+    for project in ("twodog.godotsharp", "twodog.godotsharp.editor", "twodog.engine", "twodog.gdscript"):
         run([args.dotnet, "pack", REPO / project, "-c", "Release", *pack])
 
 

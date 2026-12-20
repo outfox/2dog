@@ -28,7 +28,7 @@ public class WebTrampolineCoverageTests
     }
 
     [Fact]
-    public void TwodogTrampolines_CoverEveryNativeFuncsShape()
+    public void TwodogTrampolines_CoverNativeFuncsAndGdScriptBridge()
     {
         var declared = TrampolineDelegates(TwodogTrampolines)
             .Select(t => t.GetMethod("Invoke")!)
@@ -64,6 +64,13 @@ public class WebTrampolineCoverageTests
             cookies.TryAdd(
                 Cookie(TypeChar(method.ReturnType), method.GetParameters().Select(p => TypeChar(p.ParameterType))),
                 method.Name);
+        foreach (var field in typeof(twodog.GdScript.GdNativeBridge).GetFields(BindingFlags.Static | BindingFlags.NonPublic))
+        {
+            var type = field.FieldType;
+            if (type.IsUnmanagedFunctionPointer)
+                cookies.TryAdd(Cookie(TypeChar(type.GetFunctionPointerReturnType()),
+                    type.GetFunctionPointerParameterTypes().Select(TypeChar)), field.Name);
+        }
         return cookies;
     }
 

@@ -17,6 +17,21 @@ public static class GodotApiSmoke
     public static void RunAll(SceneTree tree)
     {
         MathPrecision();
+#if TWODOG_COMPILED_SMOKE
+        Require(GdNativeBridge.TryVariantEvaluate(GdNativeBridge.OpAdd, GdValue.From(40L), GdValue.From(2L), out var sum)
+            && sum.AsLong() == 42, "compiled GDScript cannot reach the native Variant API");
+        var red = tree.CurrentScene.GetNode<Node3D>("Flair/RedCubes/RedCube1");
+        Require(red.GetType().Assembly.GetName().Name == "ShowcaseScripts", "red cube must use compiled GDScript");
+        var initial = red.Transform;
+        red.Call("_process", 0.125);
+        Require(red.Transform != initial, "compiled cube did not rotate");
+        red.Transform = initial;
+        Require(GD.Load<Script>("res://GDScriptLinkerProbe.gd") is GDScript, "linker probe must stay interpreted");
+        if (OperatingSystem.IsBrowser())
+            JavaScriptBridge.Eval("document.documentElement.setAttribute('data-twodog-compiled', 'passed')");
+        GD.Print("2DOG_COMPILED_GDSCRIPT_PASSED");
+        if (OperatingSystem.IsIOS()) Console.WriteLine("2DOG_COMPILED_GDSCRIPT_PASSED");
+#endif
         CoreTypesAndNativeHelpers(tree);
         ManagedCallables();
         // Deliberate warnings/errors belong to explicit smoke runs. Muting console

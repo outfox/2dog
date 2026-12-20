@@ -15,6 +15,14 @@ using static HelperToolTestBed;
 [Collection(nameof(ExportPackCollection))]
 public class ExportPackToolTests(ExportPackEngineFixture fixture)
 {
+    [Fact]
+    public void NativeScriptBridgeIsOnlyVisibleInsideTheEngine()
+    {
+        Assert.SkipUnless(EngineHost.IsSupported, "Requires an isolated engine.");
+        Assert.Equal("attached", fixture.Run<ScriptBridgeScenario>());
+        Assert.False(twodog.GdScript.GdNativeBridge.IsAvailable);
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]

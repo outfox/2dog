@@ -228,6 +228,22 @@ public class CliTreeTests
 public class UsageTests
 {
     [Fact]
+    public void RedirectedStartFitsOneScreenAndPointsToHelp()
+    {
+        var (code, text, errors) = CliConsole.Run();
+        Assert.Equal(0, code);
+        Assert.Empty(errors);
+        Assert.Contains(ToolVersions.TwoDogVersion, text);
+        Assert.Contains("dnx 2dog help", text);
+        foreach (var command in CliTree.Root.Subcommands.Where(c => !c.Hidden))
+            Assert.Contains($"  {command.Name} ", text);
+        Assert.True(text.Split('\n').Length <= 24);
+        Assert.DoesNotContain("Choose a number", text);
+        Assert.Equal(text, CliConsole.Run("--accessible").Stdout);
+        Assert.Equal(text, CliConsole.Run("--plain").Stdout);
+    }
+
+    [Fact]
     public void GeneralHelp_ListsEveryVerbAndEveryAdvertisedOption()
     {
         var text = Usage.Render(null);
@@ -266,7 +282,7 @@ public class UsageTests
     [Fact]
     public void NoLine_ExceedsEightyColumns()
     {
-        foreach (var verb in new Verb?[] { null, Verb.New, Verb.Add, Verb.Pack, Verb.Version, Verb.Help })
+        foreach (var verb in CliTree.Root.Subcommands.Select(CliTree.VerbOf).Prepend(null))
         foreach (var line in Usage.Render(verb).Split('\n'))
             Assert.True(line.Length <= 80, $"{verb}: '{line}' is {line.Length} columns");
     }

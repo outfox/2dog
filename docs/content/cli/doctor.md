@@ -147,6 +147,7 @@ To suppress a finding, pass its stable ID to `--ignore`. For example,
 | `host.project-reference` | Every `ProjectReference` points to an existing project |
 | `host.godot-project-dir` | `GodotProjectDir` points to the Godot project |
 | `host.variant` | `TwoDogVariant` / `TwoDogWebVariant` is supported on the host platform |
+| `host.gdscript` | A configured scripts project points to the game and references matching engine and GDScript packages |
 | `host.buildtype-deprecated` | Deprecated `TwoDogBuildType` property is absent |
 | `host.publish-aot` | No WinForms, REPL, Qt, browser, or Blazor host enables `PublishAot` |
 | `host.publish-singlefile` | No REPL host enables `PublishSingleFile` |

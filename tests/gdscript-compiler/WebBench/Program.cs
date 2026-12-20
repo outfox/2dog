@@ -24,13 +24,31 @@ internal static class Program
         Console.WriteLine("2DOG_WASM_BENCH_START");
         // WebBench runs against the prebuilt godot-web-net11 archive and explicitly loads res://bench.gd
         // as interpreted GDScript to compare it side-by-side against the compiled Bench assembly.
+#if !VERIFY_COMPILED_PACK
         Engine.AutoRegisterCompiledGdScript = false;
+#endif
         Engine.RegisterWebPluginsInitializer(TwoDogWebBoot.PluginsInitializer());
 
         var engine = new Engine("WebBench", args: args);
         try
         {
             engine.Start();
+#if VERIFY_COMPILED_PACK
+            if (!GdNativeBridge.TryVariantEvaluate(GdNativeBridge.OpAdd, GdValue.From(40L), GdValue.From(2L), out var sum)
+                || sum.AsLong() != 42)
+                throw new InvalidOperationException("Native Variant evaluation failed.");
+            if (Godot.FileAccess.GetFileAsString("res://scene_only.gd") != "# Compiled by 2dog\n")
+                throw new InvalidOperationException("Expected a compiled script stub in the Web pack.");
+            var scene = GD.Load<PackedScene>("res://main.tscn").Instantiate();
+            engine.Tree.Root.AddChild(scene);
+            if (scene.GetNode("SceneOnly") is not SceneOnly compiled || compiled.compiled_marker() != 42)
+                throw new InvalidOperationException("Packed scene failed to call its interpreted addon from IL.");
+            using var child = GD.Load<GDScript>("res://reflection_child.gd").New().AsGodotObject();
+            if (child.As<IReflectionChild>().ReadAnswer() != 42)
+                throw new InvalidOperationException("Interpreted child lost its contract.");
+            scene.Free();
+            Console.WriteLine("2DOG_WASM_COMPILED_PACK_PASSED");
+#else
 
             // Load real bench.gd and callee.gd from the exported pack as interpreted GDScript.
             var interpBench = GD.Load<GDScript>("res://bench.gd").New().AsGodotObject();
@@ -62,6 +80,7 @@ internal static class Program
             Row("dyn_call_loop (real IC)", mid, () => interpBench.Call("dyn_call_loop", interpCallee, mid), () => compiledBench.dyn_call_loop(GdValue.From(compiledCallee), GdValue.From(mid)));
 
             node.QueueFree();
+#endif
             JavaScriptBridge.Eval("document.documentElement.setAttribute('data-twodog-smoke', 'passed')");
             Console.WriteLine("2DOG_WASM_SMOKE_PASSED");
         }

@@ -26,6 +26,8 @@
     <ItemGroup>
         <ProjectReference Include="../../../twodog.engine/twodog.engine.csproj"/>
         <ProjectReference Include="../showcase.csproj"/>
+        <ProjectReference Include="../../../tests/gdscript-compiler/ShowcaseScripts/ShowcaseScripts.csproj"
+                          Condition="'$(TwoDogSmokeGDScript)' == 'true' And '$(Configuration)' != 'Editor'"/>
     </ItemGroup>
 
     <ItemGroup>

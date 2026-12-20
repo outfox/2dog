@@ -11,6 +11,7 @@ internal static class HostChecks
         new("host.project-reference", Category.Hosts, "every ProjectReference points at an existing project"),
         new("host.godot-project-dir", Category.Hosts, "GodotProjectDir points at the Godot project"),
         new("host.variant", Category.Hosts, "the selected native variant is supported by its host platform"),
+        new("host.gdscript", Category.Hosts, "configured script libraries point at the game and use the matching precision"),
         new("host.buildtype-deprecated", Category.Hosts, "the deprecated TwoDogBuildType property is gone"),
         new("host.publish-aot", Category.Hosts, "no WinForms, REPL, Qt, browser, Blazor, MAUI or iOS host enables PublishAot"),
         new("host.publish-singlefile", Category.Hosts, "no REPL host enables PublishSingleFile"),
@@ -30,6 +31,28 @@ internal static class HostChecks
         new("host.windows-only", Category.Hosts, "Windows-only hosts are noted on other platforms"),
         new("host.qt-dir", Category.Hosts, "Qt hosts outside win-x64 point QtDir at a Qt 6 install"),
     ];
+
+    private static string? InspectScripts(string path, string root)
+    {
+        if (!File.Exists(path)) return "missing scripts project";
+        try
+        {
+            var doc = MsBuildXml.Load(path);
+            var dir = MsBuildXml.Property(doc, "GodotProjectDir");
+            if (string.IsNullOrEmpty(dir) || Path.GetRelativePath(root, Path.GetFullPath(dir, Path.GetDirectoryName(path)!)) != ".")
+                return "GodotProjectDir points outside the game";
+            var suffix = BuildSettings.IsDouble(root) ? ".double" : "";
+            var packages = doc.Descendants().Where(e => e.Name.LocalName == "PackageReference")
+                .Select(e => ((string?)e.Attribute("Include"))?.Replace("$(_ScriptsSuffix)", suffix)).ToHashSet();
+            if (!packages.Contains("2dog.gdscript" + suffix) || !packages.Contains("2dog.engine" + suffix))
+                return "missing or mismatched 2dog.gdscript and 2dog.engine packages";
+            return null;
+        }
+        catch (Exception ex) when (ex is IOException or System.Xml.XmlException or ArgumentException)
+        {
+            return ex.Message;
+        }
+    }
 
     public static IEnumerable<Finding> Run(DoctorContext ctx)
     {
@@ -56,6 +79,19 @@ internal static class HostChecks
                         () => WriteTemplateFile(p, host, ".gdignore"))));
 
             if (host.Doc == null) continue;
+
+            var scriptHost = host.ClientCsprojPath ?? host.CsprojPath;
+            foreach (var group in (host.ClientDoc ?? host.Doc).Root!.Elements().Where(e =>
+                         e.Name.LocalName == "ItemGroup" && (string?)e.Attribute("Label") == ConfigureCommand.Label))
+            {
+                var include = (string?)group.Element(group.Name.Namespace + "ProjectReference")?.Attribute("Include");
+                var library = Path.GetFullPath(include?.Replace('\\', '/') ?? ".", Path.GetDirectoryName(scriptHost)!);
+                var reason = InspectScripts(library, p.Dir);
+                if (reason != null)
+                    yield return Issue(new Finding("host.gdscript", c, Severity.Fail, $"{host.Folder} scripts: {reason}",
+                        "the host needs a matching scripts project for registration and pack export",
+                        $"check the library and run 2dog configure {host.Folder} --gdscript il", csproj));
+            }
 
             var hostMajor = new[] { DotNet.Of(host.Doc), host.ClientDoc is { } clientDoc ? DotNet.Of(clientDoc) : null }.Min();
             if (hostMajor < gameMajor)
@@ -154,7 +190,8 @@ internal static class HostChecks
                 host.Properties(property).Any(e => e.Value.Trim().Equals("true", StringComparison.OrdinalIgnoreCase));
 
             // Test hosts are never published, so PublishAot there only adds analyzers.
-            if (Enables("PublishAot") && host.Kind is HostKind.Repl or HostKind.WinForms or HostKind.Web or HostKind.WebXr or HostKind.Blazor or HostKind.Maui or HostKind.Ios or HostKind.Qt)
+            if (Enables("PublishAot") && !HostSettings.SupportsAot(host.Kind) &&
+                host.Kind is not (HostKind.Editor or HostKind.Tests or HostKind.NUnit or HostKind.GdUnit))
                 yield return Issue(new Finding("host.publish-aot", c, Severity.Fail, $"{csproj} enables PublishAot",
                     host.Kind switch
                     {
@@ -254,7 +291,7 @@ internal static class HostChecks
         foreach (var (id, title) in new[]
                  {
                      ("host.gdignore", ".gdignore"), ("host.project-reference", "references"), ("host.godot-project-dir", "GodotProjectDir"),
-                     ("host.variant", "variants"), ("host.duplicate-analyzers", "analyzers"), ("host.engine-reference", "engine references"),
+                     ("host.variant", "variants"), ("host.gdscript", "scripts"), ("host.duplicate-analyzers", "analyzers"), ("host.engine-reference", "engine references"),
                      ("host.target-framework", gameMajor is { } g ? $"hosts reach the game's net{g}.0" : "target frameworks"),
                  })
             if (!issues.Contains(id))

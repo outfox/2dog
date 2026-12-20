@@ -168,6 +168,7 @@ export default defineConfig<ThemeConfig>({
                 collapsed: true,
                 items: [
                   { text: gd('bone') + 'add', link: '/cli/add' },
+                  { text: gd('bone') + 'configure', link: '/cli/configure' },
                   { text: gd('sprout') + 'new', link: '/cli/new' },
                   { text: gd('lightbulb') + 'skill', link: '/cli/skill' }
                 ]

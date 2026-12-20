@@ -26,6 +26,7 @@ class AndroidInputsTests(unittest.TestCase):
         sdk.mkdir()
         suffix = '.double' if precision == 'double' else ''
         package(feed, f'2dog.engine{suffix}', (f'2dog.linux-x64{suffix}', f'2dog.godotsharp{suffix}'))
+        package(feed, f'2dog.gdscript{suffix}', (f'2dog.godotsharp{suffix}',))
         package(feed, f'2dog.linux-x64{suffix}', (f'2dog.linux-x64.editor{suffix}',))
         for name in (f'2dog.linux-x64.editor{suffix}', f'2dog.godotsharp{suffix}', f'2dog.godotsharp.editor{suffix}', '2dog.android'):
             package(feed, name)
@@ -53,6 +54,7 @@ class AndroidInputsTests(unittest.TestCase):
                 names = {ci.package(path)[0] for path in (output / 'packages').glob('*.nupkg')}
                 suffix = '.double' if precision == 'double' else ''
                 self.assertIn(f'2dog.linux-x64.editor{suffix}', names)
+                self.assertIn(f'2dog.gdscript{suffix}', names)
                 self.assertNotIn('2dog.browser-wasm', names)
                 self.assertNotIn('2dog.avalonia', names)
                 self.assertTrue(ci.matches(output, precision, 'run:sha'))

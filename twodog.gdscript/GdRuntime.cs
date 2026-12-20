@@ -1,3 +1,8 @@
+#if REAL_T_IS_DOUBLE
+using GdReal = System.Double;
+#else
+using GdReal = System.Single;
+#endif
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -600,17 +605,17 @@ public static class GdRuntime
             {
                 var v = target.AsVector2();
                 string n = name.ToString();
-                if (n == "x") { v.X = (float)value.AsDouble(); target = GdValue.From(v); return; }
-                if (n == "y") { v.Y = (float)value.AsDouble(); target = GdValue.From(v); return; }
+                if (n == "x") { v.X = (GdReal)value.AsDouble(); target = GdValue.From(v); return; }
+                if (n == "y") { v.Y = (GdReal)value.AsDouble(); target = GdValue.From(v); return; }
                 break;
             }
             case GdValueKind.Vector3:
             {
                 var v = target.AsVector3();
                 string n = name.ToString();
-                if (n == "x") { v.X = (float)value.AsDouble(); target = GdValue.From(v); return; }
-                if (n == "y") { v.Y = (float)value.AsDouble(); target = GdValue.From(v); return; }
-                if (n == "z") { v.Z = (float)value.AsDouble(); target = GdValue.From(v); return; }
+                if (n == "x") { v.X = (GdReal)value.AsDouble(); target = GdValue.From(v); return; }
+                if (n == "y") { v.Y = (GdReal)value.AsDouble(); target = GdValue.From(v); return; }
+                if (n == "z") { v.Z = (GdReal)value.AsDouble(); target = GdValue.From(v); return; }
                 break;
             }
             case GdValueKind.Dictionary:
@@ -970,7 +975,7 @@ public static class GdRuntime
                 {
                     0 => GdValue.From(Vector2.Zero),
                     1 => GdValue.From(args[0].AsVector2()),
-                    _ => GdValue.From(new Vector2((float)args[0].AsDouble(), (float)args[1].AsDouble())),
+                    _ => GdValue.From(new Vector2((GdReal)args[0].AsDouble(), (GdReal)args[1].AsDouble())),
                 };
             case "Vector2i":
                 return args.Length switch
@@ -984,7 +989,7 @@ public static class GdRuntime
                 {
                     0 => GdValue.From(Vector3.Zero),
                     1 => GdValue.From(args[0].AsVector3()),
-                    _ => GdValue.From(new Vector3((float)args[0].AsDouble(), (float)args[1].AsDouble(), (float)args[2].AsDouble())),
+                    _ => GdValue.From(new Vector3((GdReal)args[0].AsDouble(), (GdReal)args[1].AsDouble(), (GdReal)args[2].AsDouble())),
                 };
             case "Vector3i":
                 return args.Length switch

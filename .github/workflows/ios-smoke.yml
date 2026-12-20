@@ -84,6 +84,8 @@ jobs:
         run: uv run python -m scripts.release_packages ios-inputs "$RELEASE_TAG"
 
       - name: Build and inspect Simulator app
+        env:
+          TwoDogSmokeGDScript: ${{ inputs.app != 'smoke' && 'true' || 'false' }}
         run: >-
           uv run poe build-ios-app --app '${{ inputs.app }}' --feed packages
           --configuration '${{ inputs.configuration }}' --output artifacts/ios-app
@@ -126,6 +128,7 @@ jobs:
         run: |
           uv run scripts/test_ios_simulator.py artifacts/ios-app/app/*.app --device "$SIMULATOR_DEVICE" \
             --bundle '${{ inputs.bundle }}' --marker '${{ inputs.marker }}' --timeout 120 \
+            ${{ inputs.app != 'smoke' && '--marker 2DOG_COMPILED_GDSCRIPT_PASSED' || '' }} \
             2>&1 | tee artifacts/ios-app/simulator.log
 
       # Cleanup only: a stalled runner can overrun this budget after the smoke passed, and must not fail the job.

@@ -54,6 +54,12 @@ internal static class Program
                 Check("packed scene invokes interpreted addon from IL", script is SceneOnly && script.Call("compiled_marker").AsInt64() == 42);
                 Check("addon remains GDScript", GD.Load<Script>("res://addons/interop/helper.gd") is GDScript);
                 VerifyFallback();
+                using var writer = new LifetimeWarn();
+                var save = $"user://gdscript-{Guid.NewGuid():N}.txt";
+                writer.write_and_close(save);
+                Check("save can be reopened before GC", Godot.FileAccess.GetFileAsString(save) == "hello");
+                Check("encrypted save round-trips before GC", writer.encrypted_round_trip(save));
+                Check("closed save can be deleted", DirAccess.RemoveAbsolute(save) == Error.Ok);
                 scene.Free();
             }
             foreach (var error in packed.Errors.Drain())
@@ -74,6 +80,13 @@ internal static class Program
             : ["--headless", "--audio-driver", "Dummy"];
 
         int cycles = mode == "bench" ? 1 : 2;
+        // Pack verification covers automatic discovery. Exercise explicit registration without scanning here.
+        if (mode == "verify")
+        {
+            Engine.AutoRegisterCompiledGdScript = false;
+            Engine.RegisterCompiledGdScriptAssembly(typeof(SceneOnly).Assembly);
+        }
+        Check("no native bridge before startup", !GdNativeBridge.IsAvailable);
         for (int cycle = 0; cycle < cycles; cycle++)
         {
             Task? exit = null;
@@ -81,6 +94,7 @@ internal static class Program
             using (var engine = new Engine("GdScriptCompilerTest", path: gameDir, args: engineArgs))
             {
                 engine.Start();
+                Check("native bridge attached", GdNativeBridge.IsAvailable);
                 if (mode is "all" or "verify")
                     RunVerification(engine, gameDir);
                 if (cycle == 0 && mode is "all" or "bench")
@@ -93,6 +107,8 @@ internal static class Program
                     GdCoroutine.Await(null, signal).OnCompleted(() => resumed = true);
                 }
             }
+            Check("native bridge detached", !GdNativeBridge.IsAvailable);
+            Check("managed formatting after shutdown", GdValue.Mod(GdValue.From("val=%d"), GdValue.From(42L)).AsString() == "val=42");
             if (exit != null)
                 Check("shutdown cancels contracts and disconnects static waits before tree exit", exit.IsCanceled && !resumed);
         }
@@ -245,12 +261,21 @@ internal static class Program
             Check("event subscription and removal", calls.SequenceEqual([1L, 101L]), string.Join(",", calls));
             Check("default expressions", api.MoveTo() == 9 && api.MoveTo(new Vector3(1, 6, 3)) == 13);
             Check("capture by value", api.Capture() == 5);
+#if REAL_T_IS_DOUBLE
+            var vector = api.PreciseVector();
+            Check("vector constants keep double precision", vector.X == 1.0000000001 && vector.Y == -2.0000000002, vector);
+#endif
             Check("Unicode scalar indices", api.UnicodeCount() == 8);
             Check("typed array and flags", api.Samples[1] == 2 && (long)GdTest.Compiled.IParity.Flags.Second == 8
                 && GdTest.Compiled.IParity.MaxHp == 100);
-#if !DEBUG
-            Check("release assert skips side effects", api.CheckAssert() == 0);
+#if DEBUG
+            const bool compiledAsserts = true;
+#else
+            const bool compiledAsserts = false;
 #endif
+            // A Release host can load a debug or editor engine with native assertions enabled.
+            bool asserts = target == compiled ? compiledAsserts : OS.IsDebugBuild();
+            Check($"assert side effects ({(target == compiled ? "compiled" : "native")})", api.CheckAssert() == (asserts ? 1 : 0));
             target.Free();
         }
 

@@ -115,6 +115,7 @@ if (mode == "compile")
     var compiler = new CSharpCompiler(doc, ns, projectDir, outputDir, includeAddons: true, contracts: scripts)
     {
         Strict = args.Contains("--strict"),
+        DoublePrecision = args.Contains("--double-precision"),
         ThrowErrors = args.Contains("--throw-errors"),
     };
     var rc = compiler.Compile();

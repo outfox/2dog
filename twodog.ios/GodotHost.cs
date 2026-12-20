@@ -86,7 +86,7 @@ public static unsafe class GodotHost
                 Marshal.WriteIntPtr(_argv, i * IntPtr.Size, Utf8(arguments[i]));
             Marshal.WriteIntPtr(_argv, arguments.Count * IntPtr.Size, IntPtr.Zero);
 
-            var error = libgodot_ios_create(arguments.Count, _argv, IntPtr.Zero);
+            var error = libgodot_ios_create(arguments.Count, _argv, LibGodot.InitFunction);
             if (error != 0)
                 throw new InvalidOperationException($"Godot failed to set up (error {error}); see the device log.");
 

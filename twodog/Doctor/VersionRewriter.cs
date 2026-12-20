@@ -31,6 +31,7 @@ internal static class VersionRewriter
             ["2dog.godotsharp"] = ("TwoDogVersion", false),
             ["2dog.godotsharp.editor"] = ("TwoDogVersion", false),
             ["2dog.engine"] = ("TwoDogVersion", false),
+            ["2dog.gdscript"] = ("TwoDogVersion", false),
             ["2dog.xunit"] = ("TwoDogVersion", false),
             ["2dog.repl"] = ("TwoDogVersion", false),
             ["2dog.nunit"] = ("TwoDogVersion", false),

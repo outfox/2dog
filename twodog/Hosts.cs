@@ -106,11 +106,15 @@ internal static class Hosts
     public static string Label(HostKind kind) => kind switch
     {
         HostKind.Desktop => ".NET (generic)",
-        HostKind.Web => "web",
+        HostKind.WebXr => "WebXR",
+        HostKind.Repl => "REPL",
+        HostKind.WinUi => "WinUI",
+        HostKind.Maui => ".NET MAUI",
+        HostKind.Ios => "iOS",
         HostKind.Tests => "xUnit",
         HostKind.NUnit => "NUnit",
         HostKind.GdUnit => "GdUnit",
-        _ => Id(kind),
+        _ => Enum.GetName(kind) ?? throw new ArgumentOutOfRangeException(nameof(kind)),
     };
 
     public static string Blurb(HostKind kind) => kind switch

@@ -1,7 +1,7 @@
 namespace twodog.cli;
 
 /// <summary>
-/// The 2dog command. Bare `2dog` prints version info and usage; the scaffolding verbs (new, add) prompt when no
+/// The 2dog command. Bare `2dog` opens the command picker on a terminal. The scaffolding verbs (new, add) prompt when no
 /// host flags are given. Host flags skip the project wizard; missing workloads can still be offered on terminals.
 /// </summary>
 internal static class Program
@@ -29,20 +29,27 @@ internal static class Program
         try
         {
             var cmd = CommandLine.Parse(args);
+            if (cmd.Verb == Verb.None)
+            {
+                if (!Tui.CanPrompt)
+                {
+                    Usage.Overview();
+                    return ExitCodes.Ok;
+                }
+                if (Tui.ChooseCommand() is not { } selected) return ExitCodes.Ok;
+                cmd = CommandLine.Parse(selected);
+            }
             report.Command = cmd.Verb == Verb.None ? null : cmd.Verb.ToString().ToLowerInvariant();
             switch (cmd.Verb)
             {
-                case Verb.None:
-                    PrintVersion(checkLatest: false, report);
-                    Out.Blank();
-                    Usage.Print(null, withHeader: false);
-                    return ExitCodes.Ok;
                 case Verb.Help:
                     Usage.Print(cmd.HelpVerb);
                     return ExitCodes.Ok;
                 case Verb.Version:
-                    PrintVersion(checkLatest: true, report);
+                    PrintVersion(report);
                     return ExitCodes.Ok;
+                case Verb.Configure:
+                    return ConfigureCommand.Run(cmd, report);
                 case Verb.Doctor:
                     return DoctorCommand.Run(cmd, report);
                 case Verb.Update:
@@ -177,21 +184,21 @@ internal static class Program
         !Directory.Exists(dir) || Directory.EnumerateFileSystemEntries(dir).All(e => Path.GetFileName(e).StartsWith('.'));
 
     /// <summary>
-    /// The tool version, then every package the scaffolded projects reference. checkLatest asks nuget.org (best
+    /// The tool version, then every package the scaffolded projects reference. Asks nuget.org (best
     /// effort) and marks one package per publish group: latest, newer available, or unknown
     /// (stable releases, or for a Godot prerelease, any newer 2dog for that Godot version).
     /// </summary>
-    private static void PrintVersion(bool checkLatest, Report report)
+    private static void PrintVersion(Report report)
     {
         var rows = new (string Label, string Version, string Probe, string Packages)[]
         {
-            ("tool + packages", ToolVersions.TwoDogVersion, "2dog", "2dog, 2dog.engine, 2dog.avalonia, 2dog.blazor, 2dog.qt, 2dog.maui, 2dog.ios, 2dog.xunit, 2dog.nunit, 2dog.gdunit, 2dog.repl"),
+            ("tool + packages", ToolVersions.TwoDogVersion, "2dog", "2dog, 2dog.engine, 2dog.gdscript, 2dog.avalonia, 2dog.blazor, 2dog.qt, 2dog.maui, 2dog.ios, 2dog.xunit, 2dog.nunit, 2dog.gdunit, 2dog.repl"),
             ("native binaries", ToolVersions.NativesVersion, "2dog.win-x64", "2dog.win-x64, 2dog.linux-x64, 2dog.osx-arm64, 2dog.browser-wasm, 2dog.android, 2dog.android-arm64, 2dog.android-x64, 2dog.ios-arm64, 2dog.iossimulator-arm64, 2dog.tools"),
             ("GodotSharp", ToolVersions.TwoDogVersion, "2dog.godotsharp", "2dog.godotsharp, 2dog.godotsharp.editor"),
         };
-        var latest = checkLatest ? NuGetLatest.Query(rows.Select(r => (r.Probe, r.Version))) : null;
+        var latest = NuGetLatest.Query(rows.Select(r => (r.Probe, r.Version)));
         var marked = rows
-            .Select(r => (r.Label, r.Version, Latest: latest?[r.Probe], r.Packages))
+            .Select(r => (r.Label, r.Version, Latest: latest[r.Probe], r.Packages))
             .Select(r => (r.Label, r.Version, r.Latest, Mark: NuGetLatest.Mark(r.Version, r.Latest), r.Packages))
             .ToList();
 

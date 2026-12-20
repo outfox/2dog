@@ -84,4 +84,10 @@ internal static class WebTrampolines
     internal delegate IntPtr get_proc_address_sig(IntPtr _0);
     [UnmanagedFunctionPointer(CallingConvention.Winapi)]
     internal delegate void register_libgodot_callbacks_sig(IntPtr _0, IntPtr _1);
+
+    // GdNativeBridge uses 64-bit argument counts and indices even on wasm32.
+    [UnmanagedFunctionPointer(CallingConvention.Winapi)]
+    internal delegate void variant_call_sig(IntPtr self, IntPtr method, IntPtr args, long count, IntPtr result, IntPtr error);
+    [UnmanagedFunctionPointer(CallingConvention.Winapi)]
+    internal delegate void variant_get_indexed_sig(IntPtr self, long index, IntPtr result, IntPtr valid, IntPtr outOfBounds);
 }

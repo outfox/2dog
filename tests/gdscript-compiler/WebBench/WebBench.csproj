@@ -8,6 +8,9 @@
         <IsPackable>false</IsPackable>
         <GodotProjectDir>../game</GodotProjectDir>
         <TwoDogRemoveDuplicateGodotAnalyzers>true</TwoDogRemoveDuplicateGodotAnalyzers>
+        <DefineConstants Condition="'$(VerifyCompiledPack)' == 'true'">$(DefineConstants);VERIFY_COMPILED_PACK</DefineConstants>
+        <!-- Side-by-side benchmarks load the original .gd files through the interpreter. -->
+        <TwoDogExportCompiledScripts Condition="'$(VerifyCompiledPack)' != 'true'">false</TwoDogExportCompiledScripts>
     </PropertyGroup>
     <ItemGroup>
         <PackageReference Include="2dog.engine$(TwoDogPackageSuffix)" Version="$(TwoDogVersion)" />
@@ -19,4 +22,10 @@
         <TrimmerRootAssembly Include="WebGame" />
         <TrimmerRootAssembly Include="$(TargetName)" />
     </ItemGroup>
+    <Target Name="StageTestIcons" BeforeTargets="TwoDogWebFinalizeBundle">
+        <ItemGroup>
+            <_TestIcon Include="../../../templates/twodog/Company.Product1.web/wwwroot/favicon*;../../../templates/twodog/Company.Product1.web/wwwroot/splash.svg" />
+        </ItemGroup>
+        <Copy SourceFiles="@(_TestIcon)" DestinationFolder="$(WasmAppDir)" SkipUnchangedFiles="true" />
+    </Target>
 </Project>

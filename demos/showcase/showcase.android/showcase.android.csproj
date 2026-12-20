@@ -53,6 +53,8 @@
     </ItemGroup>
     <ItemGroup>
         <ProjectReference Include="../showcase.csproj"/>
+        <ProjectReference Include="../../../tests/gdscript-compiler/ShowcaseScripts/ShowcaseScripts.csproj"
+                          Condition="'$(TwoDogSmokeGDScript)' == 'true' And '$(Configuration)' != 'Editor'"/>
     </ItemGroup>
 
     <!-- Builds the GDExtension probe's Android libraries before 2dog.android packages them and the pck export

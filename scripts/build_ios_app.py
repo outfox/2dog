@@ -90,7 +90,7 @@ def pack_local_feed(args, feed, properties):
     pack = [*properties, f"-p:PackageOutputPath={feed}"]
     # Local-only desktop stubs satisfy 2dog.engine's desktop dependencies.
     run([args.dotnet, "pack", REPO / "platforms", "-c", "Release", "-p:ForcePackAllPlatforms=true", *pack])
-    for project in ("twodog.godotsharp", "twodog.godotsharp.editor", "twodog.engine", "twodog.ios"):
+    for project in ("twodog.godotsharp", "twodog.godotsharp.editor", "twodog.engine", "twodog.gdscript", "twodog.ios"):
         run([args.dotnet, "pack", REPO / project, "-c", "Release", *pack])
 
 

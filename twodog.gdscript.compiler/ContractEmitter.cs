@@ -188,7 +188,7 @@ public static class ContractEmitter
                     var callableExpr = BuildSignalCallableExpr("value", s.Args);
                     sb.AppendLine($"    public event {eventType}? {cleanCsName}");
                     sb.AppendLine("    {");
-                    sb.AppendLine($"        add => GdSignalEvents.Add(GdTarget, _sig_{s.GdName}, value, () => {callableExpr});");
+                    sb.AppendLine($"        add => GdSignalEvents.Add(GdTarget, _sig_{s.GdName}, value, {callableExpr});");
                     sb.AppendLine($"        remove => GdSignalEvents.Remove(GdTarget, _sig_{s.GdName}, value);");
                     sb.AppendLine("    }");
                 }

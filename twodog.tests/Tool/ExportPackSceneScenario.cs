@@ -12,6 +12,12 @@ public sealed class ExportPackEngineFixture : EngineInstanceFixture
 [CollectionDefinition(nameof(ExportPackCollection))]
 public sealed class ExportPackCollection : ICollectionFixture<ExportPackEngineFixture>;
 
+public sealed class ScriptBridgeScenario : IEngineScenario
+{
+    public string Run(EngineSession session, string? argument) =>
+        twodog.GdScript.GdNativeBridge.IsAvailable ? "attached" : "missing";
+}
+
 // Read the exported pack through Godot itself: serialized property names can exist even when their values
 // were lost and saved as NIL. This runs in the fixture's isolated engine, separate from the export subprocess.
 public sealed class ExportPackSceneScenario : IEngineScenario

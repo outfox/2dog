@@ -145,9 +145,9 @@ internal sealed class ProcessRunner : IProcessRunner
     {
         var name = System.IO.Path.GetFileNameWithoutExtension(request.FileName);
         return string.Join(' ', request.Args.Select(Quote).Prepend(name));
-
-        static string Quote(string arg) => arg.Length == 0 || arg.Any(char.IsWhiteSpace) ? $"\"{arg}\"" : arg;
     }
+
+    internal static string Quote(string arg) => arg.Length == 0 || arg.Any(char.IsWhiteSpace) ? $"\"{arg}\"" : arg;
 
     /// <summary>The standard failure report: what ran, how it ended, its last lines, and how to see the rest.</summary>
     public static void ReportFailure(ProcessResult result, int tailLines = 10)

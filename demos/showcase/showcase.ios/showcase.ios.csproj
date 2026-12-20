@@ -43,6 +43,8 @@
     </ItemGroup>
     <ItemGroup>
         <ProjectReference Include="../showcase.csproj"/>
+        <ProjectReference Include="../../../tests/gdscript-compiler/ShowcaseScripts/ShowcaseScripts.csproj"
+                          Condition="'$(TwoDogSmokeGDScript)' == 'true' And '$(Configuration)' != 'Editor'"/>
     </ItemGroup>
     <!-- The GDExtension probe's iOS xcframework, which 2dog.ios links into the app -->
     <Import Project="../gdextension/TwoDogProbe.targets"/>

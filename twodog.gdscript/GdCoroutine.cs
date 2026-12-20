@@ -77,7 +77,7 @@ public static class GdCoroutine
     static GdCoroutine()
     {
         if (!typeof(GdCoroutine).Assembly.IsCollectible)
-            AppContext.SetData("2dog.gdscript.cancel", (Action)CancelAll);
+            GdScriptHost.Cancel.Value = CancelAll;
     }
 
     private static void CancelAll()

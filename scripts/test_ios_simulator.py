@@ -30,13 +30,14 @@ def main():
     parser.add_argument("app", type=Path)
     parser.add_argument("--device", default="booted", help="Simulator UDID or name; 'booted' uses the running one")
     parser.add_argument("--bundle", default="dev.twodog.smoke")
-    parser.add_argument("--marker", default="2DOG_IOS_CSHARP_SMOKE_PASSED")
+    parser.add_argument("--marker", action="append", help="Required output marker. Repeat to require each one.")
     parser.add_argument("--timeout", type=int, default=120)
     parser.add_argument("--xcrun", default="xcrun")
     args = parser.parse_args()
     if args.timeout <= 0:
         parser.error("--timeout must be greater than zero")
-    if not args.marker:
+    markers = args.marker or ["2DOG_IOS_CSHARP_SMOKE_PASSED"]
+    if not all(markers):
         parser.error("--marker must not be empty: any output would contain it")
     try:
         subprocess.run(simctl(args, "install", args.device, str(args.app.resolve())), check=True, timeout=args.timeout)
@@ -49,6 +50,7 @@ def main():
                               stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
     deadline = time.monotonic() + args.timeout
     logs = []
+    pending = set(markers)
     lines = Queue()
 
     def read_console():
@@ -66,8 +68,9 @@ def main():
             if line is None:
                 break
             logs.append(line)
-            if args.marker in line:
-                print(args.marker)
+            pending = {marker for marker in pending if marker not in line}
+            if not pending:
+                print(*markers, sep="\n")
                 return
         print("".join(logs))
         raise SystemExit("iOS smoke marker not observed before timeout")

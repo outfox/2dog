@@ -2,6 +2,10 @@
 
 Typed C# contracts and experimental GDScript-to-C#/IL compilation for 2dog projects.
 
+Run `dnx 2dog configure Game.2dog` and choose **Contracts** or **IL** for the host.
+Preview the file changes with `dnx 2dog configure Game.2dog --gdscript il --dry-run`.
+The following sections cover manual setup.
+
 ## Contracts
 
 Reference `2dog.gdscript` and set `GodotProjectDir` to the directory containing `project.godot`.
@@ -30,7 +34,9 @@ Tool scripts stay interpreted and retain their proxies.
 
 Compilation requires matching 2dog editor, runtime and GodotSharp builds. The editor records
 GDScript instructions and the compiler generates C# with source locations in the original scripts.
-Both modes generate the same public contracts. Use contracts for double-precision games (TDGD005).
+Both modes generate the same public contracts. Double-precision games use the matching
+`2dog.gdscript.double` and `2dog.engine.double` packages. Vector components follow the precision
+of the bindings. Godot colors always use single-precision channels.
 A missing script or failed extraction reports TDGD006 and stops the build.
 
 ## Interpreter fallback and errors
@@ -53,6 +59,10 @@ intermediate output directory. The 2dog host passes the combined list to the mat
 editor during pack export. The pack keeps a small stub at each compiled `.gd` path.
 Interpreted groups and addons use the preset's regular script format. The original source
 files stay in the project. Ship the scripts assembly with the host.
+
+The host roots directly referenced scripts for trimming and AOT, including classes used
+only by scenes. If you disable assembly discovery with `Engine.AutoRegisterCompiledGdScript = false`,
+call `Engine.RegisterCompiledGdScriptAssembly(typeof(Player).Assembly)` before starting the engine.
 
 ## Coroutines (experimental)
 

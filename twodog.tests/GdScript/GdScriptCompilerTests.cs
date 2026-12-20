@@ -49,10 +49,10 @@ public sealed class GdScriptCompilerTests
     [Theory]
     [InlineData("missing", "TDGD006")]
     [InlineData("extraction", "TDGD006")]
-    [InlineData("excluded_base", "TDGD007")]
-    [InlineData("extension", "TDGD007")]
-    [InlineData("await", "TDGD008")]
-    [InlineData("unknown_op", "TDGD008")]
+    [InlineData("excluded_base", "TDGD003")]
+    [InlineData("extension", "TDGD003")]
+    [InlineData("await", "TDGD003")]
+    [InlineData("unknown_op", "TDGD003")]
     public void Compilation_RejectsIncompletePrograms(string problem, string code)
     {
         const string path = "res://example.gd";
@@ -75,16 +75,42 @@ public sealed class GdScriptCompilerTests
         try
         {
             var compiler = new CSharpCompiler(doc, "TestNs", dir.FullName, dir.FullName,
-                contracts: [GdContractParser.ParseFile(path, "extends Node")]);
+                contracts: [GdContractParser.ParseFile(path, "extends Node")]) { Strict = true };
             Assert.Equal(1, compiler.Compile());
             var diagnostic = Assert.Single(compiler.Diagnostics, d => d.Contains("error " + code));
-            if (code == "TDGD008")
-                Assert.Contains($"{path}(17,1): error TDGD008: run: unsupported instruction '{problem}'", diagnostic);
+            if (problem is "await" or "unknown_op")
+                Assert.Contains($"line 17 in run: unsupported instruction '{problem}'", diagnostic);
+            if (code == "TDGD003")
+            {
+                var fallback = new CSharpCompiler(doc, "TestNs", dir.FullName, dir.FullName,
+                    contracts: [GdContractParser.ParseFile(path, "extends Node")]);
+                Assert.Equal(0, fallback.Compile());
+                Assert.Contains(path, fallback.Fallbacks.Keys);
+                Assert.Empty(File.ReadAllLines(Path.Combine(dir.FullName, "compiled.txt")));
+            }
         }
         finally
         {
             dir.Delete(recursive: true);
         }
+    }
+
+    [Fact]
+    public void VectorStorageAndOperationsPreserveTheBindingsPrecision()
+    {
+#if REAL_T_IS_DOUBLE
+        const double x = 16777217.125;
+        const double scale = 1.00000000001;
+#else
+        const float x = 16777215;
+        const float scale = 1.125f;
+#endif
+        var a = new Vector2(x, -x);
+        var b = new Vector3(x, -x, scale);
+        Assert.Equal(a, GdValue.From(a).AsVector2());
+        Assert.Equal(b, GdValue.From(b).AsVector3());
+        Assert.Equal(a / scale, GdValue.Div(GdValue.From(a), GdValue.From(scale)).AsVector2());
+        Assert.Equal(b * scale, GdValue.Mul(GdValue.From(b), GdValue.From(scale)).AsVector3());
     }
 
     [Fact]

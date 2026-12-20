@@ -40,3 +40,6 @@ func _check() -> bool:
 func check_assert() -> int:
 	assert(_check())
 	return checks
+
+func precise_vector() -> Vector2:
+	return Vector2(1.0000000001, -2.0000000002)

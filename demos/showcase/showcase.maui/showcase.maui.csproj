@@ -49,6 +49,8 @@
         <PackageReference Include="2dog.maui" Version="$(TwoDogVersion)"/>
         <PackageReference Include="Microsoft.Maui.Controls" Version="$(MauiVersion)"/>
         <ProjectReference Include="../showcase.csproj"/>
+        <ProjectReference Include="../../../tests/gdscript-compiler/ShowcaseScripts/ShowcaseScripts.csproj"
+                          Condition="'$(TwoDogSmokeGDScript)' == 'true' And '$(Configuration)' != 'Editor'"/>
         <MauiIcon Include="Resources/AppIcon/appicon.svg" Color="#202B36"/>
         <MauiSplashScreen Include="Resources/Splash/splash.svg" Color="#202B36" BaseSize="128,128"/>
     </ItemGroup>

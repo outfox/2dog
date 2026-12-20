@@ -10,8 +10,8 @@ Run `dnx 2dog help` to list the commands. Add a command name to see its
 arguments and options. For example, `dnx 2dog help add` lists the host
 flags you can use in an existing game.
 
-If you installed the tool globally, running `2dog` without arguments also
-prints the version.
+Run `dnx 2dog` to pick a command interactively. When redirected, the
+same command prints the version and a short list of commands.
 
 ```bash
 2dog help [verb]
@@ -19,7 +19,7 @@ prints the version.
 
 | Argument | Description |
 |----------|-------------|
-| `[verb]` | Command name (`new`, `add`, `doctor`, `update`, `pack`, `repl`, `skill`, `version`, `help`) |
+| `[verb]` | Command name (`new`, `add`, `configure`, `doctor`, `update`, `pack`, `repl`, `skill`, `version`, `help`) |
 
 ## Examples
 

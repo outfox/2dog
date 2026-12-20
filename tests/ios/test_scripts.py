@@ -155,7 +155,7 @@ class BuildIosApp(unittest.TestCase):
 
 
 class SimulatorScript(unittest.TestCase):
-    def run_script(self, lines, timeout=5, marker="2DOG_IOS_CSHARP_SMOKE_PASSED"):
+    def run_script(self, lines, timeout=5, extra_args=()):
         calls = []
         output = io.StringIO()
 
@@ -173,7 +173,7 @@ class SimulatorScript(unittest.TestCase):
             calls.append((command, kwargs))
             return SimpleNamespace(returncode=0, stdout="", stderr="")
 
-        with patch.object(sys, "argv", ["test_ios_simulator.py", "smoke.app", "--timeout", str(timeout), "--marker", marker]), \
+        with patch.object(sys, "argv", ["test_ios_simulator.py", "smoke.app", "--timeout", str(timeout), *extra_args]), \
                 patch.object(simulator.subprocess, "run", side_effect=run), \
                 patch.object(simulator.subprocess, "Popen", return_value=launch), \
                 contextlib.redirect_stdout(output):
@@ -192,6 +192,13 @@ class SimulatorScript(unittest.TestCase):
         self.assertEqual(5, calls[0][1]["timeout"])
         self.assertEqual("terminate", calls[-1][0][2])
         self.assertTrue(launch.killed)
+
+    def test_compiled_showcase_requires_both_markers(self):
+        args = ["--marker", "2DOG_IOS_SHOWCASE_SMOKE_PASSED", "--marker", "2DOG_COMPILED_GDSCRIPT_PASSED"]
+        lines = ["2DOG_IOS_SHOWCASE_SMOKE_PASSED\n"]
+        self.assertIsNotNone(self.run_script(lines, extra_args=args)[2])
+        lines.insert(0, "2DOG_COMPILED_GDSCRIPT_PASSED\n")
+        self.assertIsNone(self.run_script(lines, extra_args=args)[2])
 
     def test_termination_suppresses_only_the_expected_absent_process_error(self):
         args = SimpleNamespace(xcrun="xcrun", device="booted", bundle="dev.twodog.smoke")

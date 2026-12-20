@@ -41,7 +41,8 @@ public static class GdSignalEvents
 {
     private static readonly ConditionalWeakTable<GodotObject, Dictionary<(string Signal, Delegate Handler), Callable>> Table = new();
 
-    public static void Add(GodotObject target, StringName signalName, Delegate? handler, Func<Callable> makeCallable)
+    // Passing a Func<Callable> here crashes Android Mono during Debug signal subscription.
+    public static void Add(GodotObject target, StringName signalName, Delegate? handler, Callable callable)
     {
         if (handler is null) return;
         var map = Table.GetOrCreateValue(target);
@@ -49,7 +50,6 @@ public static class GdSignalEvents
         lock (map)
         {
             if (map.ContainsKey(key)) return;
-            var callable = makeCallable();
             target.Connect(signalName, callable);
             map[key] = callable;
         }
@@ -97,7 +97,7 @@ public static class GdScriptRuntime
         lock (StaticResets)
         {
             if (StaticResets.Count == 0)
-                AppContext.SetData("2dog.gdscript.reset", (Action)ResetAllStatics);
+                GdScriptHost.Reset.Value = ResetAllStatics;
             StaticResets.Add(reset);
             if (reset.Method.Module.Assembly is { IsCollectible: true } assembly &&
                 System.Runtime.Loader.AssemblyLoadContext.GetLoadContext(assembly) is { } context)

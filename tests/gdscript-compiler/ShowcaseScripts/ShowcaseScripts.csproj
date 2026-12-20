@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+    <PropertyGroup>
+        <TargetFramework>net10.0</TargetFramework>
+        <GodotProjectDir>../../../demos/showcase</GodotProjectDir>
+        <TwoDogCompileGDScript>true</TwoDogCompileGDScript>
+        <TwoDogCompileGDScriptStrict>true</TwoDogCompileGDScriptStrict>
+        <TwoDogGdScriptNamespace>Showcase.Compiled</TwoDogGdScriptNamespace>
+        <TwoDogExportPack>false</TwoDogExportPack>
+        <IsPackable>false</IsPackable>
+    </PropertyGroup>
+    <ItemGroup>
+        <PackageReference Include="2dog.engine$(TwoDogPackageSuffix)" Version="$(TwoDogVersion)" />
+        <PackageReference Include="2dog.gdscript$(TwoDogPackageSuffix)" Version="$(TwoDogVersion)" />
+    </ItemGroup>
+    <!-- Keep the signal table and linker probes on the interpreter. -->
+    <Target Name="SelectShowcaseScript" BeforeTargets="_TwoDogGdManifest">
+        <ItemGroup>
+            <TwoDogGdScriptInputs Remove="@(TwoDogGdScriptInputs)" />
+            <TwoDogGdScriptInputs Include="$(GodotProjectDir)/spinning_cube.gd" />
+        </ItemGroup>
+    </Target>
+</Project>

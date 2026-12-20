@@ -48,6 +48,7 @@ internal static unsafe partial class LibGodot
     // non-blittable marshalling (e.g. string[] as LPArray) break build-time pinvoke/trampoline generation.
 
     // GDExtension interface function pointers
+    internal static nint ProcAddress { get; private set; }
     private static delegate* unmanaged<nint, ulong> objectGetInstanceId;
     private static delegate* unmanaged<nint, nint, long, nint> classdbGetMethodBind;
     private static delegate* unmanaged<nint, nint, nint, nint, void> objectMethodBindPtrcall;
@@ -73,10 +74,15 @@ internal static unsafe partial class LibGodot
     [UnmanagedCallersOnly]
     private static void DeinitializeCallback(nint userdata, GDExtensionInitializationLevel level)
     {
+        if (level != GDExtensionInitializationLevel.GDEXTENSION_INITIALIZATION_SCENE) return;
+        System.Threading.Volatile.Write(ref GdScriptHost.GetProcAddress.Value, 0);
+        ProcAddress = 0;
     }
 
+    internal static nint InitFunction => (nint)(delegate* unmanaged<nint, nint, GDExtensionInitialization*, byte>)&InitCallback;
+
     [UnmanagedCallersOnly]
-    public static byte InitCallback(nint p_get_proc_address, nint p_library, GDExtensionInitialization* r_initialization)
+    private static byte InitCallback(nint p_get_proc_address, nint p_library, GDExtensionInitialization* r_initialization)
         => InitializeExtension(p_get_proc_address, p_library, r_initialization, loadMainScene: true);
 
     [UnmanagedCallersOnly]
@@ -94,7 +100,10 @@ internal static unsafe partial class LibGodot
         r_initialization->deinitialize = (nint) (delegate* unmanaged<nint, GDExtensionInitializationLevel, void>) &DeinitializeCallback;
 
         // Load the GDExtension interface functions we need
-        AppContext.SetData("2dog.gdextension.get_proc_address", p_get_proc_address);
+        ProcAddress = p_get_proc_address;
+        // Mobile hosts own the main loop and never call GodotInstance.start().
+        if (OperatingSystem.IsAndroid() || OperatingSystem.IsIOS()) return 1;
+
         var getProcAddress = (delegate* unmanaged<nint, nint>) p_get_proc_address;
 
         if (!loadMainScene)

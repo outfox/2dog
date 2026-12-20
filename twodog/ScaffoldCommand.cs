@@ -281,7 +281,7 @@ internal static class ScaffoldCommand
             foreach (var action in plan)
                 Out.Would(action.Description);
             Out.Blank();
-            Out.Info($"Dry run: [bold]{plan.Count}[/] action(s) planned, nothing changed.");
+            Out.Info($"Dry run: [bold]{DoctorRenderer.Plural(plan.Count, "change")}[/] planned, nothing changed.");
             return Result();
         }
 

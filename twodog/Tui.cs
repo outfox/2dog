@@ -12,6 +12,8 @@ internal static class Tui
     /// Whether prompting is possible at all; redirected input, CI or a non-interactive terminal falls back to flags.
     /// </summary>
     public static bool CanPrompt => Out.Mode.CanPrompt && Out.Console.Profile.Capabilities.Interactive;
+    private static bool UseLists => !Out.Mode.Accessible && Out.Console.Profile.Capabilities.Ansi;
+    private static int PageSize => Math.Clamp(Out.Console.Profile.Height - 5, 3, 18);
 
     /// <summary>Runs a prompt on the stdout console; Ctrl+C cancels it instead of killing the process mid-draw.</summary>
     private static T Ask<T>(IPrompt<T> prompt)
@@ -27,6 +29,74 @@ internal static class Tui
     }
 
     public static void Header() => Out.Header();
+
+    internal static string Pick(string title, IEnumerable<string> values, Func<string, string>? label = null)
+    {
+        var choices = values.ToArray();
+        string Display(string key) => label?.Invoke(key) ?? key;
+        if (UseLists)
+            return Ask(new SelectionPrompt<string>().Title($"[bold]{Markup.Escape(title)}[/]  [grey]Arrows to move, Enter to select[/]")
+                .PageSize(PageSize)
+                .UseConverter(key => Markup.Escape(Display(key))).AddChoices(choices));
+
+        Out.Plain(title);
+        for (int i = 0; i < choices.Length; i++) Out.Plain($"  {i + 1,2}. {Display(choices[i])}");
+        int index = Ask(new TextPrompt<int>("Choose a number")
+            .Validate(n => n > 0 && n <= choices.Length ? ValidationResult.Success()
+                : ValidationResult.Error($"Choose 1 to {choices.Length}")));
+        return choices[index - 1];
+    }
+
+    internal static string[]? ChooseCommand()
+    {
+        var commands = CliTree.Root.Subcommands.Where(c => !c.Hidden).ToDictionary(c => c.Name);
+        string Row(string key) => commands.TryGetValue(key, out var c) ? $"{key,-11} {c.Description}" : key;
+        while (true)
+        {
+            var name = Pick($"2dog {ToolVersions.TwoDogVersion}  /  Choose a command", commands.Keys.Append("Exit"), Row);
+            if (name == "Exit") return null;
+            if (name == "help")
+            {
+                var topic = Pick("Command help", commands.Keys.Where(k => k != "help").Append("Back"), Row);
+                if (topic != "Back") Usage.Print(CliTree.VerbNamed(topic), withHeader: false);
+                continue;
+            }
+            if (name == "pack")
+            {
+                var file = Ask(new TextPrompt<string>("Path to .pck (Enter to go back):").AllowEmpty()).Trim().Trim('"');
+                if (file.Length == 0) continue;
+                return ["pack", "list", "--", file];
+            }
+            if (name == "skill")
+            {
+                var set = Pick("Install guides", ["2dog", "2dog-repl", "all", "Back"], key => key switch
+                {
+                    "2dog" => "2dog       Project setup, builds and tests",
+                    "2dog-repl" => "2dog-repl  Live editor and game sessions",
+                    "all" => "Both guides",
+                    _ => key,
+                });
+                if (set == "Back") continue;
+                var agent = Pick("Write to this directory", ["Codex", "Claude", "Both", "Back"]);
+                if (agent == "Back" || !Confirm($"Install {set} for {agent} in {Markup.Escape(Environment.CurrentDirectory)}?", false)) continue;
+                return agent == "Both" ? ["skill", "--set", set, "--codex", "--claude"] :
+                    ["skill", "--set", set, "--" + agent.ToLowerInvariant()];
+            }
+            if (name == "repl")
+            {
+                var action = Pick("REPL", ["List running hosts", "Attach to a host", "Back"]);
+                if (action == "Back") continue;
+                return action == "List running hosts" ? ["repl", "hosts"] : ["repl"];
+            }
+            if (name is "configure" or "add" or "doctor" or "update" && !File.Exists("project.godot"))
+            {
+                var path = Ask(new TextPrompt<string>("Project directory (Enter to go back):").AllowEmpty()).Trim().Trim('"');
+                if (path.Length == 0) continue;
+                return [name, "--", path];
+            }
+            return [name];
+        }
+    }
 
     public static void ShowProject(ProjectContext project) =>
         Out.ProjectSummary(project.IsNew ? "new project" : "project", project.BaseName, project.Dir,
@@ -104,7 +174,7 @@ internal static class Tui
                 project.ExistingHosts.Any(h => h.Kind == kind)));
         }
 
-        var selected = Out.Mode.Accessible ? SelectSequentially(choices) : SelectFromList(choices);
+        var selected = UseLists ? SelectFromList(choices) : SelectSequentially(choices);
         if (selected.Count == 0) return [];
 
         if (Confirm("Change the folder names?", false))
@@ -118,7 +188,7 @@ internal static class Tui
         var prompt = new MultiSelectionPrompt<HostChoice>()
             .Title("Which [green]hosts[/] do you want?")
             .NotRequired()
-            .PageSize(17)
+            .PageSize(PageSize)
             .Mode(SelectionMode.Leaf)
             .InstructionsText("[grey](space toggles, enter accepts, nothing selected is fine)[/]")
             .UseConverter(Describe);
@@ -147,7 +217,7 @@ internal static class Tui
         if (defaults.Count == 0) return;
 
         List<string> selected;
-        if (Out.Mode.Accessible)
+        if (!UseLists)
             selected = defaults.Where(choice => Confirm(Markup.Escape(choice.Key) + "?", choice.Value))
                 .Select(choice => choice.Key).ToList();
         else
@@ -225,7 +295,7 @@ internal static class Tui
     {
         if (fixes.Count == 0) return [];
         Out.Blank();
-        if (Out.Mode.Accessible)
+        if (!UseLists)
         {
             var chosen = new List<Fix>();
             var n = 0;
@@ -238,8 +308,8 @@ internal static class Tui
         var prompt = new MultiSelectionPrompt<Fix>()
             .Title("Apply fixes?")
             .NotRequired()
-            .PageSize(15)
-            .InstructionsText("[grey](space toggles, enter accepts; announced fixes rewrite or replace files)[/]")
+            .PageSize(PageSize)
+            .InstructionsText("[grey]Space toggles, Enter accepts. Announced fixes rewrite or replace files.[/]")
             .UseConverter(fix => $"{Markup.Escape(fix.Description)}  [grey]({Tag(fix)})[/]");
         prompt.AddChoices(fixes);
         foreach (var fix in fixes.Where(f => f.Class == FixClass.Safe)) prompt.Select(fix);
@@ -254,7 +324,7 @@ internal static class Tui
     public static bool ConfirmPlan(IReadOnlyList<ActionReport> plan)
     {
         Out.Plan(plan);
-        return Confirm($"Apply {plan.Count} change(s)?");
+        return Confirm($"Apply {DoctorRenderer.Plural(plan.Count, "change")}?");
     }
 
     private sealed class HostChoice(HostKind kind, string folder, bool selected, bool kindPresent)

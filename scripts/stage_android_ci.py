@@ -35,7 +35,7 @@ def stage(feed, sdk, output, precision, identity, natives=None):
             raise ValueError(f'Multiple versions of {name} in CI feed')
         packages[name] = path, dependencies
     suffix = '.double' if precision == 'double' else ''
-    pending = [f'2dog.engine{suffix}', f'2dog.godotsharp.editor{suffix}', '2dog.android',
+    pending = [f'2dog.engine{suffix}', f'2dog.gdscript{suffix}', f'2dog.godotsharp.editor{suffix}', '2dog.android',
                f'2dog.android-x64{suffix}', f'2dog.android-arm64{suffix}']
     selected = {}
     while pending:

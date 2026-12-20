@@ -23,11 +23,13 @@
         <_TwoDogGdScriptGenStamp>$(_TwoDogGdScriptOutDir).generated.stamp</_TwoDogGdScriptGenStamp>
         <_TwoDogGdCompiledList Condition="'$(_TwoDogGdMode)' == 'compile'">$(_TwoDogGdScriptOutDir)compiled.txt</_TwoDogGdCompiledList>
         <_TwoDogGdOptions Condition="'$(TwoDogCompileGDScriptStrict)' == 'true'">--strict</_TwoDogGdOptions>
+        <_TwoDogGdOptions Condition="'$(TwoDogPrecision)' == 'double' Or '$(GodotFloat64)' == 'true' Or '$(MSBuildThisFileName)' == '2dog.gdscript.double'">$(_TwoDogGdOptions) --double-precision</_TwoDogGdOptions>
         <_TwoDogGdOptions Condition="'$(TwoDogGDScriptErrors)' == 'Throw'">$(_TwoDogGdOptions) --throw-errors</_TwoDogGdOptions>
 
         <TwoDogGdScriptCompilerPath Condition="'$(TwoDogGdScriptCompilerPath)' == '' And Exists('$(MSBuildThisFileDirectory)../tools/net10.0/twodog.gdscript.compiler.dll')">$(MSBuildThisFileDirectory)../tools/net10.0/twodog.gdscript.compiler.dll</TwoDogGdScriptCompilerPath>
-        <TwoDogGdScriptCompilerPath Condition="'$(TwoDogGdScriptCompilerPath)' == '' And Exists('$(MSBuildThisFileDirectory)../../twodog.gdscript.compiler/bin/Release/net10.0/twodog.gdscript.compiler.dll')">$(MSBuildThisFileDirectory)../../twodog.gdscript.compiler/bin/Release/net10.0/twodog.gdscript.compiler.dll</TwoDogGdScriptCompilerPath>
-        <TwoDogGdScriptCompilerPath Condition="'$(TwoDogGdScriptCompilerPath)' == '' And Exists('$(MSBuildThisFileDirectory)../../twodog.gdscript.compiler/bin/Debug/net10.0/twodog.gdscript.compiler.dll')">$(MSBuildThisFileDirectory)../../twodog.gdscript.compiler/bin/Debug/net10.0/twodog.gdscript.compiler.dll</TwoDogGdScriptCompilerPath>
+        <_TwoDogCompilerBin>$(MSBuildThisFileDirectory)../../twodog.gdscript.compiler/bin/$(TwoDogNativeOutputSubdir)</_TwoDogCompilerBin>
+        <TwoDogGdScriptCompilerPath Condition="'$(TwoDogGdScriptCompilerPath)' == '' And Exists('$(_TwoDogCompilerBin)Release/net10.0/twodog.gdscript.compiler.dll')">$(_TwoDogCompilerBin)Release/net10.0/twodog.gdscript.compiler.dll</TwoDogGdScriptCompilerPath>
+        <TwoDogGdScriptCompilerPath Condition="'$(TwoDogGdScriptCompilerPath)' == '' And Exists('$(_TwoDogCompilerBin)Debug/net10.0/twodog.gdscript.compiler.dll')">$(_TwoDogCompilerBin)Debug/net10.0/twodog.gdscript.compiler.dll</TwoDogGdScriptCompilerPath>
     </PropertyGroup>
 
     <ItemGroup Condition="'$(_TwoDogGdScriptProjectFullPath)' != '' And Exists('$(_TwoDogGdScriptProjectFullPath)/project.godot')">
@@ -81,8 +83,6 @@
 
     <Target Name="_TwoDogGdManifest" DependsOnTargets="_TwoDogGdScriptResolveExtractTools"
             Condition="'$(_TwoDogGdScriptEnabled)' == 'true' And '$(DesignTimeBuild)' != 'true'">
-        <Error Condition="'$(_TwoDogGdMode)' == 'compile' And ('$(TwoDogPrecision)' == 'double' Or '$(GodotFloat64)' == 'true' Or '@(PackageReference->WithMetadataValue('Identity','2dog.gdscript.double'))' != '')"
-               Text="TDGD005: compiled GDScript currently supports single precision only. Use contracts for double precision." />
         <MakeDir Directories="$(_TwoDogGdScriptOutDir)" />
         <PropertyGroup>
             <_TwoDogGdManifestPath>$(_TwoDogGdScriptOutDir)inputs.txt</_TwoDogGdManifestPath>

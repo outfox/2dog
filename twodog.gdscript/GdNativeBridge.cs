@@ -8,7 +8,7 @@ namespace twodog.GdScript;
 
 /// <summary>
 /// Cold-path bridge to Godot's native Variant API via the GDExtension interface pointer
-/// published by 2dog's LibGodot host (AppContext["2dog.gdextension.get_proc_address"]).
+/// published by the 2dog host for this copy of GodotSharp.
 /// Covers all ~790 built-in Variant methods, 38 Variant constructors, operators, indexing,
 /// named property/bound-callable access, and Godot-exact stringification with zero fork changes.
 /// </summary>
@@ -48,7 +48,7 @@ public static unsafe class GdNativeBridge
         public int Expected;
     }
 
-    private static volatile bool _initialized;
+    private static volatile nint _initializedFor;
     private static delegate* unmanaged<void*, void*, void**, long, void*, GdExtCallError*, void> _variantCall;
     private static delegate* unmanaged<int, void*, void**, long, void*, GdExtCallError*, void> _variantCallStatic;
     private static delegate* unmanaged<int, void*, void*, void*, byte*, void> _variantEvaluate;
@@ -68,9 +68,9 @@ public static unsafe class GdNativeBridge
 
     private static bool EnsureInitialized()
     {
-        if (_initialized) return _variantCall != null;
-        if (AppContext.GetData("2dog.gdextension.get_proc_address") is not nint ptr || ptr == 0)
-            return false;
+        var ptr = System.Threading.Volatile.Read(ref GdScriptHost.GetProcAddress.Value);
+        if (ptr == 0) return false;
+        if (_initializedFor == ptr) return _variantCall != null;
 
         var getProc = (delegate* unmanaged<nint, nint>)ptr;
         _variantCall = (delegate* unmanaged<void*, void*, void**, long, void*, GdExtCallError*, void>)GetProc(getProc, "variant_call"u8);
@@ -88,7 +88,7 @@ public static unsafe class GdNativeBridge
         _getNativeCallable = (delegate* unmanaged<void*, void*, void*, void>)GetProc(getProc, "gdscript_get_native_callable"u8);
         _getUtility = (delegate* unmanaged<void*, void*, void>)GetProc(getProc, "gdscript_get_utility_callable"u8);
 
-        _initialized = true;
+        _initializedFor = ptr;
         return _variantCall != null;
     }
 

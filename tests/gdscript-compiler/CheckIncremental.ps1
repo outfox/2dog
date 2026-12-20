@@ -27,12 +27,23 @@ function Invoke-ProbeBuild([string]$mode, [string[]]$options = @(), [string]$exp
         return
     }
     if ($LASTEXITCODE) { throw "Build failed. $log" }
+    if ($log -match 'TDGD001') { throw "A closed file was flagged as an implicit lifetime. $log" }
     $sources = Get-Content "$dir/sources.txt"
     if ($sources -notmatch "[\\/]gd[\\/]$mode[\\/]") { throw "Wrong mode for $sources" }
     if ($mode -eq 'contracts' -and ($sources -match 'Compiled\.g\.cs')) { throw 'Compiled code still active' }
 }
 
-'extends Node' | Set-Content "$game/alpha.gd"
+@'
+extends Node
+func vector(x: float) -> Vector3:
+    return Vector3(x, x, x) * x
+func save(path: String):
+    var file = FileAccess.open(path, FileAccess.WRITE)
+    if file == null:
+        return
+    file.store_string("hello")
+    file.close()
+'@ | Set-Content "$game/alpha.gd"
 Invoke-ProbeBuild compile
 $compiled = "$dir/obj/gd/compile"
 if (!(Test-Path "$compiled/Alpha.Compiled.g.cs")) { throw 'Missing compiled script' }
@@ -42,7 +53,8 @@ if ((Get-Item "$compiled/.generated.stamp").LastWriteTimeUtc -ne $stamp) { throw
 Invoke-ProbeBuild contracts
 Invoke-ProbeBuild contracts @('-p:Configuration=Editor')
 Invoke-ProbeBuild contracts @('-p:UsingGodotNETSdk=true')
-Invoke-ProbeBuild compile @('-p:TwoDogPrecision=double') TDGD005
+Invoke-ProbeBuild compile @('-p:TwoDogPrecision=double')
+if (!(Select-String 'using GdReal = System.Double' "$compiled/Alpha.Compiled.g.cs")) { throw 'Double precision ignored' }
 $changedNamespace = @('-p:TwoDogGdScriptNamespace=Changed')
 Invoke-ProbeBuild compile $changedNamespace
 if (!(Select-String 'namespace Changed' "$compiled/Alpha.Contract.g.cs")) { throw 'Namespace change ignored' }

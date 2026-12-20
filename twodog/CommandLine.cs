@@ -6,10 +6,11 @@ namespace twodog.cli;
 
 internal enum Verb
 {
-    /// <summary>No arguments at all: print version info and usage.</summary>
+    /// <summary>No command was supplied.</summary>
     None,
     New,
     Add,
+    Configure,
     Doctor,
     Update,
     Pack,
@@ -60,6 +61,7 @@ internal sealed class ParsedCommand
 
     /// <summary>doctor: what to check, fix, build.</summary>
     public DoctorOptions? Doctor;
+    public ConfigureOptions? Configure;
 
     /// <summary>Never prompt: take the flags and the defaults as given.</summary>
     public bool NoInteractive;
@@ -85,7 +87,7 @@ internal static class CommandLine
 {
     public static ParsedCommand Parse(string[] args)
     {
-        if (args.Length == 0) return new ParsedCommand();
+        if (args.All(a => a is "--plain" or "--accessible" or "--no-color")) return new ParsedCommand();
 
         var (path, consumed) = CliTree.Resolve(args);
         var command = path[^1];
@@ -118,6 +120,11 @@ internal static class CommandLine
                 cmd.Options.RenameTo = result.GetValue(CliTree.Rename);
                 cmd.Options.ProjectPath = result.GetValue(CliTree.ProjectPathArg);
                 ReadScaffoldOptions(result, cmd);
+                break;
+            case Verb.Configure:
+                cmd.Options.ProjectPath = result.GetValue(CliTree.ProjectPathArg);
+                cmd.Options.DryRun = result.GetValue(CliTree.DryRun);
+                cmd.Configure = ConfigureOptions.Read(result);
                 break;
             case Verb.Doctor:
                 cmd.Options.ProjectPath = result.GetValue(CliTree.ProjectPathArg);

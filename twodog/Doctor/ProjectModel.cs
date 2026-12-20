@@ -19,6 +19,8 @@ internal sealed class HostModel
     public XDocument? ClientDoc { get; init; }
 
     public bool IsWebLike => twodog.cli.Hosts.IsWebLike(Kind);
+    public string ScriptsReference => $".2dog-scripts/{Folder}.Scripts.csproj";
+    public string ScriptsPath => Path.Combine(Path.GetDirectoryName(ClientCsprojPath ?? CsprojPath)!, ScriptsReference);
 
     /// <summary>The trimmed value of the first element with that local name, anywhere in the csproj, or null.</summary>
     public string? Property(string name) => Doc is null ? null : MsBuildXml.Property(Doc, name);

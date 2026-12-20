@@ -330,6 +330,7 @@ jobs:
           name: ios-inputs-${{ matrix.precision }}
           path: |
             packages/2dog.engine*.nupkg
+            packages/2dog.gdscript*.nupkg
             packages/2dog.godotsharp*.nupkg
             packages/2dog.tools*.nupkg
             packages/2dog.win-x64*.nupkg
@@ -850,6 +851,7 @@ jobs:
       TWODOG_RELEASE_SUFFIX: ${{ matrix.precision == 'double' && '-double' || '' }}
       # Release hosts are WinExe: a host startup error would otherwise block on a message box until the job times out.
       DOTNET_DISABLE_GUI_ERRORS: '1'
+      TwoDogSmokeGDScript: 'true'
 
     steps:
       # demos/showcase links files to templates/; Git for Windows checks symlinks out as text files by default.
@@ -1224,6 +1226,10 @@ jobs:
               echo "::error::[$label] C# script smoke marker missing (SpinningCube did not bind)"
               fail=1
             fi
+            if ! grep -q "2DOG_COMPILED_GDSCRIPT_PASSED" "$log"; then
+              echo "::error::[$label] Compiled GDScript smoke marker missing"
+              fail=1
+            fi
             if ! grep -q "2DOG_GDSCRIPT_LINKER_SMOKE_PASSED" "$log"; then
               echo "::error::[$label] GDScript linker smoke marker missing"
               fail=1
@@ -1271,7 +1277,7 @@ jobs:
           out=demos/showcase/showcase.2dog/bin/${{ env.TWODOG_BUILD_SUBDIR }}Release/net11.0/publish-net11
           dotnet publish demos/showcase/showcase.2dog -c Release -r ${{ matrix.rid }} -p:TwoDogDemoFramework=net11.0 -o "$out"
           "$out/${{ matrix.exe }}" --headless --quit-after 120 -- --2dog-smoke-markers 2>&1 | tee smoke-net11.log
-          for marker in 2DOG_CSHARP_SCRIPT_SMOKE_PASSED 2DOG_GDSCRIPT_LINKER_SMOKE_PASSED 2DOG_GDEXTENSION_SMOKE_PASSED 2DOG_API_SMOKE_PASSED; do
+          for marker in 2DOG_CSHARP_SCRIPT_SMOKE_PASSED 2DOG_GDSCRIPT_LINKER_SMOKE_PASSED 2DOG_COMPILED_GDSCRIPT_PASSED 2DOG_GDEXTENSION_SMOKE_PASSED 2DOG_API_SMOKE_PASSED; do
             grep -q "$marker" smoke-net11.log || { echo "::error::[net11] $marker missing"; exit 1; }
           done
 
@@ -1503,6 +1509,8 @@ jobs:
 
       # Keep the documented from-root publish flow under the root SDK pin.
       - name: Publish showcase.${{ matrix.flavor }}
+        env:
+          TwoDogSmokeGDScript: 'true'
         if: matrix.flavor != 'checks'
         run: dotnet publish demos/showcase/showcase.${{ matrix.flavor }} -c Release -p:RunAOTCompilation=${{ matrix.aot }} -p:TwoDogDemoFramework=${{ matrix.framework }}
 
@@ -1678,7 +1686,7 @@ jobs:
 
           set +e
           timeout 130s node .github/scripts/wait-for-browser-smoke.mjs \
-            http://127.0.0.1:8000/index.html 120000 9222 $EXTRA_ATTR
+            http://127.0.0.1:8000/index.html 120000 9222 data-twodog-compiled=passed $EXTRA_ATTR
           SMOKE_STATUS=$?
           set -e
 
@@ -1745,7 +1753,7 @@ jobs:
           CHROME_PID=$!
 
           set +e
-          timeout 130s node .github/scripts/wait-for-browser-smoke.mjs http://127.0.0.1:8001/index.html 120000 9223
+          timeout 130s node .github/scripts/wait-for-browser-smoke.mjs http://127.0.0.1:8001/index.html 120000 9223 data-twodog-compiled=passed
           SMOKE_STATUS=$?
           set -e
 
@@ -1831,7 +1839,7 @@ jobs:
           CHROME_PID=$!
 
           set +e
-          timeout 130s node .github/scripts/wait-for-browser-smoke.mjs http://127.0.0.1:8000/ 120000 9222
+          timeout 130s node .github/scripts/wait-for-browser-smoke.mjs http://127.0.0.1:8000/ 120000 9222 data-twodog-compiled=passed
           SMOKE_STATUS=$?
           set -e
 
@@ -2423,6 +2431,7 @@ jobs:
 
       - name: Build and inspect APK
         env:
+          TwoDogSmokeGDScript: ${{ matrix.apk.app == 'showcase' && 'true' || 'false' }}
           APK_AOT: ${{ matrix.apk.aot }}
         run: |
           extra=()
@@ -2468,7 +2477,8 @@ jobs:
           emulator-options: -no-snapshot-save -snapshot default_boot -no-window -gpu swangle -noaudio -no-boot-anim -camera-back none
           script: >-
             uv run scripts/test_android_device.py artifacts/android-apk/apk/*-Signed.apk
-            --serial emulator-5554 --package '${{ matrix.apk.package }}' --marker '${{ matrix.apk.marker }}' --timeout 120;
+            --serial emulator-5554 --package '${{ matrix.apk.package }}' --marker '${{ matrix.apk.marker }}'
+            ${{ matrix.apk.app == 'showcase' && '--marker 2DOG_COMPILED_GDSCRIPT_PASSED' || '' }} --timeout 120;
             status=$?; adb -s emulator-5554 logcat -d -b all > artifacts/android-apk/logcat.txt; exit "$status"
 
       - name: Upload emulator diagnostics

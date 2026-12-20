@@ -60,8 +60,7 @@ internal static class CliTree
     public static readonly Option<bool> Accessible = new("--accessible")
     {
         Recursive = true,
-        Description = "Screen-reader friendly: numbered yes/no questions instead of lists, no spinners (also " +
-                      "TWODOG_ACCESSIBLE=1)",
+        Description = "Numbered choices and yes/no prompts without animation (also TWODOG_ACCESSIBLE=1)",
     };
 
     /// <summary>The output options, in help order.</summary>
@@ -98,7 +97,7 @@ internal static class CliTree
         { Description = "Use double precision bindings and natives for the game and all hosts (false selects single precision)" };
 
     public static readonly Option<bool> WebThreads = new("--web-threads")
-        { Description = "Enable experimental multithreading for the Web and Blazor hosts this run creates (requires COOP/COEP headers)" };
+        { Description = "Enable experimental multithreading for Web and Blazor hosts (requires COOP/COEP headers)" };
 
     /// <summary>Parsed as text: a malformed number gets its own message instead of "requires a value".</summary>
     public static readonly Option<string> DotNetVersion = new("--dotnet")
@@ -218,8 +217,11 @@ internal static class CliTree
     // Verbs.
     public static readonly Command New = new("new", "Create a new Godot project with 2dog hosts");
     public static readonly Command Add = new("add", "Add hosts to an existing Godot project");
+    public static readonly Command Configure = new("configure", "Inspect or change settings for a host or the game");
+    public static readonly Option<bool> Reset = new("--reset") { Description = "Remove configure overrides for the selected scope" };
+    public static readonly Option<bool> Show = new("--show") { Description = "Show current settings without editing" };
     public static readonly Command Update = new("update", "Update a project's 2dog packages to this tool's versions");
-    public static readonly Command Doctor = new("doctor", "Check the project and this machine, fix what can be fixed");
+    public static readonly Command Doctor = new("doctor", "Check the project and machine, then offer fixes");
     public static readonly Command Pack = new("pack", "Inspect exported .pck files (no engine needed)");
     public static readonly Command PackList = new("list", "List a .pck's contents by size (no engine needed)");
     public static readonly Command Repl = new("repl", "Attach this terminal to a running REPL host");
@@ -231,7 +233,7 @@ internal static class CliTree
     public static readonly Command ReplClose = new("close", "Close a named REPL session and its worlds");
     public static readonly Command Skill = new("skill", "Install project and live REPL guides for coding agents");
     public static readonly Command VersionCommand = new("version", "Print tool and package versions");
-    public static readonly Command HelpCommand = new("help", "Show help, for one verb when named");
+    public static readonly Command HelpCommand = new("help", "Browse commands and options");
     public static readonly RootCommand Root = new("2dog");
 
     /// <summary>A verb with operations that also does something by itself (2dog repl attaches a terminal).</summary>
@@ -260,6 +262,10 @@ internal static class CliTree
             foreach (var option in new Option[] { DryRun, Force, NoRestore, DoublePrecision, WebThreads, InstallWasmTools, InstallAndroidWorkload })
                 command.Options.Add(option);
         }
+
+        Configure.Arguments.Add(ProjectPathArg);
+        foreach (var option in new Option[] { Show, Reset, DryRun, DoublePrecision, WebThreads }.Concat(HostSettings.All.Select(s => s.Option)))
+            Configure.Options.Add(option);
 
         Update.Arguments.Add(ProjectPathArg);
         foreach (var option in new Option[] { DotNetVersion, DryRun, NoRestore, AllowDirty, To, InstallWasmTools, InstallAndroidWorkload, UpdateWorkloads })
@@ -290,7 +296,7 @@ internal static class CliTree
         Skill.Arguments.Add(ProjectPathArg);
         foreach (var option in new Option[] { SkillSet, SkillClaude, SkillCodex, DryRun }) Skill.Options.Add(option);
 
-        foreach (var command in new[] { New, Add, Doctor, Update, Pack, Repl, Skill, VersionCommand, HelpCommand }) Root.Subcommands.Add(command);
+        foreach (var command in new[] { New, Add, Configure, Doctor, Update, Pack, Repl, Skill, VersionCommand, HelpCommand }) Root.Subcommands.Add(command);
     }
 
     private static Option<string[]> HostOption(HostKind kind)
@@ -321,6 +327,7 @@ internal static class CliTree
     {
         if (command == New) return Verb.New;
         if (command == Add) return Verb.Add;
+        if (command == Configure) return Verb.Configure;
         if (command == Doctor) return Verb.Doctor;
         if (command == Update) return Verb.Update;
         if (command == Pack || command == PackList) return Verb.Pack;
@@ -335,6 +342,7 @@ internal static class CliTree
     {
         Verb.New => New,
         Verb.Add => Add,
+        Verb.Configure => Configure,
         Verb.Doctor => Doctor,
         Verb.Update => Update,
         Verb.Pack => Pack,

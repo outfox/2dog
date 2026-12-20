@@ -2,7 +2,7 @@
 
 The .NET Tool for [2dog](https://2dog.dev), which runs Godot as a library from your own
 .NET entry point. Point it at a Godot project and it adds .NET hosts: desktop, web, WebXR, Avalonia, Qt Quick,
-Blazor, WinForms, WinUI 3, MAUI, Android, a C# REPL, and xUnit, NUnit or gdUnit tests. Then it keeps them healthy with
+Blazor, WinForms, WinUI 3, MAUI, Android, iOS, a C# REPL, and xUnit, NUnit or gdUnit tests. Then it keeps them healthy with
 `2dog doctor` and current with `2dog update`.
 
 Doctor warns about custom or prerelease engine versions and checks them on a
@@ -15,7 +15,7 @@ To reference the engine from your own code, use [`2dog.engine`](https://www.nuge
 
 ## Getting started
 
-With the .NET 10 SDK, run it without installing:
+Run `dnx 2dog` with the .NET 10 SDK to browse commands. To add hosts to an existing game, use `add`.
 
 ```bash
 cd path/to/MyGame        # the folder with project.godot
@@ -53,9 +53,10 @@ Run it again to add more hosts; existing ones are left alone. The
 
 | Command | Effect |
 | --- | --- |
-| `2dog` | Print version info and usage |
+| `2dog` | Pick a command in a terminal, or print a short command list when redirected |
 | `2dog new [Name] [dir]` | Create a new Godot project with 2dog hosts |
 | `2dog add [path]` | Add hosts to an existing Godot project |
+| `2dog configure [path]` | Pick a host, inspect settings with `--show`, change them or `--reset` overrides |
 | `2dog doctor [path]` | Check the project and this machine; `--fix` applies the safe fixes; `--build` / `--log` explain build failures |
 | `2dog update [path]` | Align the project's 2dog packages and Godot.NET.Sdk with this tool, including downgrades |
 | `2dog pack list <file.pck>` | List a `.pck`'s contents by size (no engine involved) |
@@ -67,6 +68,13 @@ Run it again to add more hosts; existing ones are left alone. The
 | `2dog skill [path]` | Install guides for project setup, builds and tests or for working in a live Godot editor or game |
 | `2dog version` | Print the tool and package versions |
 | `2dog help [verb]` | Usage, or the help for one verb |
+
+Run `dnx 2dog configure MyGame.2dog --gdscript il` to compile gameplay scripts. The other
+modes are `contracts` and `native`. Use `--fallback false` for strict compilation.
+`--include-addons`, `--throw-errors` and `--mir-jit` are independent switches.
+Hosts offer `--variant`, `--export-pack`, `--embed-pack`, `--single-file`, `--native-aot`
+or `--wasm-aot` where supported. Precision applies to the whole game. A host reset
+keeps hand-written settings and disconnects the generated scripts project.
 
 ## Options
 

@@ -26,6 +26,7 @@
     </PropertyGroup>
 
     <ItemGroup>
+        <Compile Include="../twodog.engine/GdScriptHost.cs" Link="GdScriptHost.cs" />
         <PackageReference Include="2dog.godotsharp$(TwoDogPackageSuffix)" Version="[$(TwoDogVersion)]" />
     </ItemGroup>
 

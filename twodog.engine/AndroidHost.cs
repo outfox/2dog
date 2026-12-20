@@ -15,7 +15,7 @@ public static class AndroidHost
 
     /// <summary>Registers GodotPlugins and the directory containing the game's extracted assembly.</summary>
     /// <param name="projectAssemblyDirectory">Private app directory containing the game DLL, extracted from APK assets.</param>
-    public static void Register(string projectAssemblyDirectory)
+    public static unsafe void Register(string projectAssemblyDirectory)
     {
         if (!OperatingSystem.IsAndroid())
             throw new PlatformNotSupportedException("AndroidHost requires .NET for Android.");
@@ -32,6 +32,8 @@ public static class AndroidHost
             }
             var module = NativeLibrary.Load("libgodot_android.so", typeof(AndroidHost).Assembly, null);
             NativeEnvironment.SetVariable("GODOT_PROJECT_ASSEMBLY_DIR", directory);
+            var register = (delegate* unmanaged<nint, void>)NativeLibrary.GetExport(module, "libgodot_register_function");
+            register(LibGodot.InitFunction);
             HostedGodotPlugins.Register(module);
             _registeredDirectory = directory;
         }

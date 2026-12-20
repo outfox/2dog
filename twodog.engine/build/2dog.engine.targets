@@ -252,10 +252,10 @@
 
     <!-- A scene-only script may have no IL reference from the publishing host. -->
     <Target Name="TwoDogRootCompiledScripts" AfterTargets="ResolveProjectReferences" BeforeTargets="GetAssemblyAttributes"
-            DependsOnTargets="ResolveProjectReferences">
+            Condition="'@(ProjectReference)' != ''" DependsOnTargets="ResolveProjectReferences">
         <ItemGroup>
             <_TwoDogCompiledScripts Include="@(_ResolvedProjectReferencePaths->WithMetadataValue('TwoDogCompiledScripts','true'))" />
-            <TrimmerRootAssembly Include="@(_TwoDogCompiledScripts->'%(Filename)')" />
+            <TrimmerRootAssembly Include="@(_TwoDogCompiledScripts->'%(Filename)')" RootMode="All" />
             <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute" Condition="'@(_TwoDogCompiledScripts)' != ''">
                 <_Parameter1>TwoDogCompiledScripts</_Parameter1>
                 <_Parameter2>@(_TwoDogCompiledScripts->'%(Filename)', ',')</_Parameter2>
@@ -337,10 +337,10 @@
         </PropertyGroup>
         <MakeDir Directories="$(IntermediateOutputPath)" />
         <ItemGroup>
-            <_TwoDogScriptManifest Include="@(_TwoDogCompiledScripts->'%(TwoDogScriptManifest)')" />
-            <_TwoDogScriptManifest Include="$(_TwoDogGdScriptOutDir)compiled.txt" Condition="'$(_TwoDogGdMode)' == 'compile' And '$(_TwoDogGdScriptEnabled)' == 'true'" />
+            <_TwoDogScriptManifest Include="@(_TwoDogCompiledScripts->'%(TwoDogScriptManifest)')" Condition="'$(TwoDogExportCompiledScripts)' != 'false'" />
+            <_TwoDogScriptManifest Include="$(_TwoDogGdScriptOutDir)compiled.txt" Condition="'$(TwoDogExportCompiledScripts)' != 'false' And '$(_TwoDogGdMode)' == 'compile' And '$(_TwoDogGdScriptEnabled)' == 'true'" />
         </ItemGroup>
-        <Error Condition="!Exists('%(_TwoDogScriptManifest.Identity)')" Text="Missing compiled script manifest %(_TwoDogScriptManifest.Identity). Rebuild the scripts project before export." />
+        <Error Condition="'@(_TwoDogScriptManifest)' != '' And !Exists('%(_TwoDogScriptManifest.Identity)')" Text="Missing compiled script manifest %(_TwoDogScriptManifest.Identity). Rebuild the scripts project before export." />
         <ReadLinesFromFile File="%(_TwoDogScriptManifest.Identity)" Condition="'@(_TwoDogScriptManifest)' != ''">
             <Output TaskParameter="Lines" ItemName="_TwoDogCompiledPaths" />
         </ReadLinesFromFile>

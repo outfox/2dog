@@ -7,29 +7,13 @@ namespace twodog.cli;
 /// <summary>Renders help from <see cref="CliTree"/> in the tool's own style: sections, aligned rows, examples.</summary>
 internal static class Usage
 {
-    private const int Width = 80;
+    private static int Width => Math.Clamp(Out.Console.Profile.Width, 32, 80);
     private const int MaxLabel = 22;
     private const int MaxExampleLabel = 44;
 
-    private const string Preamble =
-        """
-        Sets up .NET host projects for a Godot project: the Godot project
-        directory is the solution root, hosts are nested subfolders the Godot
-        editor ignores (.gdignore). It creates files and edits *.csproj,
-        project.godot, the solution and Directory.Build.props in place; nothing
-        is moved, renamed or deleted, except for two announced opt-ins: the
-        .sln-to-.slnx migration, and the --rename fix for names with spaces.
-        """;
-
-    private const string Interactive =
-        """
-        Without any host option, new and add ask interactively; run add again
-        to add more hosts, including a second host of the same kind.
-        """;
-
     private enum Kind { Plain, Section, Usage }
 
-    private sealed record Line(string Text, Kind Kind = Kind.Plain);
+    private sealed record Line(string Text, Kind Kind = Kind.Plain, string? Label = null);
 
     private sealed record Row(string Label, string Description);
 
@@ -42,6 +26,17 @@ internal static class Usage
         CliTree.VersionOption, CliTree.HelpOption,
     ];
 
+    public static void Overview()
+    {
+        Out.Header();
+        Out.Line("[bold]usage:[/] dnx 2dog <command> [[options]]");
+        Out.Blank();
+        foreach (var command in CliTree.Root.Subcommands.Where(c => !c.Hidden))
+            Out.Line($"  [bold cyan]{command.Name,-11}[/] {Markup.Escape(command.Description ?? "")}");
+        Out.Blank();
+        Out.Plain("Try  dnx 2dog help configure  or  dnx 2dog help  for all options.");
+    }
+
     public static void Print(Verb? verb, bool withHeader = true)
     {
         if (withHeader) Out.Header();
@@ -50,10 +45,13 @@ internal static class Usage
             switch (line.Kind)
             {
                 case Kind.Section:
-                    Out.Line($"[bold]{line.Text}[/]");
+                    Out.Line($"[bold cyan]{Markup.Escape(line.Text)}[/]");
                     break;
                 case Kind.Usage:
                     Out.Line($"[bold]usage:[/]{Markup.Escape(line.Text["usage:".Length..])}");
+                    break;
+                case Kind.Plain when line.Label != null:
+                    Out.Line($"  [bold]{Markup.Escape(line.Label)}[/]{Markup.Escape(line.Text[(2 + line.Label.Length)..])}");
                     break;
                 default:
                     Out.Plain(line.Text);
@@ -76,22 +74,26 @@ internal static class Usage
     {
         yield return new Line("usage: 2dog <verb> [path] [options]", Kind.Usage);
         yield return new Line("");
-        foreach (var line in Paragraph(Preamble)) yield return line;
+        yield return new Line("Run dnx 2dog for the menu or dnx 2dog help <verb> for one command.");
         yield return new Line("");
         yield return new Line("verbs", Kind.Section);
         foreach (var line in Rows(VerbRows())) yield return line;
         yield return new Line("");
-        foreach (var line in Paragraph(Interactive)) yield return line;
+        yield return new Line("examples", Kind.Section);
+        foreach (var line in Rows(Examples(null), MaxExampleLabel)) yield return line;
         yield return new Line("");
-        yield return new Line("hosts", Kind.Section);
+        yield return new Line("hosts for new and add", Kind.Section);
         foreach (var line in Rows(HostRows())) yield return line;
         yield return new Line("");
         yield return new Line("options", Kind.Section);
         foreach (var line in Rows(GeneralOptions.Select(OptionRow))) yield return line;
         yield return new Line("");
-        yield return new Line("doctor, update", Kind.Section);
-        foreach (var line in Rows(VerbOnlyOptions.Select(OptionRow))) yield return line;
-        yield return new Line("");
+        foreach (var command in new[] { CliTree.Configure, CliTree.Doctor, CliTree.Update })
+        {
+            yield return new Line(command.Name, Kind.Section);
+            foreach (var line in Rows(command.Options.Where(o => !o.Hidden && !GeneralOptions.Contains(o)).Select(OptionRow))) yield return line;
+            yield return new Line("");
+        }
         yield return new Line("repl", Kind.Section);
         foreach (var line in Rows(ReplOptions.Select(OptionRow))) yield return line;
         yield return new Line("");
@@ -100,16 +102,7 @@ internal static class Usage
         yield return new Line("");
         yield return new Line("output", Kind.Section);
         foreach (var line in Rows(CliTree.OutputOptions.Select(OptionRow))) yield return line;
-        yield return new Line("");
-        yield return new Line("examples", Kind.Section);
-        foreach (var line in Rows(Examples(null), MaxExampleLabel)) yield return line;
     }
-
-    /// <summary>Options of the doctor and update verbs, for the general help's own section.</summary>
-    private static IEnumerable<Option> VerbOnlyOptions =>
-        CliTree.Doctor.Options.Concat(CliTree.Update.Options)
-            .Where(o => !o.Hidden && !GeneralOptions.Contains(o) && !CliTree.OutputOptions.Contains(o))
-            .Distinct();
 
     /// <summary>Options of the repl verb and its operations, for the general help's own section.</summary>
     private static IEnumerable<Option> ReplOptions =>
@@ -130,6 +123,14 @@ internal static class Usage
         yield return new Line("");
         foreach (var line in Wrap($"{leaf.Description}. {Prose(verb)}".TrimEnd(), Width))
             yield return new Line(line);
+
+        var examples = Examples(verb).ToList();
+        if (examples.Count > 0)
+        {
+            yield return new Line("");
+            yield return new Line("examples", Kind.Section);
+            foreach (var line in Rows(examples, MaxExampleLabel)) yield return line;
+        }
 
         if (operations.Count > 0)
         {
@@ -159,14 +160,6 @@ internal static class Usage
         yield return new Line("");
         yield return new Line("output", Kind.Section);
         foreach (var line in Rows(CliTree.OutputOptions.Select(OptionRow))) yield return line;
-
-        var examples = Examples(verb).ToList();
-        if (examples.Count > 0)
-        {
-            yield return new Line("");
-            yield return new Line("examples", Kind.Section);
-            foreach (var line in Rows(examples, MaxExampleLabel)) yield return line;
-        }
     }
 
     private static string Prose(Verb verb) => verb switch
@@ -177,6 +170,7 @@ internal static class Usage
         Verb.Add => "The path defaults to the current directory. Run it again to add more hosts, including a " +
                     "second host of the same kind. Host flags skip the project wizard; on terminals missing " +
                     "workloads (wasm-tools, android) can still be offered. -y runs unattended. Existing files are never overwritten without --force.",
+        Verb.Configure => "Pass a host folder or .csproj, or pick one from the menu. Use --show to inspect settings. Pass false to turn off a switch. Precision applies to every host.",
         Verb.Doctor => "Static checks by default (fast, works offline): the machine, the layout, every csproj, the " +
                        "solution, versions, export presets, project.godot. Safe fixes apply under --fix, announced " +
                        "ones under --fix-all; interactively it asks. Exit code 3 while findings remain. --build " +
@@ -242,15 +236,10 @@ internal static class Usage
         {
             null =>
             [
-                ("2dog add", "interactive, here"),
-                ("2dog new MyGame", "interactive host choice, new project"),
-                ("2dog new MyGame --generic --xunit", ""),
-                ("2dog add --generic MyGame.server", ""),
-                ("2dog add path/to/project --no-web", ""),
-                ("2dog doctor", "check the project; offers fixes"),
-                ("2dog update", "packages to this tool's versions"),
-                ("2dog pack list dist/MyGame.web/godot.pck", ""),
-                ("2dog repl exec -s agent 'ls'", "code in a running REPL host"),
+                ("dnx 2dog new MyGame", "create a project"),
+                ("dnx 2dog add --web --dry-run", "preview a Web host"),
+                ("dnx 2dog configure MyGame.2dog", "edit a desktop host"),
+                ("dnx 2dog doctor", "check the project"),
             ],
             Verb.New =>
             [
@@ -264,6 +253,13 @@ internal static class Usage
                 ("2dog add --generic MyGame.server", "a second generic host, named"),
                 ("2dog add path/to/project --no-web", ""),
                 ("2dog add --rename MyGame", "fix a spaced .NET name first"),
+            ],
+            Verb.Configure =>
+            [
+                ("2dog configure", "pick a host"),
+                ("2dog configure MyGame.2dog --show", "inspect settings"),
+                ("2dog configure MyGame.2dog --gdscript il", "enable compilation"),
+                ("2dog configure MyGame.web --reset", "inherit defaults"),
             ],
             Verb.Doctor =>
             [
@@ -307,25 +303,22 @@ internal static class Usage
     private static IEnumerable<Line> Rows(IEnumerable<Row> rows, int maxLabel = MaxLabel)
     {
         var list = rows.ToList();
-        var labelWidth = Math.Min(maxLabel, list.Max(r => r.Label.Length));
+        var labelWidth = Math.Min(Math.Min(maxLabel, Width / 2), list.Max(r => r.Label.Length));
         var indent = new string(' ', labelWidth + 4);
         foreach (var row in list)
         {
-            var wrapped = Wrap(row.Description, Width - labelWidth - 4).ToList();
             if (row.Label.Length > labelWidth)
             {
-                yield return new Line($"  {row.Label}");
-                foreach (var line in wrapped.Where(l => l.Length > 0)) yield return new Line(indent + line);
+                yield return new Line($"  {row.Label}", Label: row.Label);
+                foreach (var line in Wrap(row.Description, Width - 4).Where(l => l.Length > 0)) yield return new Line("    " + line);
                 continue;
             }
 
-            yield return new Line($"  {row.Label.PadRight(labelWidth)}  {wrapped[0]}".TrimEnd());
+            var wrapped = Wrap(row.Description, Width - labelWidth - 4).ToList();
+            yield return new Line($"  {row.Label.PadRight(labelWidth)}  {wrapped[0]}".TrimEnd(), Label: row.Label);
             foreach (var line in wrapped.Skip(1)) yield return new Line(indent + line);
         }
     }
-
-    private static IEnumerable<Line> Paragraph(string text) =>
-        text.Split('\n').Select(l => new Line(l.TrimEnd('\r')));
 
     /// <summary>Greedy word wrap; explicit newlines start a new paragraph.</summary>
     internal static IEnumerable<string> Wrap(string text, int width)

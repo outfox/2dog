@@ -389,31 +389,34 @@ public partial class Engine : IDisposable, IAsyncDisposable
         Justification = "Only assemblies explicitly tagged by 2dog.gdscript are registered via ScriptManagerBridge.")]
     internal static void RegisterCompiledGdScriptAssemblies()
     {
+        // All hosts reach this point after GodotSharp installs the matching native callbacks.
+        Volatile.Write(ref GdScriptHost.GetProcAddress.Value, LibGodot.ProcAddress);
         // ScriptManagerBridge replays registered assemblies when the native engine restarts.
-        if (AutoRegisterCompiledGdScript)
+        lock (ExplicitCompiledGdScriptAssemblies)
         {
-            lock (ExplicitCompiledGdScriptAssemblies)
+            if (AutoRegisterCompiledGdScript)
             {
-                if (Assembly.GetEntryAssembly() is { } entry)
-                    foreach (var names in AssemblyMetadata.Values(entry, "TwoDogCompiledScripts"))
+                // Android activities and test hosts may run under a different entry assembly.
+                foreach (var assembly in AppDomain.CurrentDomain.GetAssemblies())
+                {
+                    if (assembly.IsCollectible || assembly.IsDynamic) continue;
+                    foreach (var names in AssemblyMetadata.Values(assembly, "TwoDogCompiledScripts"))
                         foreach (var name in names.Split(',', StringSplitOptions.RemoveEmptyEntries))
                             RegisterCompiledGdScriptAssembly(Assembly.Load(name));
-
-                foreach (var assembly in AppDomain.CurrentDomain.GetAssemblies())
-                    if (!assembly.IsCollectible && AssemblyMetadata.Values(assembly, "2dog.gdscript.compiled").Contains("true"))
+                    if (AssemblyMetadata.Values(assembly, "2dog.gdscript.compiled").Contains("true"))
                         RegisterCompiledGdScriptAssembly(assembly);
-
-                foreach (var assembly in ExplicitCompiledGdScriptAssemblies.ToArray())
-                {
-                    if (RegisteredCompiledAssemblies.Contains(assembly)) continue;
-                    Godot.Bridge.ScriptManagerBridge.LookupScriptsInAssembly(assembly);
-                    RegisteredCompiledAssemblies.Add(assembly);
                 }
+            }
+
+            foreach (var assembly in ExplicitCompiledGdScriptAssemblies.ToArray())
+            {
+                if (RegisteredCompiledAssemblies.Contains(assembly)) continue;
+                Godot.Bridge.ScriptManagerBridge.LookupScriptsInAssembly(assembly);
+                RegisteredCompiledAssemblies.Add(assembly);
             }
         }
 
-        if (_scriptsInitialized && AppContext.GetData("2dog.gdscript.reset") is Action reset)
-            reset();
+        if (_scriptsInitialized) GdScriptHost.Reset.Value?.Invoke();
         _scriptsInitialized = true;
     }
 
@@ -705,7 +708,7 @@ public partial class Engine : IDisposable, IAsyncDisposable
                 Interlocked.Exchange(ref _editorScriptDocs, null)?.Dispose();
                 try
                 {
-                    if (AppContext.GetData("2dog.gdscript.cancel") is Action cancel) cancel();
+                    GdScriptHost.Cancel.Value?.Invoke();
                 }
                 finally
                 {
@@ -721,6 +724,7 @@ public partial class Engine : IDisposable, IAsyncDisposable
             }
             finally
             {
+                Volatile.Write(ref GdScriptHost.GetProcAddress.Value, 0);
                 lock (ProcessSync)
                 {
                     if (_godotInstancePtr == instancePtr) _godotInstancePtr = IntPtr.Zero;
@@ -889,7 +893,7 @@ public partial class Engine : IDisposable, IAsyncDisposable
             fixed (nint* argvPtr = argv)
             {
                 var initCallback = loadMainScene
-                    ? (nint)(delegate* unmanaged<nint, nint, GDExtensionInitialization*, byte>)&LibGodot.InitCallback
+                    ? LibGodot.InitFunction
                     : (nint)(delegate* unmanaged<nint, nint, GDExtensionInitialization*, byte>)&LibGodot.FixtureInitCallback;
                 return LibGodot.libgodot_create_godot_instance(
                     args.Length,

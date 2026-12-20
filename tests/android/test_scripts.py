@@ -155,6 +155,17 @@ class AndroidDeviceScript(unittest.TestCase):
 
         self.run_smoke(Clock(), 2, other_app, arguments=marker)
 
+        both = [*marker, "--marker", "2DOG_COMPILED_GDSCRIPT_PASSED"]
+        self.run_smoke(Clock(), 2, read, arguments=both)
+
+        def compiled(command, options):
+            result = read(command, options)
+            if "logcat" in command:
+                result.stdout += "2DOG_COMPILED_GDSCRIPT_PASSED\n"
+            return result
+
+        self.run_smoke(Clock(), 2, compiled, expected_timeout=False, arguments=both)
+
     def test_empty_marker_is_rejected(self):
         with patch.object(sys, "argv", ["test_android_device.py", "smoke.apk", "--serial", "test-device",
                                        "--marker", ""]), \

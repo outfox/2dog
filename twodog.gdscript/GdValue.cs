@@ -1,3 +1,8 @@
+#if REAL_T_IS_DOUBLE
+using GdReal = System.Double;
+#else
+using GdReal = System.Single;
+#endif
 using System;
 using System.Globalization;
 using System.Runtime.CompilerServices;
@@ -77,9 +82,13 @@ public readonly struct GdValue : IEquatable<GdValue>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static GdValue From(Vector2 v)
     {
+#if REAL_T_IS_DOUBLE
+        return new(GdValueKind.Vector2, BitConverter.DoubleToInt64Bits(v.X), BitConverter.DoubleToInt64Bits(v.Y), null);
+#else
         long packed = ((long)(uint)BitConverter.SingleToInt32Bits((float)v.X)) |
                       ((long)(uint)BitConverter.SingleToInt32Bits((float)v.Y) << 32);
         return new(GdValueKind.Vector2, packed, 0, null);
+#endif
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -92,10 +101,14 @@ public readonly struct GdValue : IEquatable<GdValue>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static GdValue From(Vector3 v)
     {
+#if REAL_T_IS_DOUBLE
+        return new(GdValueKind.Vector3, 0, 0, v);
+#else
         long a = ((long)(uint)BitConverter.SingleToInt32Bits((float)v.X)) |
                  ((long)(uint)BitConverter.SingleToInt32Bits((float)v.Y) << 32);
         long b = (uint)BitConverter.SingleToInt32Bits((float)v.Z);
         return new(GdValueKind.Vector3, a, b, null);
+#endif
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -332,7 +345,11 @@ public readonly struct GdValue : IEquatable<GdValue>
     public Vector2 AsVector2()
     {
         if (Kind == GdValueKind.Vector2)
+#if REAL_T_IS_DOUBLE
+            return new Vector2(BitConverter.Int64BitsToDouble(_a), BitConverter.Int64BitsToDouble(_b));
+#else
             return new Vector2(BitConverter.Int32BitsToSingle((int)(uint)_a), BitConverter.Int32BitsToSingle((int)(uint)(_a >> 32)));
+#endif
         if (Kind == GdValueKind.Vector2I)
         {
             var vi = AsVector2I();
@@ -358,10 +375,14 @@ public readonly struct GdValue : IEquatable<GdValue>
     public Vector3 AsVector3()
     {
         if (Kind == GdValueKind.Vector3)
+#if REAL_T_IS_DOUBLE
+            return (Vector3)_obj!;
+#else
             return new Vector3(
                 BitConverter.Int32BitsToSingle((int)(uint)_a),
                 BitConverter.Int32BitsToSingle((int)(uint)(_a >> 32)),
                 BitConverter.Int32BitsToSingle((int)(uint)_b));
+#endif
         if (Kind == GdValueKind.Vector3I)
         {
             var vi = AsVector3I();
@@ -541,15 +562,15 @@ public readonly struct GdValue : IEquatable<GdValue>
         if (a.Kind == GdValueKind.Vector2 && b.Kind == GdValueKind.Vector2)
             return From(a.AsVector2() * b.AsVector2());
         if (a.Kind == GdValueKind.Vector2 && (b.Kind == GdValueKind.Float || b.Kind == GdValueKind.Int))
-            return From(a.AsVector2() * (float)b.AsDouble());
+            return From(a.AsVector2() * (GdReal)b.AsDouble());
         if ((a.Kind == GdValueKind.Float || a.Kind == GdValueKind.Int) && b.Kind == GdValueKind.Vector2)
-            return From((float)a.AsDouble() * b.AsVector2());
+            return From((GdReal)a.AsDouble() * b.AsVector2());
         if (a.Kind == GdValueKind.Vector3 && b.Kind == GdValueKind.Vector3)
             return From(a.AsVector3() * b.AsVector3());
         if (a.Kind == GdValueKind.Vector3 && (b.Kind == GdValueKind.Float || b.Kind == GdValueKind.Int))
-            return From(a.AsVector3() * (float)b.AsDouble());
+            return From(a.AsVector3() * (GdReal)b.AsDouble());
         if ((a.Kind == GdValueKind.Float || a.Kind == GdValueKind.Int) && b.Kind == GdValueKind.Vector3)
-            return From((float)a.AsDouble() * b.AsVector3());
+            return From((GdReal)a.AsDouble() * b.AsVector3());
         if (a.Kind == GdValueKind.Color && b.Kind == GdValueKind.Color)
             return From(a.AsColor() * b.AsColor());
         if (GdNativeBridge.TryVariantEvaluate(GdNativeBridge.OpMultiply, a, b, out var resNative))
@@ -583,11 +604,11 @@ public readonly struct GdValue : IEquatable<GdValue>
             (b.Kind == GdValueKind.Float || b.Kind == GdValueKind.Int))
             return From(a.AsDouble() / b.AsDouble());
         if (a.Kind == GdValueKind.Vector2 && (b.Kind == GdValueKind.Float || b.Kind == GdValueKind.Int))
-            return From(a.AsVector2() / (float)b.AsDouble());
+            return From(a.AsVector2() / (GdReal)b.AsDouble());
         if (a.Kind == GdValueKind.Vector2 && b.Kind == GdValueKind.Vector2)
             return From(a.AsVector2() / b.AsVector2());
         if (a.Kind == GdValueKind.Vector3 && (b.Kind == GdValueKind.Float || b.Kind == GdValueKind.Int))
-            return From(a.AsVector3() / (float)b.AsDouble());
+            return From(a.AsVector3() / (GdReal)b.AsDouble());
         CheckVectorDivisor(a, b, false);
         if (GdNativeBridge.TryVariantEvaluate(GdNativeBridge.OpDivide, a, b, out var resNative))
             return resNative;

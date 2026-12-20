@@ -135,18 +135,18 @@ public class HostsCoverageTests
 {
     [Theory]
     [InlineData("2dog", ".NET (generic)", "your own Main(), runs the game as a .NET app", "--generic")]
-    [InlineData("editor", "editor", "opens the Godot editor on the project, with your C# docs", "--editor")]
-    [InlineData("web", "web", "WebAssembly host, published as a static bundle", "--web")]
-    [InlineData("webxr", "webxr", "WebAssembly host with the WebXR Layers polyfill for VR", "--webxr")]
+    [InlineData("editor", "Editor", "opens the Godot editor on the project, with your C# docs", "--editor")]
+    [InlineData("web", "Web", "WebAssembly host, published as a static bundle", "--web")]
+    [InlineData("webxr", "WebXR", "WebAssembly host with the WebXR Layers polyfill for VR", "--webxr")]
     [InlineData("xunit", "xUnit", "xUnit project driving a headless engine", "--xunit")]
     [InlineData("nunit", "NUnit", "NUnit project driving a headless engine", "--nunit")]
-    [InlineData("repl", "repl", "interactive C# prompt inside the running game", "--repl")]
-    [InlineData("winforms", "winforms", "game embedded in a WinForms window (Windows-only)", "--winforms")]
-    [InlineData("winui", "winui", "game embedded in a WinUI 3 window (Windows-only)", "--winui")]
-    [InlineData("avalonia", "avalonia", "game embedded in an Avalonia app (cross-platform GUI)", "--avalonia")]
-    [InlineData("qt", "qt", "game embedded in a Qt Quick (QML) app via Qt Bridge for C#", "--qt")]
-    [InlineData("blazor", "blazor", "game embedded in a Blazor Web App page (WebAssembly)", "--blazor")]
-    [InlineData("ios", "ios", "iOS app with Godot's view controller, built on a Mac (experimental)", "--ios")]
+    [InlineData("repl", "REPL", "interactive C# prompt inside the running game", "--repl")]
+    [InlineData("winforms", "WinForms", "game embedded in a WinForms window (Windows-only)", "--winforms")]
+    [InlineData("winui", "WinUI", "game embedded in a WinUI 3 window (Windows-only)", "--winui")]
+    [InlineData("avalonia", "Avalonia", "game embedded in an Avalonia app (cross-platform GUI)", "--avalonia")]
+    [InlineData("qt", "Qt", "game embedded in a Qt Quick (QML) app via Qt Bridge for C#", "--qt")]
+    [InlineData("blazor", "Blazor", "game embedded in a Blazor Web App page (WebAssembly)", "--blazor")]
+    [InlineData("ios", "iOS", "iOS app with Godot's view controller, built on a Mac (experimental)", "--ios")]
     public void HostMetadata_IsComplete(string suffix, string label, string blurb, string flag)
     {
         var kind = HostKinds.Of(suffix);

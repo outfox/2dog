@@ -27,7 +27,7 @@ def expected_packages(*, net11=True, split_web=True):
         "templates", "godotsharp", "godotsharp.editor", "engine", "avalonia", "blazor", "qt", "repl", "gdunit", "xunit", "nunit", "maui", "ios"))}
     native = {"2dog.android"}
     for precision in ("", ".double"):
-        managed.update(f"2dog.{name}{precision}" for name in ("engine", "godotsharp", "godotsharp.editor", "gdunit"))
+        managed.update(f"2dog.{name}{precision}" for name in ("engine", "godotsharp", "godotsharp.editor", "gdscript", "gdunit"))
         native.add(f"2dog.tools{precision}")
         if split_web:
             native.add(f"2dog.browser-wasm.threads{precision}")
@@ -58,6 +58,8 @@ def validate(feed, tag, manifest=None):
     # Previously staged releases have their original package set and immutable checksums.
     split_web = manifest is None or any(name.startswith("2dog.browser-wasm.threads.") for name in manifest["files"])
     managed, native = expected_packages(net11=not tag.startswith("v4.7."), split_web=split_web)
+    if manifest is not None and not any(name.startswith("2dog.gdscript.") for name in manifest["files"]):
+        managed.difference_update({"2dog.gdscript", "2dog.gdscript.double"})
     if missing := (managed | native) - packages.keys():
         raise ValueError(f"Incomplete release: {', '.join(sorted(missing))}")
     if unexpected := packages.keys() - (managed | native):
@@ -122,7 +124,7 @@ def require_passed_run(manifest, repo):
 
 def ios_inputs(feed, tag, repo):
     # Test the immutable staged bytes, including when a failed job is retried after another pack attempt.
-    patterns = ("2dog.engine*.nupkg", "2dog.godotsharp*.nupkg", "2dog.tools*.nupkg", "2dog.win-x64*.nupkg",
+    patterns = ("2dog.engine*.nupkg", "2dog.gdscript*.nupkg", "2dog.godotsharp*.nupkg", "2dog.tools*.nupkg", "2dog.win-x64*.nupkg",
                 "2dog.linux-x64*.nupkg", "2dog.osx-arm64*.nupkg", "2dog.ios*.nupkg", "2dog.maui*.nupkg",
                 "release-manifest.json", "native-build-double.json")
     subprocess.run(["gh", "release", "download", tag, "--repo", repo, "--dir", str(feed),

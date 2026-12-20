@@ -11,13 +11,14 @@ def main():
     parser.add_argument("apk", type=Path)
     parser.add_argument("--serial", required=True)
     parser.add_argument("--package", default="dev.twodog.smoke")
-    parser.add_argument("--marker", default="2DOG_ANDROID_CSHARP_SMOKE_PASSED")
+    parser.add_argument("--marker", action="append", help="Required output marker. Repeat to require each one.")
     parser.add_argument("--timeout", type=int, default=90)
     parser.add_argument("--adb", default="adb")
     args = parser.parse_args()
     if args.timeout <= 0:
         parser.error("--timeout must be greater than zero")
-    if not args.marker:
+    markers = args.marker or ["2DOG_ANDROID_CSHARP_SMOKE_PASSED"]
+    if not all(markers):
         parser.error("--marker must not be empty: any log would contain it")
     adb = [args.adb, "-s", args.serial]
     subprocess.run([*adb, "install", "-r", str(args.apk.resolve())], check=True)
@@ -41,8 +42,8 @@ def main():
                     logs = subprocess.run([*adb, "logcat", "-d", "--pid", pid.split()[0]],
                                           capture_output=True, text=True, check=True,
                                           timeout=min(15, remaining)).stdout
-                    if args.marker in logs:
-                        print(args.marker)
+                    if all(marker in logs for marker in markers):
+                        print(*markers, sep="\n")
                         return
             except subprocess.TimeoutExpired:
                 # An adb read may use up this poll's remaining time budget.

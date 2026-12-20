@@ -84,6 +84,18 @@ public class DoctorCheckTests : IDisposable
         File.WriteAllText(path, text.Replace(from, to));
     }
 
+    [Fact]
+    public void DoctorChecksConfiguredScriptPackagesAgainstGamePrecision()
+    {
+        var dir = Scaffold("--generic");
+        var host = Path.Combine(dir, "Game.2dog");
+        Assert.Equal(0, CliConsole.Run("configure", host, "--gdscript", "il", "--double-precision").ExitCode);
+        Assert.DoesNotContain(Findings(Doctor(dir, "--json").Stdout, "host.gdscript"),
+            f => f.GetProperty("severity").GetString() == "fail");
+        Edit(host, ".2dog-scripts/Game.2dog.Scripts.csproj", "2dog.gdscript$(_ScriptsSuffix)", "2dog.gdscript");
+        Issue(Doctor(dir, "--json").Stdout, "host.gdscript", "fail", false);
+    }
+
     [Theory]
     [InlineData("web", "net10.0", "godot-web-threads")]
     [InlineData("blazor", "net11.0", "godot-web-threads-net11")]

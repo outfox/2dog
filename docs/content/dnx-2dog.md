@@ -6,9 +6,10 @@ tagline: "Choose host flags and preview changes to your project."
 
 # `dnx 2dog`
 
-Run `dnx 2dog add` in the directory containing `project.godot` to choose
-[hosts](/hosts/) for your game. Use `dnx 2dog new MyGame` to start a new
-project. To check a project that won't build, run `dnx 2dog doctor`.
+Run `dnx 2dog` to browse commands or `dnx 2dog new MyGame` to start a game.
+In the directory containing `project.godot`, use `dnx 2dog add` to choose
+[hosts](/hosts/) and [`dnx 2dog configure`](/cli/configure) to change their
+settings. If the project won't build, run `dnx 2dog doctor`.
 
 ![Illus. Moritz Voss: a white anthro dog in a hacker hoodie getting pulled on the leash by their blue robot dog](img/2dog-terminal.png)
 
@@ -47,6 +48,7 @@ During interactive setup, the tool prompts before migrating `.sln` to
 |---------|-------------|
 | [`2dog new`](/cli/new) | Create a Godot project with 2dog hosts |
 | [`2dog add`](/cli/add) | Add hosts to an existing Godot project |
+| [`2dog configure`](/cli/configure) | Inspect, change or reset a host's build settings |
 | [`2dog doctor`](/cli/doctor) | Check the project and machine, apply fixes, explain logs |
 | [`2dog update`](/cli/update) | Align the project's 2dog packages with this tool's versions |
 | [`2dog pack`](/cli/pack) | Inspect exported `.pck` files |
@@ -55,8 +57,13 @@ During interactive setup, the tool prompts before migrating `.sln` to
 | [`2dog version`](/cli/version) | Print tool and package versions |
 | [`2dog help`](/cli/help) | Show usage or help for one verb |
 
-Run `2dog` without a command to see the version and usage. In a terminal,
-`new`, `add` and `doctor` ask about choices you leave open.
+Run `dnx 2dog` to open the command menu. Use the arrow keys and Enter,
+or run `dnx 2dog --accessible` for numbered choices. Choose **help** to browse
+examples and options. Press Ctrl+C to cancel a prompt.
+
+Piping the output or running in CI prints a short command list. For the
+full reference, run `dnx 2dog help`. For one command, try
+`dnx 2dog help configure`.
 
 ### Install missing workloads
 
@@ -148,7 +155,7 @@ command or option, the CLI suggests corrections.
 | `-q, --quiet` | Results and problems only: no header, plan, progress, or next steps |
 | `--plain` | No color, no cursor movement, ASCII markers (also `TERM=dumb`) |
 | `--no-color` | No color; keeps cursor movement (also `NO_COLOR`) |
-| `--accessible` | Numbered yes/no prompts instead of lists, no spinners (also `TWODOG_ACCESSIBLE=1`) |
+| `--accessible` | Numbered choices and yes/no prompts, no spinners (also `TWODOG_ACCESSIBLE=1`) |
 | `-v, --verbose` | Extra diagnostics on stderr: subprocess commands, output, and stack traces |
 
 Reports go to standard output. Diagnostics and progress go to standard

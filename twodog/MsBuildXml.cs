@@ -33,6 +33,24 @@ internal static class MsBuildXml
         return group;
     }
 
+    internal static void RemoveGeneratedGroup(XElement? group, string? comment = null)
+    {
+        if (group == null) return;
+        var indent = "\n    ";
+        if (comment != null && group.PreviousNode is XText { Value: "\n    " } gap &&
+            gap.PreviousNode is XComment note && note.Value.Trim() == comment)
+        {
+            gap.Remove();
+            note.Remove();
+            indent = "    ";
+        }
+        if (group.PreviousNode is XText before && before.Value.EndsWith(indent, StringComparison.Ordinal))
+            before.Value = before.Value[..^indent.Length];
+        if (group.NextNode is XText after && after.Value.StartsWith('\n'))
+            after.Value = after.Value[1..];
+        group.Remove();
+    }
+
     /// <summary>
     /// The document as text. XDocument.ToString would rewrite every newline to the platform's; this writer leaves
     /// them alone, so an LF file stays LF on Windows.

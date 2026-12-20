@@ -33,6 +33,8 @@
         <ProjectReference Include="../../../../twodog.engine/twodog.engine.csproj" Condition="'$(Official)' != 'true'" PrivateAssets="all"/>
         <ProjectReference Include="../../../../twodog.blazor/twodog.blazor.csproj" Condition="'$(Official)' != 'true'"/>
         <ProjectReference Include="../../showcase.csproj" PrivateAssets="all"/>
+        <ProjectReference Include="../../../../tests/gdscript-compiler/ShowcaseScripts/ShowcaseScripts.csproj" PrivateAssets="all"
+                          Condition="'$(TwoDogSmokeGDScript)' == 'true' And '$(Configuration)' != 'Editor'"/>
     </ItemGroup>
     <ItemGroup Condition="'$(Official)' == 'true'">
         <PackageReference Include="2dog.engine$(TwoDogPackageSuffix)" Version="$(TwoDogVersion)" PrivateAssets="all" Publish="true"/>

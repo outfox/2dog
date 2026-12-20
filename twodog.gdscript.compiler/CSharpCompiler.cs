@@ -38,6 +38,7 @@ public sealed class CSharpCompiler
     public IReadOnlyList<string> Diagnostics => _diagnostics;
     public bool Strict { get; init; }
     public bool ThrowErrors { get; init; }
+    public bool DoublePrecision { get; init; }
     public Dictionary<string, string> Fallbacks { get; } = new(StringComparer.Ordinal);
 
     private sealed record CompiledClassInfo(
@@ -339,6 +340,7 @@ public sealed class CSharpCompiler
         sb.AppendLine("using Godot;");
         sb.AppendLine("using Godot.Bridge;");
         sb.AppendLine("using Godot.NativeInterop;");
+        sb.AppendLine(DoublePrecision ? "using GdReal = System.Double;" : "using GdReal = System.Single;");
         sb.AppendLine("using twodog.GdScript;");
         sb.AppendLine();
         sb.AppendLine($"namespace {_ns};");
@@ -574,19 +576,58 @@ public sealed class CSharpCompiler
         var flagged = new HashSet<string>(StringComparer.Ordinal);
         foreach (var fn in s.Functions)
         {
-            foreach (var op in fn.Ops)
+            for (int i = 0; i < fn.Ops.Count; i++)
             {
+                var op = fn.Ops[i];
                 if (op.Op is "call_native_static" or "call_native_static_validated")
                 {
                     var clsName = op.ClassField?.ValueKind == JsonValueKind.String ? op.ClassField.Value.GetString() : null;
+                    if (clsName == "DirAccess" && op.Name != "open") continue;
+                    if (clsName == "FileAccess" && (op.Name?.StartsWith("open", StringComparison.Ordinal) != true ||
+                        HasExplicitClose(fn, i))) continue;
                     if (clsName != null && LifetimeSensitiveNativeTypes.Contains(clsName) && flagged.Add(clsName))
                     {
                         _diagnostics.Add(
-                            $"warning TDGD001: {s.Path}: compiled script uses '{clsName}' under GC lifetime; call close()/flush() explicitly.");
+                            $"warning TDGD001: {s.Path}: {fn.Name} uses '{clsName}' under GC lifetime. Release it explicitly when finished (use close() for files).");
                     }
                 }
             }
         }
+    }
+
+    private static bool HasExplicitClose(GdirFunction fn, int index)
+    {
+        var handle = fn.Ops[index].Target;
+        if (handle == null) return false;
+        bool Same(GdirAddress? address) => address?.Mode == handle.Mode && address.Slot == handle.Slot;
+        // Recognize a straight-line close, optionally protected by an explicit null check.
+        var nullBranch = false;
+        var closedOnNonNull = false;
+        for (int i = index + 1; i < fn.Ops.Count; i++)
+        {
+            var op = fn.Ops[i];
+            if (op.Op == "assign" && Same(op.Source) && op.Target?.Mode == "local" && handle.Mode == "temp")
+                handle = op.Target;
+            else if (op.Op == "if")
+            {
+                var test = fn.Ops[i - 1];
+                if (test.Op != "binary" || !Same(test.Left) || test.Right?.Type?.Builtin != "Nil" ||
+                    test.Operator is not ("==" or "!=") || nullBranch || closedOnNonNull) return false;
+                nullBranch = test.Operator == "==";
+                closedOnNonNull = !nullBranch;
+            }
+            else if (op.Op == "endif")
+            {
+                if (closedOnNonNull) return false;
+                nullBranch = false;
+            }
+            else if (op.Op == "return" && nullBranch) continue;
+            else if (op.Name == "close" && Same(op.Base) && op.Op.StartsWith("call", StringComparison.Ordinal))
+                return !nullBranch;
+            else if (Same(op.Target) || op.Op is "return" or "else" or "await" or "break" or "continue" or "while" or "for")
+                break;
+        }
+        return false;
     }
 
     private void EmitOverrideBridges(StringBuilder sb, CompiledClassInfo info, GdirFunction fn, GdirFunction parent)
@@ -2363,14 +2404,14 @@ public sealed class CSharpCompiler
         if (tgt == "GdValue.Nil") return;
         if (tgtType == "global::Godot.Vector2")
         {
-            if (name == "x") { sb.AppendLine($"{ind}{tgt}.X = (float)({ConvertExpr(val, valType, "double")});"); return; }
-            if (name == "y") { sb.AppendLine($"{ind}{tgt}.Y = (float)({ConvertExpr(val, valType, "double")});"); return; }
+            if (name == "x") { sb.AppendLine($"{ind}{tgt}.X = (GdReal)({ConvertExpr(val, valType, "double")});"); return; }
+            if (name == "y") { sb.AppendLine($"{ind}{tgt}.Y = (GdReal)({ConvertExpr(val, valType, "double")});"); return; }
         }
         if (tgtType == "global::Godot.Vector3")
         {
-            if (name == "x") { sb.AppendLine($"{ind}{tgt}.X = (float)({ConvertExpr(val, valType, "double")});"); return; }
-            if (name == "y") { sb.AppendLine($"{ind}{tgt}.Y = (float)({ConvertExpr(val, valType, "double")});"); return; }
-            if (name == "z") { sb.AppendLine($"{ind}{tgt}.Z = (float)({ConvertExpr(val, valType, "double")});"); return; }
+            if (name == "x") { sb.AppendLine($"{ind}{tgt}.X = (GdReal)({ConvertExpr(val, valType, "double")});"); return; }
+            if (name == "y") { sb.AppendLine($"{ind}{tgt}.Y = (GdReal)({ConvertExpr(val, valType, "double")});"); return; }
+            if (name == "z") { sb.AppendLine($"{ind}{tgt}.Z = (GdReal)({ConvertExpr(val, valType, "double")});"); return; }
         }
         if (tgtType == "global::Godot.Node2D" && KnownNativePropertyMap.TryGetValue(name, out var propName))
         {
@@ -2381,7 +2422,7 @@ public sealed class CSharpCompiler
             }
             if (name is "rotation" or "global_rotation")
             {
-                sb.AppendLine($"{ind}{tgt}.{propName} = (float)({ConvertExpr(val, valType, "double")});");
+                sb.AppendLine($"{ind}{tgt}.{propName} = (GdReal)({ConvertExpr(val, valType, "double")});");
                 return;
             }
             if (name == "visible")
@@ -2437,7 +2478,7 @@ public sealed class CSharpCompiler
                 resultType = "global::Godot.Vector2";
                 if (args.Count == 0) return "global::Godot.Vector2.Zero";
                 if (args.Count == 2)
-                    return $"new global::Godot.Vector2((float)({ConvertExpr(addr(args[0], out var t0), t0, "double")}), (float)({ConvertExpr(addr(args[1], out var t1), t1, "double")}))";
+                    return $"new global::Godot.Vector2((GdReal)({ConvertExpr(addr(args[0], out var t0), t0, "double")}), (GdReal)({ConvertExpr(addr(args[1], out var t1), t1, "double")}))";
                 break;
             case "Vector2i":
                 resultType = "global::Godot.Vector2I";
@@ -2449,7 +2490,7 @@ public sealed class CSharpCompiler
                 resultType = "global::Godot.Vector3";
                 if (args.Count == 0) return "global::Godot.Vector3.Zero";
                 if (args.Count == 3)
-                    return $"new global::Godot.Vector3((float)({ConvertExpr(addr(args[0], out var t0), t0, "double")}), (float)({ConvertExpr(addr(args[1], out var t1), t1, "double")}), (float)({ConvertExpr(addr(args[2], out var t2), t2, "double")}))";
+                    return $"new global::Godot.Vector3((GdReal)({ConvertExpr(addr(args[0], out var t0), t0, "double")}), (GdReal)({ConvertExpr(addr(args[1], out var t1), t1, "double")}), (GdReal)({ConvertExpr(addr(args[2], out var t2), t2, "double")}))";
                 break;
             case "float":
                 resultType = "double";
@@ -2553,12 +2594,12 @@ public sealed class CSharpCompiler
         if (lt == "global::Godot.Vector2" && rNum && opName is "*" or "/")
         {
             resultType = lt;
-            return $"({l} {opName} (float)({ConvertExpr(r, rt, "double")}))";
+            return $"({l} {opName} (GdReal)({ConvertExpr(r, rt, "double")}))";
         }
         if (lNum && rt == "global::Godot.Vector2" && opName == "*")
         {
             resultType = rt;
-            return $"((float)({ConvertExpr(l, lt, "double")}) * {r})";
+            return $"((GdReal)({ConvertExpr(l, lt, "double")}) * {r})";
         }
 
         // Typed string concat & equality.
@@ -2683,7 +2724,7 @@ public sealed class CSharpCompiler
                 var callableExpr = ContractEmitter.BuildSignalCallableExpr("value", sig.Args);
                 sb.AppendLine($"    event {eventType}? {iface}.{cleanCsName}");
                 sb.AppendLine("    {");
-                sb.AppendLine($"        add => GdSignalEvents.Add(this, __sig_{sig.Name}, value, () => {callableExpr});");
+                sb.AppendLine($"        add => GdSignalEvents.Add(this, __sig_{sig.Name}, value, {callableExpr});");
                 sb.AppendLine($"        remove => GdSignalEvents.Remove(this, __sig_{sig.Name}, value);");
                 sb.AppendLine("    }");
             }
@@ -3225,7 +3266,7 @@ public sealed class CSharpCompiler
             case "Vector2":
                 csType = "global::Godot.Vector2";
                 if (cv.Value is { ValueKind: JsonValueKind.Array } v2 && v2.GetArrayLength() == 2)
-                    return $"new global::Godot.Vector2({FormatFloat((float)v2[0].GetDouble())}, {FormatFloat((float)v2[1].GetDouble())})";
+                    return $"new global::Godot.Vector2({FormatReal(v2[0].GetDouble())}, {FormatReal(v2[1].GetDouble())})";
                 return "global::Godot.Vector2.Zero";
             case "Vector2i":
                 csType = "global::Godot.Vector2I";
@@ -3235,7 +3276,7 @@ public sealed class CSharpCompiler
             case "Vector3":
                 csType = "global::Godot.Vector3";
                 if (cv.Value is { ValueKind: JsonValueKind.Array } v3 && v3.GetArrayLength() == 3)
-                    return $"new global::Godot.Vector3({FormatFloat((float)v3[0].GetDouble())}, {FormatFloat((float)v3[1].GetDouble())}, {FormatFloat((float)v3[2].GetDouble())})";
+                    return $"new global::Godot.Vector3({FormatReal(v3[0].GetDouble())}, {FormatReal(v3[1].GetDouble())}, {FormatReal(v3[2].GetDouble())})";
                 return "global::Godot.Vector3.Zero";
             case "Vector3i":
                 csType = "global::Godot.Vector3I";
@@ -3625,6 +3666,7 @@ public sealed class CSharpCompiler
 
     private static string EscapeString(string s) => s.Replace("\\", "\\\\").Replace("\"", "\\\"").Replace("\r", "\\r").Replace("\n", "\\n");
     private static string FormatDouble(double d) => double.IsNaN(d) ? "double.NaN" : double.IsPositiveInfinity(d) ? "double.PositiveInfinity" : double.IsNegativeInfinity(d) ? "double.NegativeInfinity" : d.ToString("R", CultureInfo.InvariantCulture) + (d.ToString("R", CultureInfo.InvariantCulture).Contains('.') || d.ToString("R", CultureInfo.InvariantCulture).Contains('E') ? "" : ".0");
+    private string FormatReal(double d) => DoublePrecision ? FormatDouble(d) : FormatFloat((float)d);
     private static string FormatFloat(float f) => f.ToString("R", CultureInfo.InvariantCulture) + "f";
 
     private delegate string AddrResolver(GdirAddress addr, out string csType);

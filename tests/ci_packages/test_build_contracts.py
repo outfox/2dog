@@ -143,6 +143,9 @@ class ReleaseGateTests(unittest.TestCase):
                 asset = f"{name}.4.8.0.199.nupkg"
                 (root / asset).unlink()
                 del files[asset]
+            for package in root.glob("2dog.gdscript.*.nupkg"):
+                package.unlink()
+                del files[package.name]
             release_packages.validate(root, "v4.8.0.200-beta3", dict(tag="v4.8.0.200-beta3", files=files))
             with self.assertRaisesRegex(ValueError, "Incomplete release"):
                 release_packages.validate(root, "v4.8.0.200-beta3")
@@ -242,6 +245,7 @@ class ReleaseGateTests(unittest.TestCase):
                             self.assertFalse(Path("godot").exists())
                         else:
                             release_packages.ios_inputs(Path("packages"), manifest["tag"], "outfox/2dog")
+                            self.assertEqual(2, len(list(Path("packages").glob("2dog.gdscript.*.nupkg"))))
                             self.assertEqual(b"pinned fork SDK", Path("godot/bin/GodotSharp/Tools/nupkgs/Godot.NET.Sdk.4.8.0-beta.3.nupkg").read_bytes())
                 finally:
                     os.chdir(previous)

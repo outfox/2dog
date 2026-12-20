@@ -24,9 +24,15 @@ For machine-readable output, use [`--json`](/dnx-2dog#output).
 ```text
 2dog :2dog-version:  https://2dog.dev
 
-tool + packages  :2dog-version: ✅  2dog, 2dog.engine, 2dog.avalonia, 2dog.blazor, 2dog.qt, 2dog.maui, 2dog.ios, 2dog.xunit, 2dog.nunit, 2dog.gdunit, 2dog.repl
-native binaries  :natives-version: ✅  2dog.win-x64, 2dog.linux-x64, 2dog.osx-arm64, 2dog.browser-wasm, 2dog.android, 2dog.android-arm64, 2dog.android-x64, 2dog.ios-arm64, 2dog.iossimulator-arm64, 2dog.tools
-GodotSharp       :2dog-version: ✅  2dog.godotsharp, 2dog.godotsharp.editor
+tool + packages  :2dog-version:  ✅
+    2dog, 2dog.engine, 2dog.gdscript, 2dog.avalonia, 2dog.blazor, 2dog.qt,
+    2dog.maui, 2dog.ios, 2dog.xunit, 2dog.nunit, 2dog.gdunit, 2dog.repl
+native binaries  :natives-version:  ✅
+    2dog.win-x64, 2dog.linux-x64, 2dog.osx-arm64, 2dog.browser-wasm,
+    2dog.android, 2dog.android-arm64, 2dog.android-x64, 2dog.ios-arm64,
+    2dog.iossimulator-arm64, 2dog.tools
+GodotSharp       :2dog-version:  ✅
+    2dog.godotsharp, 2dog.godotsharp.editor
 ```
 
 | Mark | Meaning |

@@ -1,17 +1,13 @@
 #!/usr/bin/env node
 
-const [targetUrl, timeoutValue = "120000", portValue = "9222", requiredAttribute] = process.argv.slice(2);
+const [targetUrl, timeoutValue = "120000", portValue = "9222", ...requiredAttributes] = process.argv.slice(2);
 
 if (!targetUrl) {
-    console.error("Usage: wait-for-browser-smoke.mjs <url> [timeout-ms] [debug-port] [attr=value]");
+    console.error("Usage: wait-for-browser-smoke.mjs <url> [timeout-ms] [debug-port] [attr=value ...]");
     process.exit(2);
 }
 
-// Optional extra gate: a documentElement attribute that must hold the given
-// value once the smoke marker appears (e.g. data-twodog-xr-layers=polyfilled).
-const [requiredAttributeName, requiredAttributeValue] = requiredAttribute
-    ? requiredAttribute.split("=", 2)
-    : [null, null];
+const required = requiredAttributes.map(attribute => attribute.split("=", 2));
 
 const timeoutMs = Number.parseInt(timeoutValue, 10);
 const debugPort = Number.parseInt(portValue, 10);
@@ -221,8 +217,8 @@ async function run() {
                 const notice = document.getElementById("status-notice");
                 return {
                     smoke: document.documentElement?.getAttribute("data-twodog-smoke") ?? null,
-                    required: ${JSON.stringify(requiredAttributeName)} === null ? null :
-                        (document.documentElement?.getAttribute(${JSON.stringify(requiredAttributeName)}) ?? null),
+                    required: ${JSON.stringify(required.map(([name]) => name))}
+                        .map(name => document.documentElement?.getAttribute(name) ?? null),
                     readyState: document.readyState,
                     failureNotice: notice?.style.display === "block" ? notice.textContent : "",
                 };
@@ -234,12 +230,13 @@ async function run() {
             }
 
             if (lastState.smoke === "passed") {
-                if (requiredAttributeName && lastState.required !== requiredAttributeValue) {
-                    throw new Error(`The smoke marker passed but ${requiredAttributeName} is ` +
-                        `${JSON.stringify(lastState.required)}, expected ${JSON.stringify(requiredAttributeValue)}`);
+                for (const [index, [name, expected]] of required.entries()) {
+                    if (lastState.required[index] !== expected) {
+                        throw new Error(`The smoke marker passed but ${name} is ` +
+                            `${JSON.stringify(lastState.required[index])}, expected ${JSON.stringify(expected)}`);
+                    }
                 }
-                console.log(`Browser reported data-twodog-smoke=passed${
-                    requiredAttributeName ? ` and ${requiredAttributeName}=${requiredAttributeValue}` : ""}`);
+                console.log(["Browser reported data-twodog-smoke=passed", ...requiredAttributes].join(" and "));
                 return;
             }
 

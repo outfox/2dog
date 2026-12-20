@@ -108,7 +108,7 @@ internal static class Out
         // Redirected output never wraps (Console.WriteLine parity: piped and
         // captured lines stay grep- and assert-able in one piece).
         public int Width => IsTerminal ? Safe(() => System.Console.BufferWidth, 80) : 4096;
-        public int Height => IsTerminal ? Safe(() => System.Console.BufferHeight, 24) : 4096;
+        public int Height => IsTerminal ? Safe(() => System.Console.WindowHeight, 24) : 4096;
 
         public void SetEncoding(System.Text.Encoding encoding) { /* UTF-8 is forced in Main */ }
 
@@ -244,7 +244,7 @@ internal static class Out
     /// </summary>
     public static T Status<T>(string label, Func<T> work)
     {
-        if (Mode.Animate)
+        if (Mode.Animate && Error.Profile.Capabilities.Ansi)
         {
             TerminalDirty = true;
             return Error.Status().Start(Markup.Escape(label), _ => work());
@@ -274,7 +274,7 @@ internal static class Out
     public static void Plan(IReadOnlyList<ActionReport> plan)
     {
         Rule("plan");
-        Info($"[bold]{plan.Count}[/] action(s): {Markup.Escape(PlanSummary(plan))}");
+        Info($"[bold]{DoctorRenderer.Plural(plan.Count, "change")}[/]  {Markup.Escape(PlanSummary(plan))}");
         foreach (var action in plan)
             Info($"  [grey]-[/] {Markup.Escape(action.Description)}");
         Blank();
@@ -305,8 +305,7 @@ internal static class Out
     {
         if (!Narrating) return;
         Blank();
-        Rule("done");
-        Info("[green]Done.[/] Next steps:");
+        Rule("next steps");
 
         // The cd line stays outside the grid: a long path would stretch the
         // command column and push every comment to the far right.
@@ -324,8 +323,6 @@ internal static class Out
     public static void VersionTable(IReadOnlyList<(string Label, string Version, VersionMark? Mark, string Packages)> rows)
     {
         if (Mode.Json) return;
-        var grid = new Grid().AddColumn().AddColumn(new GridColumn().PadLeft(2))
-            .AddColumn(new GridColumn().PadLeft(1)).AddColumn(new GridColumn().PadLeft(2));
         foreach (var (label, version, mark, packages) in rows)
         {
             var glyph = mark switch
@@ -334,10 +331,9 @@ internal static class Out
                 VersionMark.Outdated => Glyph("🔄", "[yellow]new[/]"),
                 _ => "",
             };
-            grid.AddRow($"[grey]{Markup.Escape(label)}[/]", $"[bold]{Markup.Escape(version)}[/]",
-                glyph, $"[grey]{Markup.Escape(packages)}[/]");
+            Line($"[bold]{Markup.Escape(label),-16}[/] {Markup.Escape(version)}  {glyph}".TrimEnd());
+            foreach (var line in Usage.Wrap(packages, Math.Clamp(Console.Profile.Width - 4, 28, 76)))
+                Line($"    [grey]{Markup.Escape(line)}[/]");
         }
-
-        Console.Write(grid);
     }
 }
