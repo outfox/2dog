@@ -353,7 +353,8 @@ public sealed class CSharpCompiler
         if (info.ContractInterfaceName != null)
             interfaces.Add(info.ContractInterfaceName);
 
-        sb.AppendLine($"public partial class {info.CsClassName} : {info.BaseCsType}, {string.Join(", ", interfaces)}");
+        var classId = info.CsClassName.All(char.IsAsciiLetterLower) ? "@" + info.CsClassName : info.CsClassName;
+        sb.AppendLine($"public partial class {classId} : {info.BaseCsType}, {string.Join(", ", interfaces)}");
         sb.AppendLine("{");
 
         if (info.ContractInterfaceName != null)
@@ -1352,7 +1353,7 @@ public sealed class CSharpCompiler
                         {
                             var sv = FindStaticVarInHierarchy(tgtCls, op.Name, out var svOwner);
                             if (sv != null && svOwner != null)
-                                sb.AppendLine($"{Ind()}{WriteStatic(svOwner, op.Name, ConvertExpr(val, vt, MapCsType(sv.Type)))};");
+                                EmitStaticWrite(sb, Ind(), svOwner, sv, val, vt);
                         }
                         else
                         {
@@ -2234,6 +2235,14 @@ public sealed class CSharpCompiler
         owner.Script.Functions.Any(f => f.IsStatic && f.Name == $"@{name}_setter")
             ? $"{owner.CsClassName}._{name}_setter({value})" : $"{owner.CsClassName}.@{name} = {value}";
 
+    private void EmitStaticWrite(StringBuilder sb, string ind, CompiledClassInfo owner, GdirStaticVar member, string value, string valueType)
+    {
+        var assignment = valueType == "GdValue"
+            ? $"{owner.CsClassName}.__gd_set_{member.Name}({value})"
+            : WriteStatic(owner, member.Name, ConvertExpr(value, valueType, MapCsType(member.Type)));
+        sb.AppendLine($"{ind}{assignment};");
+    }
+
     private string EmitGetNamedOnClass(CompiledClassInfo? cls, string? nativeCls, string name, out string resultType)
     {
         if (cls != null)
@@ -2437,11 +2446,10 @@ public sealed class CSharpCompiler
             var memInfo = FindMemberInHierarchy(compiled, name);
             if (memInfo != null)
             {
-                var mt = MapCsType(memInfo.Type);
-                if (!string.IsNullOrEmpty(memInfo.Setter))
-                    sb.AppendLine($"{ind}{tgt}.{SanitizeMethodId(memInfo.Setter)}({ConvertExpr(val, valType, mt)});");
+                if (valType == "GdValue")
+                    sb.AppendLine($"{ind}{tgt}.__gd_set_{name}({val});");
                 else
-                    sb.AppendLine($"{ind}{tgt}.@{name} = {ConvertExpr(val, valType, mt)};");
+                    sb.AppendLine($"{ind}{WriteProperty(memInfo, ConvertExpr(val, valType, MapCsType(memInfo.Type)), tgt)};");
                 return;
             }
             if (HasScriptMember(compiled, name, out var mtFallback))
@@ -2452,7 +2460,7 @@ public sealed class CSharpCompiler
             var sv = FindStaticVarInHierarchy(compiled, name, out var svOwner);
             if (sv != null && svOwner != null)
             {
-                sb.AppendLine($"{ind}{svOwner.CsClassName}.@{name} = {ConvertExpr(val, valType, MapCsType(sv.Type))};");
+                EmitStaticWrite(sb, ind, svOwner, sv, val, valType);
                 return;
             }
         }
@@ -2734,8 +2742,54 @@ public sealed class CSharpCompiler
     private static string ReadProperty(GdirMember m) =>
         string.IsNullOrEmpty(m.Getter) ? $"this.@{m.Name}" : $"this.{SanitizeMethodId(m.Getter)}()";
 
-    private static string WriteProperty(GdirMember m, string value) =>
-        string.IsNullOrEmpty(m.Setter) ? $"this.@{m.Name} = {value}" : $"this.{SanitizeMethodId(m.Setter)}({value})";
+    private static string WriteProperty(GdirMember m, string value, string target = "this") =>
+        string.IsNullOrEmpty(m.Setter) ? $"{target}.@{m.Name} = {value}" : $"{target}.{SanitizeMethodId(m.Setter)}({value})";
+
+    // Match GDScriptInstance::set before invoking a user setter, including for GdValue-backed builtins.
+    private void EmitPropertySetter(StringBuilder sb, string name, GdirType? type, string assignment, bool isStatic = false)
+    {
+        sb.AppendLine($"    internal {(isStatic ? "static " : "")}bool __gd_set_{name}(GdValue value)");
+        sb.AppendLine("    {");
+        if (type is { Kind: "builtin" })
+        {
+            var expected = $"Variant.Type.{MapVariantTypeForGdir(type)}";
+            sb.AppendLine($"        if (value.GodotType != {expected} && !GdNativeBridge.TryVariantConstruct({expected}, [value], out value)) return false;");
+            if (type.Elements is { Count: > 0 } elements)
+            {
+                if (type.Builtin == "Array")
+                    EmitElementCheck(sb, elements[0], "");
+                else if (type.Builtin == "Dictionary")
+                {
+                    sb.AppendLine("        if (!GdRuntime.CallBuiltinValue(value, \"is_typed\", []).IsTruthy()) return false;");
+                    EmitElementCheck(sb, elements[0], "key");
+                    EmitElementCheck(sb, elements.ElementAtOrDefault(1), "value");
+                }
+            }
+        }
+        else if (type is { Kind: "native" or "gdscript" })
+        {
+            var test = EmitTypeTest("value", "GdValue", type);
+            if (type.Native == "Resource") test = $"({test} || value.AsClassRef()?.IsCompiledScript == true)";
+            sb.AppendLine($"        if (value.Kind != GdValueKind.Nil && !{test}) return false;");
+        }
+        sb.AppendLine($"        {assignment};");
+        sb.AppendLine("        return true;");
+        sb.AppendLine("    }");
+    }
+
+    private void EmitElementCheck(StringBuilder sb, GdirType? element, string part)
+    {
+        string Metadata(string key) => $"GdRuntime.CallBuiltinValue(value, \"get_typed_{(part == "" ? "" : part + "_")}{key}\", [])";
+        var (variant, cls) = DescribeContainerType(element);
+        // A dictionary can constrain just its keys or just its values.
+        var skip = part == "" ? "" : $"GdRuntime.CallBuiltinValue(value, \"is_typed_{part}\", []).IsTruthy() && ";
+        var test = $"{Metadata("builtin")}.AsLong() != (long)Variant.Type.{variant}";
+        if (element?.ScriptKey != null && _classesByKey.TryGetValue(element.ScriptKey, out var script))
+            test += $" || {Metadata("script")}.AsObject() != {script.CsClassName}.__GdClassRef.Script";
+        else if (cls.Length > 0)
+            test += $" || {Metadata("class_name")}.AsString() != \"{EscapeString(cls)}\" || {Metadata("script")}.AsObject() != null";
+        sb.AppendLine($"        if ({skip}({test})) return false;");
+    }
 
     private void EmitDynamicDispatch(
         StringBuilder sb,
@@ -2812,10 +2866,10 @@ public sealed class CSharpCompiler
 
         sb.AppendLine("    bool IGdDynamicDispatch.TryGdGet(StringName property, out GdValue result)");
         sb.AppendLine("    {");
-        foreach (var (mName, csType, getter, _) in allHierarchyMembers)
+        foreach (var member in allHierarchyMembers)
         {
-            var readExpr = !string.IsNullOrEmpty(getter) ? $"this.{SanitizeMethodId(getter)}()" : $"this.@{mName}";
-            sb.AppendLine($"        if (property == \"{EscapeString(mName)}\") {{ result = {ConvertExpr(readExpr, csType, "GdValue")}; return true; }}");
+            var readExpr = ConvertExpr(ReadProperty(member), MapCsType(member.Type), "GdValue");
+            sb.AppendLine($"        if (property == \"{EscapeString(member.Name)}\") {{ result = {readExpr}; return true; }}");
         }
         foreach (var (sv, svOwner) in allHierarchyStatics)
             sb.AppendLine($"        if (property == \"{EscapeString(sv.Name)}\") {{ result = {ConvertExpr(ReadStatic(svOwner, sv.Name), MapCsType(sv.Type), "GdValue")}; return true; }}");
@@ -2828,18 +2882,17 @@ public sealed class CSharpCompiler
         sb.AppendLine("        result = GdValue.Nil; return false;");
         sb.AppendLine("    }");
 
+        foreach (var (member, csType) in declaredMembers.Values)
+            EmitPropertySetter(sb, member.Name, member.Type, WriteProperty(member, ConvertExpr("value", "GdValue", csType)));
+        foreach (var sv in info.Script.StaticVars)
+            EmitPropertySetter(sb, sv.Name, sv.Type, WriteStatic(info, sv.Name, ConvertExpr("value", "GdValue", MapCsType(sv.Type))), true);
+
         sb.AppendLine("    bool IGdDynamicDispatch.TryGdSet(StringName property, in GdValue value)");
         sb.AppendLine("    {");
-        foreach (var (mName, csType, _, setter) in allHierarchyMembers)
-        {
-            var convVal = ConvertExpr("value", "GdValue", csType);
-            if (!string.IsNullOrEmpty(setter))
-                sb.AppendLine($"        if (property == \"{EscapeString(mName)}\") {{ this.{SanitizeMethodId(setter)}({convVal}); return true; }}");
-            else
-                sb.AppendLine($"        if (property == \"{EscapeString(mName)}\") {{ this.@{mName} = {convVal}; return true; }}");
-        }
+        foreach (var member in allHierarchyMembers)
+            sb.AppendLine($"        if (property == \"{EscapeString(member.Name)}\") return __gd_set_{member.Name}(value);");
         foreach (var (sv, svOwner) in allHierarchyStatics)
-            sb.AppendLine($"        if (property == \"{EscapeString(sv.Name)}\") {{ {WriteStatic(svOwner, sv.Name, ConvertExpr("value", "GdValue", MapCsType(sv.Type)))}; return true; }}");
+            sb.AppendLine($"        if (property == \"{EscapeString(sv.Name)}\") return {svOwner.CsClassName}.__gd_set_{sv.Name}(value);");
         sb.AppendLine("        return false;");
         sb.AppendLine("    }");
     }
@@ -2871,7 +2924,7 @@ public sealed class CSharpCompiler
         sb.AppendLine("        static (StringName name, GdValue value) =>");
         sb.AppendLine("        {");
         foreach (var (sv, svOwner) in allStatics)
-            sb.AppendLine($"            if (name == \"{EscapeString(sv.Name)}\") {{ {WriteStatic(svOwner, sv.Name, ConvertExpr("value", "GdValue", MapCsType(sv.Type)))}; return true; }}");
+            sb.AppendLine($"            if (name == \"{EscapeString(sv.Name)}\") return {svOwner.CsClassName}.__gd_set_{sv.Name}(value);");
         sb.AppendLine("            return false;");
         sb.AppendLine("        },");
         sb.AppendLine("        static (StringName method, ReadOnlySpan<GdValue> a) =>");
@@ -2924,17 +2977,17 @@ public sealed class CSharpCompiler
         return null;
     }
 
-    private List<(string Name, string CsType, string Getter, string Setter)> CollectHierarchyMembers(CompiledClassInfo info)
+    private List<GdirMember> CollectHierarchyMembers(CompiledClassInfo info)
     {
         var seen = new HashSet<string>(StringComparer.Ordinal);
-        var list = new List<(string, string, string, string)>();
+        var list = new List<GdirMember>();
         var cur = info;
         while (cur != null)
         {
             foreach (var m in cur.Script.Members)
             {
                 if (seen.Add(m.Name))
-                    list.Add((m.Name, MapCsType(m.Type), m.Getter, m.Setter));
+                    list.Add(m);
             }
             if (!string.IsNullOrEmpty(cur.Script.BaseScriptKey) && _classesByKey.TryGetValue(cur.Script.BaseScriptKey, out var parent))
                 cur = parent;
@@ -3150,23 +3203,8 @@ public sealed class CSharpCompiler
 
         sb.AppendLine("    protected override bool SetGodotClassPropertyValue(in godot_string_name name, in godot_variant value)");
         sb.AppendLine("    {");
-        foreach (var (mName, (member, csType)) in declaredMembers)
-        {
-            if (IsNativeGodotObjectCsType(csType) || _classesByKey.Values.Any(c => c.CsClassName == csType))
-            {
-                sb.AppendLine($"        if (name == __pn_{mName})");
-                sb.AppendLine("        {");
-                sb.AppendLine("            var obj = VariantUtils.ConvertToGodotObject(value);");
-                if (member.Type is { Extension: true, Native: { } native })
-                    sb.AppendLine($"            if (obj != null && !obj.IsClass(\"{EscapeString(native)}\")) return false;");
-                else if (csType != "global::Godot.GodotObject")
-                    sb.AppendLine($"            if (obj is not null and not {csType}) return false;");
-                sb.AppendLine($"            {WriteProperty(member, $"({csType})obj!")}; return true;");
-                sb.AppendLine("        }");
-            }
-            else
-                sb.AppendLine($"        if (name == __pn_{mName}) {{ {WriteProperty(member, FromNativeVariantExpr("value", csType))}; return true; }}");
-        }
+        foreach (var mName in declaredMembers.Keys)
+            sb.AppendLine($"        if (name == __pn_{mName}) return __gd_set_{mName}(GdValue.FromNativeVariant(value));");
         sb.AppendLine("        return base.SetGodotClassPropertyValue(in name, in value);");
         sb.AppendLine("    }");
 
@@ -3572,9 +3610,9 @@ public sealed class CSharpCompiler
     {
         if (type?.Elements is not { Count: > 0 } elements || csType != $"global::Godot.Collections.{type.Builtin}")
             return DefaultValueExpr(csType);
-        var args = elements.Select(element =>
+        var args = Enumerable.Range(0, type.Builtin == "Dictionary" ? 2 : 1).Select(index =>
         {
-            var (variant, cls) = DescribeContainerType(element);
+            var (variant, cls) = DescribeContainerType(elements.ElementAtOrDefault(index));
             return $"global::Godot.Variant.Type.{variant}, \"{EscapeString(cls)}\"";
         });
         return $"GdRuntime.ConstructTyped{type.Builtin}({string.Join(", ", args)}, [])";

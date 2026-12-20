@@ -6,6 +6,9 @@ class Pt:
 
 static var counter: int = 0
 
+func write_point(point: Pt, value: Variant) -> void:
+	point.x = value
+
 func typed_loop(n: int) -> float:
 	var acc: float = 0.0
 	for i: int in n:

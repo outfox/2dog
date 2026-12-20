@@ -140,6 +140,8 @@ internal static class Program
         var constants = sceneOnly.GetScript().As<Script>().GetScriptConstantMap();
         Check("native script constant map", constants.ContainsKey("MAGIC_NUMBER") && constants["MAGIC_NUMBER"].AsInt64() == 42);
         Check("typed container conditions and Engine singleton", sceneOnly.Call("probe").AsBool());
+        Check("null scene overrides preserve typed camera defaults", sceneOnly.Get("follow_position").AsBool() &&
+            Math.Abs(sceneOnly.Get("angular_smooth_time").AsDouble() - 0.15) < 1e-6);
         var node = scene.GetNode("Player");
         Check("main.tscn Player node is real compiled .NET class", node is GdTest.Compiled.Player, node.GetType().FullName);
         // Check repeated registration only after proving that startup discovered the scene's scripts.
@@ -226,6 +228,11 @@ internal static class Program
         Check("static_counter_test increments and resets",
             compiledBench.static_counter_test() == 1 && compiledBench.static_counter_test() == 2,
             GdTest.Compiled.Bench.counter);
+        Check("static property rejects null", !Bench.__GdClassRef.TrySetNamed("counter", GdValue.Nil) && Bench.counter == 2);
+        using var point = new Bench__Pt();
+        compiledBench.write_point(point, GdValue.From(9L));
+        compiledBench.write_point(point, GdValue.Nil);
+        Check("Variant write to known script property preserves previous value", point.x == 9);
         var derived = new DispatchChild();
         Check("base dispatch preserves widening and defaults", derived.invoke() == 21, derived.invoke());
         derived.Notification(1010);
@@ -247,11 +254,14 @@ internal static class Program
         using var src = LoadInterpretedScript(Path.Combine(gameDir, "parity.gd"));
         var interpreted = src.New().AsGodotObject();
         var compiled = new Parity();
+        VerifyPropertyWrites(interpreted, compiled);
         foreach (var target in new GodotObject[] { interpreted, compiled })
         {
             var api = target.As<GdTest.Compiled.IParity>();
             var calls = new List<long>();
             api.Changed += calls.Add;
+            target.Set("hp", default);
+            Check("invalid property write skips custom setter", calls.Count == 0);
             api.Hp = -2;
             Check("setter and getter via contract", api.Hp == 1 && target.Get("hp").AsInt64() == 1);
             target.Set("hp", 150);
@@ -281,6 +291,46 @@ internal static class Program
 
         VerifyCoroutines(engine, gameDir);
         scene.QueueFree();
+    }
+
+    static void VerifyPropertyWrites(GodotObject interpreted, Parity compiled)
+    {
+        void Compare(string name, Variant input)
+        {
+            interpreted.Set(name, input);
+            compiled.Set(name, input);
+            using var expected = interpreted.Get(name);
+            using var actual = compiled.Get(name);
+            Check($"set {name} from {input.VariantType}", actual.VariantType == expected.VariantType &&
+                GdValue.Eq(GdValue.FromVariant(actual), GdValue.FromVariant(expected)), $"native={expected} IL={actual}");
+        }
+
+        foreach (var name in new[] { "active", "weight", "title", "tag", "location", "offset_3d", "tint", "packed", "samples", "scores", "anything" })
+            Compare(name, default);
+        Compare("active", false);
+        Compare("weight", 4L);
+        Compare("tag", "updated");
+        Compare("offset_3d", new Vector3I(3, 4, 5));
+        Compare("weight", Vector3.One);
+        Compare("samples", new Godot.Collections.Array<long> { 3, 2 });
+        Compare("samples", new Godot.Collections.Array<string> { "wrong element type" });
+        Compare("samples", new Godot.Collections.Array { 9L });
+        Compare("scores", new Godot.Collections.Dictionary<string, long> { ["ok"] = 2L });
+        Compare("scores", new Godot.Collections.Dictionary { ["invalid"] = 2L });
+        Compare("bindings", new Godot.Collections.Dictionary<string, Variant> { ["ok"] = 2L });
+        Compare("bindings", new Godot.Collections.Dictionary<string, long> { ["invalid"] = 3L });
+        using var resource = new Resource();
+        Compare("asset", resource);
+        Compare("asset", compiled);
+        Compare("asset", default);
+        Compare("target_node", compiled);
+        Compare("target_node", 42L);
+        Compare("target_node", resource);
+        Compare("target_node", default);
+        var dynamicTarget = GdValue.From(compiled);
+        GdRuntime.SetNamed(ref dynamicTarget, "weight", GdValue.From(7L));
+        GdRuntime.SetNamed(ref dynamicTarget, "weight", GdValue.Nil);
+        Check("dynamic writes convert valid numbers and reject null", compiled.weight == 7);
     }
 
     static void VerifyCoroutines(Engine engine, string gameDir)

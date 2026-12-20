@@ -5,6 +5,19 @@ const MAX_HP = 100
 signal changed(amount: int)
 
 var samples: Array[int] = [1, 2]
+var scores: Dictionary[String, int] = {"first": 1}
+var bindings: Dictionary[String, Variant] = {"first": 1}
+var active := true
+var weight := 0.15
+var title := "initial"
+var tag := &"initial"
+var location := ^"Start"
+var offset_3d := Vector3(1, 2, 3)
+var tint := Color.RED
+var packed := PackedByteArray([1, 2])
+var target_node: Node3D
+var asset: Resource
+var anything: Variant = 42
 var checks := 0
 @export var hp: int = 0:
 	set(value):

@@ -3,6 +3,8 @@ extends Node
 const Helper = preload("res://addons/interop/helper.gd")
 const MAGIC_NUMBER = 42
 @onready var answer: int = Helper.double_it(21)
+@export var follow_position := true
+@export var angular_smooth_time: float = 0.15
 
 func compiled_marker() -> int:
 	return answer
