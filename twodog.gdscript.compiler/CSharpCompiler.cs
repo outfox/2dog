@@ -441,7 +441,15 @@ public sealed class CSharpCompiler
             sb.AppendLine("    {");
             if (hasOnreadyChain) sb.AppendLine("        __gd_ensure_onready();");
             if (userReady != null) sb.AppendLine("        _ready();");
+            else sb.AppendLine("        base._Ready();");
             sb.AppendLine("    }");
+        }
+
+        var get = userMethods.FirstOrDefault(f => f.Name == "_get" && f.Params.Count == 1);
+        if (get != null)
+        {
+            var key = ConvertExpr("property", "global::Godot.StringName", MapCsType(get.Params[0].Type));
+            sb.AppendLine($"    public override Variant _Get(StringName property) => {ToVariantExpr($"_get({key})", CallResultType(get))};");
         }
 
         var userToString = s.Functions.FirstOrDefault(f => f.Name == "_to_string" && !f.IsStatic && f.Params.Count == 0);
@@ -2851,9 +2859,16 @@ public sealed class CSharpCompiler
         var instMethods = userMethods.Where(f => !f.IsStatic).ToList();
         var staticMethods = userMethods.Where(f => f.IsStatic).ToList();
 
+        // A script with only @onready fields still needs Godot's _ready callback.
+        bool implicitReadyOnly = HasImplicitReadyInHierarchy(info) && instMethods.All(f => f.Name != "_ready");
+        if (implicitReadyOnly)
+            sb.AppendLine("    private static readonly GdCachedName __gd_ready = new(\"_ready\");");
+
         // InvokeGodotClassMethod
         sb.AppendLine("    protected override bool InvokeGodotClassMethod(in godot_string_name method, NativeVariantPtrArgs args, out godot_variant ret)");
         sb.AppendLine("    {");
+        if (implicitReadyOnly)
+            sb.AppendLine("        if (method == __gd_ready.Value) { _Ready(); ret = default; return true; }");
         var seenInst = new HashSet<string>(StringComparer.Ordinal);
         foreach (var fn in instMethods)
         {
@@ -2941,6 +2956,8 @@ public sealed class CSharpCompiler
         // HasGodotClassMethod
         sb.AppendLine("    protected override bool HasGodotClassMethod(in godot_string_name method)");
         sb.AppendLine("    {");
+        if (implicitReadyOnly)
+            sb.AppendLine("        if (method == __gd_ready.Value) return true;");
         seenInst.Clear();
         foreach (var fn in instMethods)
         {
@@ -3155,6 +3172,16 @@ public sealed class CSharpCompiler
                     csType = "GdValue";
                     return $"GdValue.FromClassRef({scriptCls.CsClassName}.__GdClassRef)";
                 }
+                if (cv.Kind == "gdscript" && !string.IsNullOrEmpty(cv.ScriptPath))
+                {
+                    csType = "GdValue";
+                    return $"GdValue.From(global::Godot.ResourceLoader.Load<global::Godot.Script>(\"{EscapeString(cv.ScriptPath)}\"))";
+                }
+                if (cv.Kind == "object" && !string.IsNullOrEmpty(cv.Class))
+                {
+                    csType = "GdValue";
+                    return $"GdRuntime.GetGlobal(\"{EscapeString(cv.Class)}\")";
+                }
                 if (cv.Kind == "native_class")
                 {
                     var nCls = cv.Name ?? cv.Class;
@@ -3327,6 +3354,7 @@ public sealed class CSharpCompiler
         "double" => $"({expr} != 0.0)",
         "string" => $"!string.IsNullOrEmpty({expr})",
         "GdValue" => $"({expr}).IsTruthy()",
+        "global::Godot.Collections.Array" or "global::Godot.Collections.Dictionary" => $"({expr} is {{ Count: > 0 }})",
         _ => $"({expr} != null)",
     };
 

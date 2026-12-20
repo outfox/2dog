@@ -56,17 +56,32 @@ internal static class Program
         int cycles = mode == "bench" ? 1 : 2;
         for (int cycle = 0; cycle < cycles; cycle++)
         {
-            using var engine = new Engine("GdScriptCompilerTest", path: gameDir, args: engineArgs);
-            engine.Start();
-            if (mode is "all" or "verify")
-                RunVerification(engine, gameDir);
-            if (cycle == 0 && mode is "all" or "bench")
-                RunBenchmarks(engine, gameDir, enableJit);
+            Task? exit = null;
+            bool resumed = false;
+            using (var engine = new Engine("GdScriptCompilerTest", path: gameDir, args: engineArgs))
+            {
+                engine.Start();
+                if (mode is "all" or "verify")
+                    RunVerification(engine, gameDir);
+                if (cycle == 0 && mode is "all" or "bench")
+                    RunBenchmarks(engine, gameDir, enableJit);
+                if (mode is "all" or "verify")
+                {
+                    var root = engine.Tree.Root;
+                    var signal = GdValue.From(new Signal(root, Node.SignalName.TreeExiting));
+                    exit = AwaitExit(root, signal);
+                    GdCoroutine.Await(null, signal).OnCompleted(() => resumed = true);
+                }
+            }
+            if (exit != null)
+                Check("shutdown cancels contracts and disconnects static waits before tree exit", exit.IsCanceled && !resumed);
         }
 
         Console.WriteLine($"failures={failures}");
         return failures;
     }
+
+    static async Task AwaitExit(Node root, GdValue signal) => await GdCoroutine.AwaitContract(root, signal);
 
     static void RunVerification(Engine engine, string gameDir)
     {
@@ -76,6 +91,8 @@ internal static class Program
         var sceneOnly = scene.GetNode("SceneOnly");
         Check("scene-only script discovered", sceneOnly.GetType().Assembly.GetName().Name == "Game.Scripts.Compiled"
             && sceneOnly.Call("compiled_marker").AsInt64() == 42);
+        Check("implicit ready calls interpreted addon and exposes _get", sceneOnly.Get("dynamic_answer").AsInt64() == 42);
+        Check("typed container conditions and Engine singleton", sceneOnly.Call("probe").AsBool());
         var node = scene.GetNode("Player");
         Check("main.tscn Player node is real compiled .NET class", node is GdTest.Compiled.Player, node.GetType().FullName);
         // Check repeated registration only after proving that startup discovered the scene's scripts.

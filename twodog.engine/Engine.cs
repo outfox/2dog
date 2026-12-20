@@ -703,7 +703,14 @@ public partial class Engine : IDisposable, IAsyncDisposable
             {
                 Interlocked.Exchange(ref _lifecycleTrace, null)?.Dispose();
                 Interlocked.Exchange(ref _editorScriptDocs, null)?.Dispose();
-                LibGodot.libgodot_destroy_godot_instance(instancePtr);
+                try
+                {
+                    if (AppContext.GetData("2dog.gdscript.cancel") is Action cancel) cancel();
+                }
+                finally
+                {
+                    LibGodot.libgodot_destroy_godot_instance(instancePtr);
+                }
                 Console.WriteLine($"{nameof(Engine)}: Godot instance destroyed.");
             }
             catch (Exception e)

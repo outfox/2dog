@@ -71,9 +71,24 @@ public static class GdCoroutine
 
     public static SignalWait AwaitContract(GodotObject owner, GdValue value) => new(owner, value, true);
 
-    private static readonly ConditionalWeakTable<GodotObject, HashSet<SignalWait>> Pending = new();
+    private static readonly object StaticOwner = new();
+    private static readonly ConditionalWeakTable<object, HashSet<SignalWait>> Pending = new();
 
-    public static void Cancel(GodotObject owner)
+    static GdCoroutine()
+    {
+        if (!typeof(GdCoroutine).Assembly.IsCollectible)
+            AppContext.SetData("2dog.gdscript.cancel", (Action)CancelAll);
+    }
+
+    private static void CancelAll()
+    {
+        // A tween can emit its end signal while the scene tree is being dismantled.
+        foreach (var pair in Pending) CancelOwner(pair.Key);
+    }
+
+    public static void Cancel(GodotObject owner) => CancelOwner(owner);
+
+    private static void CancelOwner(object owner)
     {
         if (!Pending.TryGetValue(owner, out var waits)) return;
         Pending.Remove(owner);
@@ -112,14 +127,14 @@ public static class GdCoroutine
             var error = _signal.Owner.Connect(_signal.Name, _callback, (uint)GodotObject.ConnectFlags.OneShot);
             if (error != Error.Ok)
                 throw new InvalidOperationException($"Unable to await {_signal.Name}: {error}");
-            if (_owner != null) Pending.GetOrCreateValue(_owner).Add(this);
+            Pending.GetOrCreateValue(_owner ?? StaticOwner).Add(this);
         }
 
         private GdValue Resume(ReadOnlySpan<GdValue> args)
         {
             var resume = _resume;
             _resume = null;
-            if (_owner != null && Pending.TryGetValue(_owner, out var waits)) waits.Remove(this);
+            if (Pending.TryGetValue(_owner ?? StaticOwner, out var waits)) waits.Remove(this);
             if (resume == null || (_owner != null && !GodotObject.IsInstanceValid(_owner))) return GdValue.Nil;
             _value = args.Length switch
             {
