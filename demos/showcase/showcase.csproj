@@ -27,6 +27,6 @@
                           Condition="'$(Configuration)' == 'Debug' Or '$(Configuration)' == 'Editor'" />
         <PackageReference Include="2dog.gdscript$(TwoDogPackageSuffix)" Version="$(TwoDogVersion)" />
     </ItemGroup>
-    <!-- The GDExtension probe's native library for this machine's desktop platform (hosts build this project first) -->
-    <Import Project="gdextension/TwoDogProbe.targets"/>
+    <!-- Compiled smoke builds need the probe earlier, during ShowcaseScripts extraction. -->
+    <Import Project="gdextension/TwoDogProbe.targets" Condition="'$(TwoDogSmokeGDScript)' != 'true' Or '$(Configuration)' == 'Editor'"/>
 </Project>
