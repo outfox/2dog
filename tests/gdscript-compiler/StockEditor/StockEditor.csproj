@@ -3,12 +3,13 @@
         <TargetFramework>net10.0</TargetFramework>
         <TwoDogEnableGdScript>true</TwoDogEnableGdScript>
         <TwoDogGdScriptNamespace>StockEditor.Contracts</TwoDogGdScriptNamespace>
+        <TwoDogGdScriptCompilerPath>$(MSBuildProjectDirectory)/../../../twodog.gdscript.compiler/bin/$(TwoDogNativeOutputSubdir)$(Configuration)/net10.0/twodog.gdscript.compiler.dll</TwoDogGdScriptCompilerPath>
         <TickerSource>$(MSBuildProjectDirectory)/../../../demos/showcase/signals/gdscript_ticker.gd</TickerSource>
     </PropertyGroup>
     <ItemGroup>
         <!-- Keep the editor on its own GodotSharp assemblies. -->
         <ProjectReference Include="../../../twodog.gdscript/twodog.gdscript.csproj" ReferenceOutputAssembly="false" />
-        <Reference Include="twodog.gdscript" HintPath="../../../twodog.gdscript/bin/$(Configuration)/net10.0/twodog.gdscript.dll" />
+        <Reference Include="twodog.gdscript" HintPath="../../../twodog.gdscript/bin/$(TwoDogNativeOutputSubdir)$(Configuration)/net10.0/twodog.gdscript.dll" />
         <ProjectReference Include="../../../twodog.gdscript.compiler/twodog.gdscript.compiler.csproj" ReferenceOutputAssembly="false" />
         <TwoDogGdScriptInputs Include="$(TickerSource)" />
         <EmbeddedResource Include="$(TickerSource)" LogicalName="ticker.gd" />

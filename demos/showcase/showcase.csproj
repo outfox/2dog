@@ -25,10 +25,8 @@
         <PackageReference Include="2dog.godotsharp$(TwoDogPackageSuffix)" Version="$(TwoDogVersion)" />
         <PackageReference Include="2dog.godotsharp.editor$(TwoDogPackageSuffix)" Version="$(TwoDogVersion)"
                           Condition="'$(Configuration)' == 'Debug' Or '$(Configuration)' == 'Editor'" />
-        <ProjectReference Include="../../twodog.gdscript/twodog.gdscript.csproj" Condition="'$(Official)' != 'true' And '$(TwoDogSmokeGDScript)' != 'true'" />
-        <PackageReference Include="2dog.gdscript$(TwoDogPackageSuffix)" Version="$(TwoDogVersion)" Condition="'$(Official)' == 'true' Or '$(TwoDogSmokeGDScript)' == 'true'" />
+        <PackageReference Include="2dog.gdscript$(TwoDogPackageSuffix)" Version="$(TwoDogVersion)" />
     </ItemGroup>
     <!-- The GDExtension probe's native library for this machine's desktop platform (hosts build this project first) -->
     <Import Project="gdextension/TwoDogProbe.targets"/>
-    <Import Project="../../twodog.gdscript/build/2dog.gdscript.targets" Condition="'$(Official)' != 'true' And '$(TwoDogSmokeGDScript)' != 'true'" />
 </Project>
