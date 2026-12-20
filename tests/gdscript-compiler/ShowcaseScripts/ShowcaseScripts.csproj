@@ -9,13 +9,12 @@
         <IsPackable>false</IsPackable>
     </PropertyGroup>
     <ItemGroup>
-        <!-- Extraction parses the whole project and needs the game's desktop GDExtension probe. -->
-        <ProjectReference Include="../../../demos/showcase/showcase.csproj" ReferenceOutputAssembly="false" />
         <PackageReference Include="2dog.engine$(TwoDogPackageSuffix)" Version="$(TwoDogVersion)" />
         <PackageReference Include="2dog.gdscript$(TwoDogPackageSuffix)" Version="$(TwoDogVersion)" />
     </ItemGroup>
-    <!-- Keep the signal table and linker probes on the interpreter. -->
-    <Target Name="SelectShowcaseScript" BeforeTargets="_TwoDogGdManifest">
+    <!-- Extraction parses the whole project, including typed calls to the desktop GDExtension. -->
+    <Import Project="../../../demos/showcase/gdextension/TwoDogProbe.targets" />
+    <Target Name="SelectShowcaseScript" BeforeTargets="_TwoDogGdManifest" DependsOnTargets="TwoDogProbeBuildDesktop">
         <ItemGroup>
             <TwoDogGdScriptInputs Remove="@(TwoDogGdScriptInputs)" />
             <TwoDogGdScriptInputs Include="$(GodotProjectDir)/spinning_cube.gd" />
