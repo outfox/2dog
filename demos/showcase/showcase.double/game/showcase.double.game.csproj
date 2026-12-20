@@ -8,6 +8,9 @@
         <TargetFramework>net10.0</TargetFramework>
         <Configurations>Debug;Release;Editor</Configurations>
         <AssemblyName>showcase</AssemblyName>
+        <TwoDogEnableGdScript>true</TwoDogEnableGdScript>
+        <TwoDogGdScriptNamespace>showcase.Scripts</TwoDogGdScriptNamespace>
+        <DefineConstants>$(DefineConstants);TWODOG_GDSCRIPT_CONTRACTS</DefineConstants>
         <RootNamespace>showcase</RootNamespace>
         <EnableDynamicLoading>true</EnableDynamicLoading>
         <IsTrimmable>true</IsTrimmable>
@@ -21,10 +24,13 @@
     <ItemGroup>
         <!-- Share game source and scene paths, but restore and compile a separate precision graph. -->
         <Compile Include="../../*.cs;../../signals/**/*.cs;../../annotations/**/*.cs" />
+        <ProjectReference Include="../../../../twodog.gdscript/twodog.gdscript.csproj" AdditionalProperties="TwoDogPrecision=double" Condition="'$(Official)' != 'true'" />
+        <PackageReference Include="2dog.gdscript.double" Version="$(TwoDogVersion)" Condition="'$(Official)' == 'true'" />
         <PackageReference Include="2dog.godotsharp.double" Version="$(TwoDogVersion)" />
         <PackageReference Include="2dog.godotsharp.editor.double" Version="$(TwoDogVersion)"
                           Condition="'$(Configuration)' == 'Debug' Or '$(Configuration)' == 'Editor'" />
     </ItemGroup>
+    <Import Project="../../../../twodog.gdscript/build/2dog.gdscript.targets" Condition="'$(Official)' != 'true'" />
     <Import Project="../../gdextension/TwoDogProbe.targets" />
     <Import Project="Sdk.targets" Sdk="Godot.NET.Sdk" Version="4.8.0" />
 </Project>

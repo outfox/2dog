@@ -17,7 +17,6 @@
     </ItemGroup>
     <ItemGroup>
         <TrimmerRootAssembly Include="WebGame" />
-        <TrimmerRootAssembly Include="Game.Scripts.Compiled" />
         <TrimmerRootAssembly Include="$(TargetName)" />
     </ItemGroup>
 </Project>

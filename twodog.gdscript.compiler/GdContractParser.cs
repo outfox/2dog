@@ -33,13 +33,13 @@ public static partial class GdContractParser
     [GeneratedRegex(@"\bextends\s+([A-Za-z_][A-Za-z0-9_]*)")]
     private static partial Regex ExtendsRx();
 
-    [GeneratedRegex(@"^\s*signal\s+([A-Za-z_][A-Za-z0-9_]*)\s*(?:\(([^)]*)\))?")]
+    [GeneratedRegex(@"^\s*signal\s+([A-Za-z_][A-Za-z0-9_]*)\s*(?:\((.*)\))?")]
     private static partial Regex SignalRx();
 
     [GeneratedRegex(@"^\s*(?:@export(?:_[a-z_]+)?(?:\([^)]*\))?\s+)*(?:@onready\s+)?var\s+([A-Za-z_][A-Za-z0-9_]*)\s*(?::\s*([A-Za-z_][A-Za-z0-9_,\s\[\]]*))?")]
     private static partial Regex VarRx();
 
-    [GeneratedRegex(@"^\s*(static\s+)?func\s+([A-Za-z_][A-Za-z0-9_]*)\s*\(([^)]*)\)\s*(?:->\s*([A-Za-z_][A-Za-z0-9_,\s\[\]]*))?\s*:")]
+    [GeneratedRegex(@"^\s*(static\s+)?func\s+([A-Za-z_][A-Za-z0-9_]*)\s*\((.*)\)\s*(?:->\s*([A-Za-z_][A-Za-z0-9_,\s\[\]]*))?\s*:")]
     private static partial Regex FuncRx();
 
     [GeneratedRegex(@"^\s*const\s+([A-Za-z_][A-Za-z0-9_]*)\s*(?::\s*([A-Za-z_][A-Za-z0-9_\[\]]*))?\s*:?=\s*(.+)$")]
@@ -128,6 +128,11 @@ public static partial class GdContractParser
             }
 
             var line = StripLineComment(raw).TrimEnd();
+            if (line.StartsWith("func ") || line.StartsWith("static func ") || line.StartsWith("signal "))
+            {
+                while (idx + 1 < lines.Length && HasOpenParameters(line))
+                    line += " " + StripLineComment(lines[++idx]).Trim();
+            }
             if (line.Length == 0)
                 continue;
 
@@ -177,7 +182,7 @@ public static partial class GdContractParser
                         bodyBuilder.Append(nextLine).Append('\n');
                     }
                 }
-                var entries = ParseEnumBody(bodyBuilder.ToString());
+                var entries = ParseEnumBody(bodyBuilder.ToString(), resPath, lineNo);
                 if (string.IsNullOrEmpty(enumGdName))
                 {
                     foreach (var entry in entries)
@@ -232,7 +237,8 @@ public static partial class GdContractParser
                 continue;
             }
 
-            var fm = FuncRx().Match(line);
+            var colon = IndexOfTopLevel(line, ':');
+            var fm = FuncRx().Match(colon < 0 ? line : line[..(colon + 1)]);
             if (fm.Success)
             {
                 var doc = TakeDoc();
@@ -252,7 +258,12 @@ public static partial class GdContractParser
                 pendingDocs.Clear();
         }
 
-        className ??= ToPascalCase(Path.GetFileNameWithoutExtension(resPath));
+        if (className == null)
+        {
+            var stem = Regex.Replace(Path.GetFileNameWithoutExtension(resPath), @"[^a-zA-Z0-9_]", "_");
+            className = ToPascalCase(stem);
+            if (className.Length == 0 || char.IsDigit(className[0])) className = "Script" + className;
+        }
         return new ContractScript(resPath, className, baseType, props, signals, methods, consts, enums, classDoc);
     }
 
@@ -272,11 +283,12 @@ public static partial class GdContractParser
         return line;
     }
 
-    private static List<(string GdName, string CsName, long Value)> ParseEnumBody(string body)
+    private static List<(string GdName, string CsName, long Value)> ParseEnumBody(string body, string path, int line)
     {
         var list = new List<(string, string, long)>();
         long nextVal = 0;
-        foreach (var rawPart in body.Split(',', StringSplitOptions.RemoveEmptyEntries))
+        var values = new Dictionary<string, long>(StringComparer.Ordinal);
+        foreach (var rawPart in SplitTopLevel(body, ','))
         {
             var part = rawPart.Trim();
             if (part.Length == 0) continue;
@@ -286,11 +298,8 @@ public static partial class GdContractParser
             if (eq >= 0)
             {
                 name = part[..eq].Trim();
-                var valStr = part[(eq + 1)..].Trim().Replace("_", "");
-                if (valStr.StartsWith("0x", StringComparison.OrdinalIgnoreCase))
-                    long.TryParse(valStr[2..], NumberStyles.HexNumber, CultureInfo.InvariantCulture, out val);
-                else if (!long.TryParse(valStr, NumberStyles.Integer, CultureInfo.InvariantCulture, out val))
-                    val = nextVal;
+                if (!TryInteger(part[(eq + 1)..], values, out val))
+                    throw new InvalidDataException($"{path}({line},1): error TDGD004: Unsupported enum expression '{part}'.");
             }
             else
             {
@@ -299,11 +308,62 @@ public static partial class GdContractParser
             }
             if (name.Length > 0 && (char.IsLetter(name[0]) || name[0] == '_'))
             {
+                values[name] = val;
                 list.Add((name, ToPascalCase(name), val));
                 nextVal = val + 1;
             }
         }
         return list;
+    }
+
+    private static bool HasOpenParameters(string line)
+    {
+        var open = line.IndexOf('(');
+        return open >= 0 && IndexOfTopLevel(line[(open + 1)..], ')') < 0;
+    }
+
+    private static bool TryInteger(string expression, Dictionary<string, long> values, out long value)
+    {
+        var text = expression.Trim();
+        if (values.TryGetValue(text, out value)) return true;
+        // Split at the rightmost operator of the lowest precedence (left associativity).
+        foreach (var level in new[] { "|", "^", "&", "<>", "+-", "*" })
+        {
+            int depth = 0;
+            for (int i = text.Length - 1; i > 0; i--)
+            {
+                if (text[i] == ')') depth++;
+                if (text[i] == '(') depth--;
+                if (depth != 0 || !level.Contains(text[i])) continue;
+                if (text[i] is '+' or '-')
+                {
+                    var left = text.AsSpan(0, i).TrimEnd();
+                    if (left.IsEmpty || "|^&<>+-*".Contains(left[^1])) continue;
+                }
+                var op = text[i].ToString();
+                if (level == "<>")
+                {
+                    if (i == 1 || text[i - 1] != text[i]) return false;
+                    op += text[--i];
+                }
+                if (!TryInteger(text[..i], values, out var a) ||
+                    !TryInteger(text[(i + op.Length)..], values, out var b)) return false;
+                value = op switch
+                {
+                    "|" => a | b, "^" => a ^ b, "&" => a & b,
+                    "<<" => a << (int)b, ">>" => a >> (int)b,
+                    "+" => a + b, "-" => a - b, _ => a * b,
+                };
+                return true;
+            }
+        }
+        if (text.StartsWith('(') && text.EndsWith(')')) return TryInteger(text[1..^1], values, out value);
+        text = text.Replace("_", "");
+        if (text.StartsWith("0x", StringComparison.OrdinalIgnoreCase))
+            return long.TryParse(text[2..], NumberStyles.HexNumber, CultureInfo.InvariantCulture, out value);
+        if (text.StartsWith("0b", StringComparison.OrdinalIgnoreCase))
+            return long.TryParse(text[2..], NumberStyles.BinaryNumber, CultureInfo.InvariantCulture, out value);
+        return long.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out value);
     }
 
     private static bool TryParseConstLiteral(string explicitType, string rhs, out string csType, out string csLit)
@@ -319,9 +379,12 @@ public static partial class GdContractParser
         if ((rhs.StartsWith('"') && rhs.EndsWith('"') && rhs.Length >= 2) ||
             (rhs.StartsWith('\'') && rhs.EndsWith('\'') && rhs.Length >= 2))
         {
-            var inner = rhs[1..^1].Replace("\\", "\\\\").Replace("\"", "\\\"");
+            var inner = rhs[1..^1];
+            if (inner.Contains(rhs[0]) && !inner.Contains('\\')) return false;
+            try { inner = Regex.Unescape(inner); }
+            catch (ArgumentException) { return false; }
             csType = "string";
-            csLit = $"\"{inner}\"";
+            csLit = System.Text.Json.JsonSerializer.Serialize(inner);
             return true;
         }
         var cleanNum = rhs.Replace("_", "");
@@ -382,7 +445,7 @@ public static partial class GdContractParser
             if (trimmed.Length == 0) continue;
             // Variadic "...args: Array"
             if (trimmed.StartsWith("...", StringComparison.Ordinal))
-                trimmed = trimmed[3..].Trim();
+                continue;
 
             int eq = IndexOfTopLevel(trimmed, '=');
             bool optional = eq >= 0;
@@ -440,9 +503,9 @@ public static partial class GdContractParser
             if (!inSingle && c == '"') { inDouble = !inDouble; continue; }
             if (!inDouble && c == '\'') { inSingle = !inSingle; continue; }
             if (inDouble || inSingle) continue;
+            if (c == target && depth == 0) return i;
             if (c is '(' or '[' or '{') depth++;
             else if (c is ')' or ']' or '}') depth--;
-            else if (c == target && depth == 0) return i;
         }
         return -1;
     }

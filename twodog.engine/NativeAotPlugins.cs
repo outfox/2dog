@@ -86,7 +86,8 @@ internal static unsafe class NativeAotPlugins
 
         foreach (var assembly in AppDomain.CurrentDomain.GetAssemblies())
         {
-            if (assembly.IsDefined(typeof(AssemblyHasScriptsAttribute), inherit: false))
+            if (assembly.IsDefined(typeof(AssemblyHasScriptsAttribute), inherit: false) &&
+                !System.Linq.Enumerable.Contains(AssemblyMetadata.Values(assembly, "2dog.gdscript.compiled"), "true"))
                 ScriptManagerBridge.LookupScriptsInAssembly(assembly);
         }
     }

@@ -3,6 +3,8 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Runtime.CompilerServices;
 using Godot;
+using Godot.NativeInterop;
+using System.Text;
 
 namespace twodog.GdScript;
 
@@ -53,10 +55,11 @@ public sealed class GdCompiledClassRef(
     string className,
     Func<StringName, (bool Found, GdValue Value)> getter,
     Func<StringName, GdValue, bool> setter,
-    Func<StringName, ReadOnlySpan<GdValue>, (bool Found, GdValue Value)> invoker) : IGdClassRef
+    Func<StringName, ReadOnlySpan<GdValue>, (bool Found, GdValue Value)> invoker, string path, string nativeBase, Func<GodotObject?> script) : IGdClassRef
 {
     public string ClassName { get; } = className;
     public bool IsCompiledScript => true;
+    public GodotObject? Script => script();
 
     public bool TryGetNamed(StringName name, out GdValue result)
     {
@@ -69,9 +72,16 @@ public sealed class GdCompiledClassRef(
 
     public GdValue Invoke(StringName method, ReadOnlySpan<GdValue> args)
     {
+        if (method == "get_path") return GdValue.From(path);
+        if (method == "get_class") return GdValue.From("GDScript");
+        if (method == "call" && !args.IsEmpty)
+        {
+            using var name = new StringName(args[0].AsString());
+            return Invoke(name, args[1..]);
+        }
         var (ok, val) = invoker(method, args);
         if (ok) return val;
-        throw new MissingMethodException(ClassName, method.ToString());
+        return GdRuntime.CallNativeStatic(nativeBase, method.ToString(), args);
     }
 }
 
@@ -80,15 +90,15 @@ public sealed class GdCompiledClassRef(
 /// </summary>
 public struct GdCallSite
 {
-    private readonly StringName _method;
-    private Type? _cachedType;
-    private GdDispatchDelegate? _cachedDelegate;
+    private readonly GdCachedName _name;
+    private StringName _method => _name.Value;
+    private sealed record Entry(Type Receiver, GdDispatchDelegate Invoke);
+    private volatile Entry? _cached;
 
     public GdCallSite(string methodName)
     {
-        _method = new StringName(methodName);
-        _cachedType = null;
-        _cachedDelegate = null;
+        _name = new GdCachedName(methodName);
+        _cached = null;
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -101,8 +111,9 @@ public struct GdCallSite
                 throw new InvalidOperationException($"Cannot call method '{_method}' on null.");
 
             var type = obj.GetType();
-            if (ReferenceEquals(type, _cachedType) && _cachedDelegate is not null)
-                return _cachedDelegate(obj, args);
+            var cached = _cached;
+            if (ReferenceEquals(type, cached?.Receiver))
+                return cached.Invoke(obj, args);
 
             return InvokeObjectSlow(obj, type, args);
         }
@@ -121,8 +132,7 @@ public struct GdCallSite
             var del = dispatch.ResolveGdMethod(_method);
             if (del is not null)
             {
-                _cachedType = type;
-                _cachedDelegate = del;
+                _cached = new Entry(type, del);
                 return del(obj, args);
             }
         }
@@ -130,15 +140,83 @@ public struct GdCallSite
         if (args.Length == 0)
             return GdValue.FromVariant(obj.Call(_method));
 
-        var vargs = new Variant[args.Length];
-        for (int i = 0; i < args.Length; i++)
-            vargs[i] = args[i].ToVariant();
-        return GdValue.FromVariant(obj.Call(_method, vargs));
+        return GdRuntime.CallObject(obj, _method, args);
     }
 }
 
 public static class GdRuntime
 {
+    [InlineArray(4)]
+    private struct ShortArgs { private Variant _first; }
+
+    internal static GdValue CallObject(GodotObject obj, StringName method, ReadOnlySpan<GdValue> args)
+    {
+        ShortArgs local = default;
+        Span<Variant> values = args.Length <= 4 ? local[..args.Length] : new Variant[args.Length];
+        try
+        {
+            for (int i = 0; i < args.Length; i++) values[i] = args[i].ToVariant();
+            using var result = obj.Call(method, values);
+            return GdValue.FromVariant(result);
+        }
+        finally
+        {
+            foreach (var value in values) value.Dispose();
+        }
+    }
+
+    private sealed record CallableInfo(string Name, int Count, string? Display);
+    private static readonly ConditionalWeakTable<Delegate, CallableInfo> CallableNames = new();
+
+    public static Callable Describe(Callable callable, string name, int count, string? display = null)
+    {
+        if (callable.Delegate is { } d) CallableNames.AddOrUpdate(d, new(name, count, display));
+        return callable;
+    }
+
+    internal static string? Display(Callable callable) =>
+        callable.Delegate is { } d && CallableNames.TryGetValue(d, out var info) ? info.Display : null;
+
+    public static unsafe Callable Lambda(string name, int count, Func<ReadOnlySpan<GdValue>, GdValue> fn)
+    {
+        static void Invoke(object callback, NativeVariantPtrArgs args, out godot_variant result)
+        {
+            var call = (Func<ReadOnlySpan<GdValue>, GdValue>)callback;
+            result = call(RestArgs(args, 0)).ToNativeVariant();
+        }
+        return Describe(Callable.CreateWithUnsafeTrampoline(fn, &Invoke), name, count);
+    }
+
+    public static GdValue[] RestArgs(NativeVariantPtrArgs args, int start)
+    {
+        if (start >= args.Count) return [];
+        var rest = new GdValue[args.Count - start];
+        for (int i = start; i < args.Count; i++) rest[i - start] = GdValue.FromNativeVariant(args[i]);
+        return rest;
+    }
+
+    public static Godot.Collections.Array RestArray(ReadOnlySpan<GdValue> items)
+    {
+        var rest = new Godot.Collections.Array();
+        foreach (var item in items) rest.Add(item.ToVariant());
+        return rest;
+    }
+
+    public static long StringLength(string s)
+    {
+        int count = 0;
+        foreach (var rune in s.EnumerateRunes()) count++;
+        return count;
+    }
+
+    private static GdValue CallNativeUtility(string name, ReadOnlySpan<GdValue> args)
+    {
+        var callable = GdNativeBridge.UtilityCallable(name);
+        using var call = new StringName("call");
+        if (GdNativeBridge.TryVariantCall(ref callable, call, args, out var result)) return result;
+        throw new InvalidOperationException($"Failed calling utility '{name}' with {args.Length} arguments.");
+    }
+
     /// <summary>
     /// Optional sink for GDScript print/prints/printt/printraw output (used by test harnesses).
     /// When null, output goes to Godot's GD.Print / GD.PrintRaw.
@@ -158,6 +236,7 @@ public static class GdRuntime
 
     public static GdValue CallBuiltinValue(in GdValue receiver, StringName method, ReadOnlySpan<GdValue> args)
     {
+        if (receiver.AsClassRef() is { } cls) return cls.Invoke(method, args);
         string m = method.ToString();
         switch (receiver.Kind)
         {
@@ -229,7 +308,7 @@ public static class GdRuntime
                 switch (m)
                 {
                     case "length":
-                        return GdValue.From((long)s.Length);
+                        return GdValue.From(StringLength(s));
                     case "is_empty":
                         return GdValue.From(s.Length == 0);
                     case "to_upper":
@@ -242,19 +321,6 @@ public static class GdRuntime
                         return GdValue.From(s.EndsWith(args[0].AsString(), StringComparison.Ordinal));
                     case "contains":
                         return GdValue.From(s.Contains(args[0].AsString(), StringComparison.Ordinal));
-                    case "substr":
-                    {
-                        int from = (int)args[0].AsLong();
-                        if (from >= s.Length) return GdValue.From(string.Empty);
-                        if (args.Length > 1)
-                        {
-                            int len = Math.Min((int)args[1].AsLong(), s.Length - from);
-                            return GdValue.From(len <= 0 ? string.Empty : s.Substring(from, len));
-                        }
-                        return GdValue.From(s.Substring(from));
-                    }
-                    case "find":
-                        return GdValue.From((long)s.IndexOf(args[0].AsString(), args.Length > 1 ? (int)args[1].AsLong() : 0, StringComparison.Ordinal));
                 }
                 break;
             }
@@ -301,6 +367,12 @@ public static class GdRuntime
             case GdValueKind.Callable:
             {
                 var cb = receiver.AsCallable();
+                if (cb.Delegate is { } d && CallableNames.TryGetValue(d, out var info))
+                {
+                    if (m == "get_method") return GdValue.From(new StringName(info.Name));
+                    if (m == "get_argument_count") return GdValue.From((long)info.Count);
+                    if (m == "call" && d is Func<ReadOnlySpan<GdValue>, GdValue> invoke) return invoke(args);
+                }
                 if (m == "call")
                 {
                     if (args.Length == 0)
@@ -447,8 +519,10 @@ public static class GdRuntime
                     return cp;
                 var s = source.AsString();
                 int i = (int)index.AsLong();
-                if (i < 0) i += s.Length;
-                return GdValue.From(s[i].ToString());
+                if (i < 0) i += (int)StringLength(s);
+                foreach (var rune in s.EnumerateRunes())
+                    if (i-- == 0) return GdValue.From(rune.ToString());
+                throw new IndexOutOfRangeException();
             }
             case GdValueKind.Object:
                 return GetNamed(source, new StringName(index.AsString()));
@@ -643,7 +717,7 @@ public static class GdRuntime
             case "error_string":
                 return GdValue.From(((Error)args[0].AsLong()).ToString());
             default:
-                throw new NotSupportedException($"Utility function '{name}' is not implemented yet.");
+                return CallNativeUtility(name, args);
         }
     }
 
@@ -671,7 +745,7 @@ public static class GdRuntime
                 {
                     GdValueKind.Array => GdValue.From((long)args[0].AsArray().Count),
                     GdValueKind.Dictionary => GdValue.From((long)args[0].AsDictionary().Count),
-                    GdValueKind.String => GdValue.From((long)args[0].AsString().Length),
+                    GdValueKind.String => GdValue.From(StringLength(args[0].AsString())),
                     _ => GdValue.From(0L),
                 };
             case "load":
@@ -699,12 +773,18 @@ public static class GdRuntime
             case "get_stack":
                 return GdValue.From(new Godot.Collections.Array());
             default:
-                throw new NotSupportedException($"GDScript utility '{name}' is not implemented yet.");
+                return CallNativeUtility(name, args);
         }
     }
 
-    public static Godot.Collections.Array MakeConstArray(params GdValue[] items)
+    public static Godot.Collections.Array MakeConstArray(Variant.Type elementType, string elementClass, params ReadOnlySpan<GdValue> items)
     {
+        if (elementType != Variant.Type.Nil)
+        {
+            var typed = ConstructTypedArray(elementType, elementClass, items);
+            typed.MakeReadOnly();
+            return typed;
+        }
         var arr = new Godot.Collections.Array();
         for (int i = 0; i < items.Length; i++)
             arr.Add(items[i].ToVariant());
@@ -788,6 +868,7 @@ public static class GdRuntime
                 return args.Length switch
                 {
                     0 => GdValue.From(Colors.Black),
+                    1 when args[0].Kind == GdValueKind.Color => args[0],
                     3 => GdValue.From(new Color((float)args[0].AsDouble(), (float)args[1].AsDouble(), (float)args[2].AsDouble())),
                     4 => GdValue.From(new Color((float)args[0].AsDouble(), (float)args[1].AsDouble(), (float)args[2].AsDouble(), (float)args[3].AsDouble())),
                     _ => GdValue.From(Colors.Black),
@@ -819,7 +900,7 @@ public static class GdRuntime
         private readonly GdValue _list;
         private readonly Godot.Collections.Array? _array;
         private readonly Godot.Collections.Array? _dictKeys;
-        private readonly string? _str;
+        private StringRuneEnumerator _runes;
         private readonly GodotObject? _iterObj;
         private readonly Godot.Collections.Array? _iterState;
         private readonly bool _isCustomIter;
@@ -830,10 +911,14 @@ public static class GdRuntime
         private long _index;
         public GdValue Current { get; private set; }
 
-        private static readonly StringName _snIterInit = "_iter_init";
-        private static readonly StringName _snIterNext = "_iter_next";
-        private static readonly StringName _snIterGet = "_iter_get";
-        private static readonly StringName _snSize = "size";
+        private static readonly GdCachedName _snIterInit_cache = new("_iter_init");
+        private static StringName _snIterInit => _snIterInit_cache.Value;
+        private static readonly GdCachedName _snIterNext_cache = new("_iter_next");
+        private static StringName _snIterNext => _snIterNext_cache.Value;
+        private static readonly GdCachedName _snIterGet_cache = new("_iter_get");
+        private static StringName _snIterGet => _snIterGet_cache.Value;
+        private static readonly GdCachedName _snSize_cache = new("size");
+        private static StringName _snSize => _snSize_cache.Value;
 
         public GdListEnumerator(in GdValue list)
         {
@@ -842,7 +927,7 @@ public static class GdRuntime
             Current = GdValue.Nil;
             _array = null;
             _dictKeys = null;
-            _str = null;
+            _runes = default;
             _iterObj = null;
             _iterState = null;
             _isCustomIter = false;
@@ -854,6 +939,9 @@ public static class GdRuntime
                 case GdValueKind.Int:
                     _limit = list.AsLong();
                     break;
+                case GdValueKind.Float:
+                    _limit = (long)Math.Ceiling(list.AsDouble());
+                    break;
                 case GdValueKind.Array:
                     _array = list.AsArray();
                     _limit = _array.Count;
@@ -864,8 +952,8 @@ public static class GdRuntime
                     _limit = _dictKeys.Count;
                     break;
                 case GdValueKind.String:
-                    _str = list.AsString();
-                    _limit = _str.Length;
+                    _runes = list.AsString().EnumerateRunes();
+                    _limit = long.MaxValue;
                     break;
                 case GdValueKind.Object:
                 {
@@ -948,6 +1036,9 @@ public static class GdRuntime
                 case GdValueKind.Int:
                     Current = GdValue.From(next);
                     return true;
+                case GdValueKind.Float:
+                    Current = GdValue.From((double)next);
+                    return true;
                 case GdValueKind.Array:
                     Current = GdValue.FromVariant(_array![(int)next]);
                     return true;
@@ -955,7 +1046,8 @@ public static class GdRuntime
                     Current = GdValue.FromVariant(_dictKeys![(int)next]);
                     return true;
                 case GdValueKind.String:
-                    Current = GdValue.From(_str![(int)next].ToString());
+                    if (!_runes.MoveNext()) return false;
+                    Current = GdValue.From(_runes.Current.ToString());
                     return true;
                 default:
                     return false;
@@ -984,7 +1076,10 @@ public static class GdRuntime
         if (className == "ResourceLoader" && method == "load")
             return GdValue.From(ResourceLoader.Load(args[0].AsString()));
         if (ClassDB.ClassExists(className) && method == "new")
-            return GdValue.FromVariant(ClassDB.Instantiate(className));
+        {
+            using var instance = ClassDB.Instantiate(className);
+            return GdValue.FromVariant(instance);
+        }
         if (ClassDB.ClassExists(className))
         {
             if (args.Length == 0)
@@ -1014,6 +1109,20 @@ public static class GdRuntime
             GdNativeBridge.TryVariantCallStatic(vtype, method, args, out var res))
             return res;
         throw new NotSupportedException($"Builtin static call '{builtinType}.{method}' is not implemented yet.");
+    }
+
+    public static Godot.Collections.Array ScriptArray<[MustBeVariant] T>(ReadOnlySpan<GdValue> elements) where T : GodotObject
+    {
+        var array = (Godot.Collections.Array)new Godot.Collections.Array<T>();
+        foreach (var item in elements) array.Add(item.ToVariant());
+        return array;
+    }
+
+    public static GodotObject? ScriptFor<[MustBeVariant] T>() where T : GodotObject
+    {
+        using var array = ScriptArray<T>([]);
+        using var name = new StringName("get_typed_script");
+        return CallBuiltinValue(GdValue.From(array), name, []).AsObject();
     }
 
     public static Godot.Collections.Array ConstructTypedArray(
@@ -1085,12 +1194,6 @@ public static class GdRuntime
         return baseDict;
     }
 
-    public static Callable MakeNativeStaticCallable(string className, string methodName)
-    {
-        if (methodName == "new" && ClassDB.ClassExists(className))
-            return Callable.From<Variant>(() => ClassDB.Instantiate(className));
-        // Wrap common arities (0..4) using Godot's Variant Callable for static native methods.
-        return Callable.From<Variant, Variant>(a0 =>
-            CallNativeStatic(className, methodName, new GdValue[] { GdValue.FromVariant(a0) }).ToVariant());
-    }
+    public static Callable MakeNativeStaticCallable(string className, string methodName) =>
+        GdNativeBridge.NativeCallable(className, methodName);
 }

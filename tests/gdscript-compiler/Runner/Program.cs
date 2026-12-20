@@ -30,6 +30,16 @@ internal static class Program
     [STAThread]
     static int Main(string[] args)
     {
+        try { return Run(args); }
+        catch (Exception ex)
+        {
+            Console.Error.WriteLine(ex);
+            return 1;
+        }
+    }
+
+    static int Run(string[] args)
+    {
         var mode = args.FirstOrDefault(a => !a.StartsWith("--", StringComparison.Ordinal)) ?? "all";
         var enableJit = args.Contains("--jit", StringComparer.Ordinal);
         var gameDir = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "game"));
@@ -43,16 +53,16 @@ internal static class Program
             ? ["--headless", "--audio-driver", "Dummy", "--jit"]
             : ["--headless", "--audio-driver", "Dummy"];
 
-        using var engine = new Engine(
-            "GdScriptCompilerTest",
-            args: engineArgs);
-        engine.Start();
-
-        if (mode is "all" or "verify")
-            RunVerification(engine, gameDir);
-
-        if (mode is "all" or "bench")
-            RunBenchmarks(engine, gameDir, enableJit);
+        int cycles = mode == "bench" ? 1 : 2;
+        for (int cycle = 0; cycle < cycles; cycle++)
+        {
+            using var engine = new Engine("GdScriptCompilerTest", path: gameDir, args: engineArgs);
+            engine.Start();
+            if (mode is "all" or "verify")
+                RunVerification(engine, gameDir);
+            if (cycle == 0 && mode is "all" or "bench")
+                RunBenchmarks(engine, gameDir, enableJit);
+        }
 
         Console.WriteLine($"failures={failures}");
         return failures;
@@ -63,8 +73,13 @@ internal static class Program
         // 1. Scene attachment via engine C# .gd loader (no throwaway managed ResourceFormatLoader!).
         var scene = GD.Load<PackedScene>("res://main.tscn").Instantiate();
         engine.Tree.Root.AddChild(scene);
+        var sceneOnly = scene.GetNode("SceneOnly");
+        Check("scene-only script discovered", sceneOnly.GetType().Assembly.GetName().Name == "Game.Scripts.Compiled"
+            && sceneOnly.Call("compiled_marker").AsInt64() == 42);
         var node = scene.GetNode("Player");
         Check("main.tscn Player node is real compiled .NET class", node is GdTest.Compiled.Player, node.GetType().FullName);
+        // Check repeated registration only after proving that startup discovered the scene's scripts.
+        Godot.Bridge.ScriptManagerBridge.LookupScriptsInAssembly(node.GetType().Assembly);
 
         if (node is GdTest.Compiled.Player player)
         {
@@ -147,27 +162,73 @@ internal static class Program
         Check("static_counter_test increments and resets",
             compiledBench.static_counter_test() == 1 && compiledBench.static_counter_test() == 2,
             GdTest.Compiled.Bench.counter);
-        GdScriptRuntime.ResetAllStatics();
-        Check("GdScriptRuntime.ResetAllStatics() resets counter to 0",
-            GdTest.Compiled.Bench.counter == 0,
-            GdTest.Compiled.Bench.counter);
+        var derived = new DispatchChild();
+        Check("base dispatch preserves widening and defaults", derived.invoke() == 21, derived.invoke());
+        derived.Notification(1010);
+        derived.Notification(1010, true);
+        Check("notification chain reverses", derived.order == "ABBA", derived.order);
+        var parent = new DispatchBase();
+        var site = new GdCallSite("widen");
+        var receivers = new[] { GdValue.From(parent), GdValue.From(derived) };
+        var errors = 0;
+        Parallel.For(0, 40_000, i =>
+        {
+            if (site.Invoke(receivers[i & 1], [GdValue.From(10L)]).AsLong() != 10 + (i & 1))
+                Interlocked.Increment(ref errors);
+        });
+        Check("two receiver types share a concurrent call site", errors == 0, errors);
+        parent.Free();
+        derived.Free();
+
+        using var src = LoadInterpretedScript(Path.Combine(gameDir, "parity.gd"));
+        var interpreted = src.New().AsGodotObject();
+        var compiled = new Parity();
+        foreach (var target in new GodotObject[] { interpreted, compiled })
+        {
+            var api = target.As<GdTest.Compiled.IParity>();
+            var calls = new List<long>();
+            api.Changed += calls.Add;
+            api.Hp = -2;
+            Check("setter and getter via contract", api.Hp == 1 && target.Get("hp").AsInt64() == 1);
+            target.Set("hp", 150);
+            api.Changed -= calls.Add;
+            Check("property bridge", api.Hp == 101);
+            api.Hp = 10;
+            Check("event subscription and removal", calls.SequenceEqual([1L, 101L]), string.Join(",", calls));
+            Check("default expressions", api.MoveTo() == 9 && api.MoveTo(new Vector3(1, 6, 3)) == 13);
+            Check("capture by value", api.Capture() == 5);
+            Check("Unicode scalar indices", api.UnicodeCount() == 8);
+            Check("typed array and flags", api.Samples[1] == 2 && (long)GdTest.Compiled.IParity.Flags.Second == 8
+                && GdTest.Compiled.IParity.MaxHp == 100);
+#if !DEBUG
+            Check("release assert skips side effects", api.CheckAssert() == 0);
+#endif
+            target.Free();
+        }
 
         scene.QueueFree();
     }
 
-    static double BestMs(Action a, int runs = 7)
+    static (double Milliseconds, long Bytes) BestMs(Action a, int runs = 7)
     {
         a();
         Thread.Sleep(50);
         a();
         var best = double.MaxValue;
+        long bytes = 0;
         for (int i = 0; i < runs; i++)
         {
+            long before = GC.GetAllocatedBytesForCurrentThread();
             var t = Stopwatch.GetTimestamp();
             a();
-            best = Math.Min(best, Stopwatch.GetElapsedTime(t).TotalMilliseconds);
+            var elapsed = Stopwatch.GetElapsedTime(t).TotalMilliseconds;
+            if (elapsed < best)
+            {
+                best = elapsed;
+                bytes = GC.GetAllocatedBytesForCurrentThread() - before;
+            }
         }
-        return best;
+        return (best, bytes);
     }
 
     static void RunBenchmarks(Engine engine, string gameDir, bool enableJit)
@@ -183,8 +244,9 @@ internal static class Program
 
         void Row(string name, long n, Action gd, Action compiled)
         {
-            double g = BestMs(gd), c = BestMs(compiled);
-            Console.WriteLine($"{name,-38} n={n,-8} gd={g * 1e6 / n,8:F1} ns/it   compiled={c * 1e6 / n,8:F1} ns/it   x{g / c:F2}");
+            var (g, gb) = BestMs(gd);
+            var (c, cb) = BestMs(compiled);
+            Console.WriteLine($"{name,-38} n={n,-8} gd={g * 1e6 / n,8:F1} ns/it   compiled={c * 1e6 / n,8:F1} ns/it   x{g / c:F2}   managed B/it gd={gb / (double)n:F2} compiled={cb / (double)n:F2}");
         }
 
         const long big = 1_000_000, mid = 200_000, small = 50_000;

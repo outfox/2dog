@@ -1,0 +1,17 @@
+<Project Sdk="Godot.NET.Sdk/4.8.0-rc.1">
+    <PropertyGroup>
+        <TargetFramework>net10.0</TargetFramework>
+        <TwoDogEnableGdScript>true</TwoDogEnableGdScript>
+        <TwoDogGdScriptNamespace>StockEditor.Contracts</TwoDogGdScriptNamespace>
+        <TickerSource>$(MSBuildProjectDirectory)/../../../demos/showcase/signals/gdscript_ticker.gd</TickerSource>
+    </PropertyGroup>
+    <ItemGroup>
+        <!-- Keep the editor on its own GodotSharp assemblies. -->
+        <ProjectReference Include="../../../twodog.gdscript/twodog.gdscript.csproj" ReferenceOutputAssembly="false" />
+        <Reference Include="twodog.gdscript" HintPath="../../../twodog.gdscript/bin/$(Configuration)/net10.0/twodog.gdscript.dll" />
+        <ProjectReference Include="../../../twodog.gdscript.compiler/twodog.gdscript.compiler.csproj" ReferenceOutputAssembly="false" />
+        <TwoDogGdScriptInputs Include="$(TickerSource)" />
+        <EmbeddedResource Include="$(TickerSource)" LogicalName="ticker.gd" />
+    </ItemGroup>
+    <Import Project="../../../twodog.gdscript/build/2dog.gdscript.targets" />
+</Project>

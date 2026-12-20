@@ -30,7 +30,7 @@
     </ItemGroup>
 
     <ItemGroup>
-        <None Include="build\2dog.gdscript.targets" Pack="true" PackagePath="build\" />
+        <None Include="build\2dog.gdscript.targets" Pack="true" PackagePath="build\$(PackageId).targets" />
         <None Include="../nuget/icon.png" Pack="true" PackagePath="icon.png" Visible="false" />
         <None Include="README.md" Pack="true" PackagePath="README.md" />
     </ItemGroup>

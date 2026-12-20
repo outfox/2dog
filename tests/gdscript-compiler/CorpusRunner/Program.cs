@@ -10,6 +10,19 @@ using twodog.GdScript;
 using twodog.GdScript.Compiler;
 using Engine = twodog.Engine;
 
+internal partial class CorpusLogger : Logger
+{
+    // This standalone console project has no Godot script source generator.
+    private static readonly StringName LogMessage = nameof(_LogMessage);
+    protected override bool HasGodotClassMethod(in Godot.NativeInterop.godot_string_name method) =>
+        method == LogMessage || base.HasGodotClassMethod(in method);
+
+    public override void _LogMessage(string message, bool error)
+    {
+        if (!error) GdRuntime.PrintSink?.Invoke(message);
+    }
+}
+
 internal static class Program
 {
     private static readonly HashSet<string> M3AwaitTests = new(StringComparer.OrdinalIgnoreCase)
@@ -47,15 +60,21 @@ internal static class Program
     [STAThread]
     static int Main(string[] args)
     {
+        try { return Run(args); }
+        catch (Exception e) { Console.Error.WriteLine(e); return 1; }
+    }
+
+    private static int Run(string[] args)
+    {
         string? filter = null;
         bool forceExtract = false;
-        bool includeMirJit = false;
+        bool includeMirJit = true;
         bool verbose = false;
         for (int i = 0; i < args.Length; i++)
         {
             if (args[i] == "--filter" && i + 1 < args.Length) filter = args[++i];
             else if (args[i] == "--extract") forceExtract = true;
-            else if (args[i] == "--with-mir-jit") includeMirJit = true;
+            else if (args[i] == "--features-only") includeMirJit = false;
             else if (args[i] == "--verbose") verbose = true;
         }
 
@@ -63,14 +82,19 @@ internal static class Program
         var featuresDir = Path.Combine(repoRoot, "godot", "modules", "gdscript", "tests", "scripts", "runtime", "features");
         var mirJitDir = Path.Combine(repoRoot, "godot", "modules", "gdscript", "tests", "scripts", "runtime", "mir_jit");
 
-        var workDir = Path.Combine(repoRoot, "tests", "gdscript-compiler", "CorpusRunner", "obj", "corpus-project");
+        var workDir = Path.Combine(repoRoot, "tests", "gdscript-compiler", "CorpusRunner", "obj", includeMirJit ? "runtime-all" : "runtime-features");
         var gdirPath = Path.Combine(workDir, "corpus.gdir.json");
 
-        StageCorpusProject(workDir, featuresDir, includeMirJit ? mirJitDir : null);
+        var changed = StageCorpusProject(workDir, featuresDir, includeMirJit ? mirJitDir : null);
+        var editor = Path.Combine(repoRoot, "godot/bin/godot.windows.editor.x86_64.shared_library.dll");
+        var helper = Path.Combine(repoRoot, "twodog.import/bin/Release/net10.0/2dog.import.dll");
+        var errorsDir = Path.Combine(featuresDir, "..", "errors");
+        Console.WriteLine($"M3 runtime errors deferred: {Directory.GetFiles(errorsDir, "*.out").Length} fixtures");
 
-        if (forceExtract || !File.Exists(gdirPath))
+        if (forceExtract || changed || !File.Exists(gdirPath) || new[] { editor, helper }.Any(f => File.GetLastWriteTimeUtc(f) > File.GetLastWriteTimeUtc(gdirPath)))
         {
             Console.WriteLine("Extracting Godot runtime corpus IR via libgodot-editor...");
+            File.Delete(gdirPath);
             ExtractCorpusIr(repoRoot, workDir, gdirPath);
         }
 
@@ -82,15 +106,16 @@ internal static class Program
         var references = BuildMetadataReferences();
 
         Engine.AutoRegisterCompiledGdScript = false;
-        using var engine = new Engine("GdScriptCorpusRunner", args: ["--headless", "--audio-driver", "Dummy"]);
+        using var engine = new Engine("GdScriptCorpusRunner", path: workDir, args: ["--headless", "--audio-driver", "Dummy"]);
         engine.Start();
 
-        var testFiles = Directory.EnumerateFiles(workDir, "*.gd")
+        var testFiles = Directory.EnumerateFiles(Path.Combine(workDir, "runtime"), "*.gd", SearchOption.AllDirectories)
             .Where(f => !f.EndsWith(".notest.gd", StringComparison.OrdinalIgnoreCase))
             .OrderBy(f => Path.GetFileName(f), StringComparer.Ordinal)
             .ToList();
 
         var outcomes = new List<TestOutcome>();
+        int analyzerFailures = 0;
         int idx = 0;
         foreach (var gdFile in testFiles)
         {
@@ -100,15 +125,21 @@ internal static class Program
 
             var outFile = Path.ChangeExtension(gdFile, ".out");
             if (!File.Exists(outFile))
-                continue;
+                throw new FileNotFoundException("Missing expected output", outFile);
 
-            string scope = M3AwaitTests.Contains(baseName) ? "M3:await"
+            string scope = baseName == "error_path" ? "M3:error" : M3AwaitTests.Contains(baseName) ? "M3:await"
                 : M3LifetimeTests.Contains(baseName) ? "M3:lifetime"
                 : M3ReflectionTests.Contains(baseName) ? "M3:reflection"
                 : "M2";
 
-            var expected = ParseExpectedOut(outFile);
-            var resPath = "res://" + Path.GetFileName(gdFile);
+            var (expected, warnings) = ParseExpectedOut(outFile);
+            var resPath = "res://" + Path.GetRelativePath(workDir, gdFile).Replace('\\', '/');
+            var root = doc.Scripts.FirstOrDefault(script => script.Path == resPath && script.OwnerKey == "");
+            if (root != null && !root.Warnings.SequenceEqual(warnings))
+            {
+                analyzerFailures++;
+                Console.Error.WriteLine($"[analyzer] {resPath} expected={Quote(string.Join('\n', warnings))} actual={Quote(string.Join('\n', root.Warnings))}");
+            }
             var outcome = RunSingleTest(++idx, baseName, scope, resPath, expected, doc, workDir, references);
             outcomes.Add(outcome);
 
@@ -116,8 +147,15 @@ internal static class Program
                 Console.WriteLine($"[{outcome.Scope,-13}] {outcome.Status,-12} {outcome.Name,-48} {outcome.Detail}");
         }
 
+        if (outcomes.Count == 0)
+        {
+            Console.Error.WriteLine($"No GDScript corpus fixtures matched '{filter ?? "*"}'.");
+            return 1;
+        }
+        Console.WriteLine($"Analyzer warning differences: {analyzerFailures}/{outcomes.Count}");
         PrintSummary(outcomes);
-        return 0;
+        foreach (var error in doc.Errors) Console.Error.WriteLine(error);
+        return analyzerFailures != 0 || doc.Errors.Count != 0 || outcomes.Any(o => o.Scope == "M2" && o.Status != "PASS") ? 1 : 0;
     }
 
     private static TestOutcome RunSingleTest(
@@ -151,7 +189,8 @@ internal static class Program
         try
         {
             var compiler = new CSharpCompiler(subDoc, ns, workDir, genDir, includeAddons: true);
-            compiler.Compile();
+            if (compiler.Compile() != 0)
+                return new(name, scope, "CODEGEN_ERR", string.Join(" ", compiler.Diagnostics));
         }
         catch (Exception ex)
         {
@@ -191,10 +230,13 @@ internal static class Program
                 return new(name, scope, "LOAD_ERR", $"compiled type with ScriptPath '{resPath}' not found");
 
             var output = new StringBuilder();
+            using var logger = new CorpusLogger();
+            OS.AddLogger(logger);
             GdRuntime.PrintSink = s => output.Append(s);
+            GodotObject? instance = null;
             try
             {
-                var instance = Activator.CreateInstance(rootType);
+                instance = (GodotObject?)Activator.CreateInstance(rootType);
                 var testMethod = rootType.GetMethod("test", BindingFlags.Public | BindingFlags.Instance | BindingFlags.Static);
                 if (testMethod == null)
                     return new(name, scope, "NO_TEST_FN", "test() method not found");
@@ -212,6 +254,12 @@ internal static class Program
             finally
             {
                 GdRuntime.PrintSink = null;
+                OS.RemoveLogger(logger);
+                if (GodotObject.IsInstanceValid(instance))
+                {
+                    if (instance is RefCounted) instance.Dispose();
+                    else instance!.Free();
+                }
             }
 
             var actual = NormalizeOutput(output.ToString());
@@ -266,14 +314,20 @@ internal static class Program
             // Referenced script constants/preloads.
             foreach (var c in cur.Constants)
             {
-                if (c.Value?.Kind == "script" && !string.IsNullOrEmpty(c.Value.ScriptKey) && byKey.TryGetValue(c.Value.ScriptKey, out var refScr))
+                if (c.Value?.Kind == "gdscript" && !string.IsNullOrEmpty(c.Value.ScriptKey) && byKey.TryGetValue(c.Value.ScriptKey, out var refScr))
                     Enqueue(refScr);
             }
             foreach (var fn in cur.Functions)
             {
                 foreach (var c in fn.Constants)
                 {
-                    if (c.Value?.Kind == "script" && !string.IsNullOrEmpty(c.Value.ScriptKey) && byKey.TryGetValue(c.Value.ScriptKey, out var refScr))
+                    if (c.Value is { Type: "String", Value: { } path } && path.GetString() is { } suffix && suffix.EndsWith(".gd"))
+                    {
+                        var relative = cur.Path[..(cur.Path.LastIndexOf('/') + 1)] + suffix.TrimStart('/');
+                        if (byPath.TryGetValue(suffix, out var loaded) || byPath.TryGetValue(relative, out loaded))
+                            Enqueue(loaded);
+                    }
+                    if (c.Value?.Kind == "gdscript" && !string.IsNullOrEmpty(c.Value.ScriptKey) && byKey.TryGetValue(c.Value.ScriptKey, out var refScr))
                         Enqueue(refScr);
                 }
             }
@@ -281,37 +335,39 @@ internal static class Program
         return result;
     }
 
-    private static void StageCorpusProject(string workDir, string featuresDir, string? mirJitDir)
+    private static bool StageCorpusProject(string workDir, string featuresDir, string? mirJitDir)
     {
         Directory.CreateDirectory(workDir);
-        File.WriteAllText(Path.Combine(workDir, "project.godot"), """
-            config_version=5
-
-            [application]
-            config/name="GdScriptCorpus"
-            """);
-
-        // Copy Godot's shared test helper (class_name Utils) alongside the corpus scripts.
-        var utilsSrc = Path.Combine(Path.GetDirectoryName(Path.GetDirectoryName(featuresDir)!)!, "utils.notest.gd");
-        if (File.Exists(utilsSrc))
+        var source = Directory.GetParent(featuresDir)!.Parent!.FullName;
+        var files = new HashSet<string>(StringComparer.Ordinal);
+        bool changed = false;
+        void Stage(string relative, byte[] bytes)
         {
-            var utilsDst = Path.Combine(workDir, "utils.notest.gd");
-            if (!File.Exists(utilsDst) || File.GetLastWriteTimeUtc(utilsDst) < File.GetLastWriteTimeUtc(utilsSrc))
-                File.Copy(utilsSrc, utilsDst, overwrite: true);
+            var dst = Path.Combine(workDir, relative);
+            files.Add(dst);
+            if (File.Exists(dst) && File.ReadAllBytes(dst).AsSpan().SequenceEqual(bytes)) return;
+            Directory.CreateDirectory(Path.GetDirectoryName(dst)!);
+            File.WriteAllBytes(dst, bytes);
+            changed = true;
         }
 
-        foreach (var srcDir in new[] { featuresDir, mirJitDir }.Where(d => d != null && Directory.Exists(d))!)
+        Stage("project.godot", "config_version=5\n[application]\nconfig/name=\"GdScriptCorpus\"\nrun/main_scene=\"res://boot.tscn\"\n"u8.ToArray());
+        Stage("boot.tscn", "[gd_scene format=3]\n[node name=\"Boot\" type=\"Node\"]\n"u8.ToArray());
+        Stage("utils.notest.gd", File.ReadAllBytes(Path.Combine(source, "utils.notest.gd")));
+        foreach (var dir in new[] { featuresDir, mirJitDir })
         {
-            foreach (var f in Directory.EnumerateFiles(srcDir!, "*.*"))
+            if (dir == null) continue;
+            foreach (var file in Directory.EnumerateFiles(dir, "*", SearchOption.AllDirectories))
+                if (Path.GetExtension(file) is ".gd" or ".out" or ".tres" or ".tscn")
+                    Stage(Path.GetRelativePath(source, file), File.ReadAllBytes(file));
+        }
+        foreach (var old in Directory.EnumerateFiles(Path.Combine(workDir, "runtime"), "*", SearchOption.AllDirectories))
+            if (Path.GetExtension(old) is ".gd" or ".out" or ".tres" or ".tscn" && !files.Contains(old))
             {
-                var ext = Path.GetExtension(f);
-                if (ext is not (".gd" or ".out" or ".tres" or ".tscn"))
-                    continue;
-                var dst = Path.Combine(workDir, Path.GetFileName(f));
-                if (!File.Exists(dst) || File.GetLastWriteTimeUtc(dst) < File.GetLastWriteTimeUtc(f))
-                    File.Copy(f, dst, overwrite: true);
+                File.Delete(old);
+                changed = true;
             }
-        }
+        return changed;
     }
 
     private static void ExtractCorpusIr(string repoRoot, string workDir, string gdirPath)
@@ -377,14 +433,12 @@ internal static class Program
         return refs;
     }
 
-    private static string ParseExpectedOut(string outFile)
+    private static (string Output, string[] Warnings) ParseExpectedOut(string outFile)
     {
-        var text = File.ReadAllText(outFile).Replace("\r\n", "\n");
-        if (text.StartsWith("GDTEST_OK\n", StringComparison.Ordinal))
-            return text["GDTEST_OK\n".Length..];
-        if (text == "GDTEST_OK")
-            return "";
-        return text;
+        var lines = File.ReadAllText(outFile).Replace("\r\n", "\n").Split('\n');
+        int start = lines[0] == "GDTEST_OK" ? 1 : 0;
+        var warnings = lines.Skip(start).TakeWhile(line => line.StartsWith("~~ WARNING at line ", StringComparison.Ordinal)).ToArray();
+        return (string.Join('\n', lines.Skip(start + warnings.Length)), warnings);
     }
 
     private static string NormalizeOutput(string s)
@@ -400,7 +454,7 @@ internal static class Program
     private static string Quote(string s)
     {
         var one = s.Replace("\n", "\\n");
-        return one.Length > 70 ? $"\"{one[..70]}...\"" : $"\"{one}\"";
+        return $"\"{one}\"";
     }
 
     private static void PrintSummary(List<TestOutcome> outcomes)
@@ -414,7 +468,8 @@ internal static class Program
         foreach (var g in m2.GroupBy(o => o.Status).OrderByDescending(g => g.Count()))
             Console.WriteLine($"  {g.Key,-14} {g.Count(),3}");
 
-        Console.WriteLine($"M3 deferred: {m3.Count(o => o.Status == "PASS")}/{m3.Count} PASS (await/lifetime/reflection)");
+        Console.WriteLine($"M3 deferred: {m3.Count(o => o.Status == "PASS")}/{m3.Count} PASS (await/lifetime/reflection/errors)");
+        if (m2.All(o => o.Status == "PASS")) return;
 
         Console.WriteLine();
         Console.WriteLine("--- Top M2 failure reasons ---");

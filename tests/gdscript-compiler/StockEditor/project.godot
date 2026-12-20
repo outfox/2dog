@@ -1,0 +1,11 @@
+config_version=5
+
+[application]
+config/name="StockEditor"
+config/features=PackedStringArray("4.8", "C#")
+
+[dotnet]
+project/assembly_name="StockEditor"
+
+[editor_plugins]
+enabled=PackedStringArray("res://addons/contracts/plugin.cfg")

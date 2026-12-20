@@ -28,6 +28,7 @@ internal static unsafe class HostedGodotPlugins
         if (_initializeFromEngine == 0)
         {
             _initializeFromEngine = RuntimeFeature.IsDynamicCodeSupported && !IsSingleFileBundle()
+                && !(AppContext.TryGetSwitch("2dog.EmbeddedPlugins", out var embedded) && embedded)
                 ? LoadGodotPluginsInitializer()
                 : NativeAotPlugins.InitializeFromEngineFunction;
             _wrappedInitializer = (nint)(delegate* unmanaged<nint, Godot.NativeInterop.godot_bool, nint, nint, nint, int, Godot.NativeInterop.godot_bool>)&InitializeFromEngineWrapper;
@@ -46,11 +47,19 @@ internal static unsafe class HostedGodotPlugins
         nint godotDllHandle, Godot.NativeInterop.godot_bool editorHint,
         nint pluginsCallbacks, nint managedCallbacks, nint unmanagedCallbacks, int unmanagedCallbacksSize)
     {
-        var inner = (delegate* unmanaged<nint, Godot.NativeInterop.godot_bool, nint, nint, nint, int, Godot.NativeInterop.godot_bool>)_initializeFromEngine;
-        var ok = inner(godotDllHandle, editorHint, pluginsCallbacks, managedCallbacks, unmanagedCallbacks, unmanagedCallbacksSize);
-        if (ok.ToBool() && !editorHint.ToBool())
-            Engine.RegisterCompiledGdScriptAssemblies();
-        return ok;
+        try
+        {
+            var inner = (delegate* unmanaged<nint, Godot.NativeInterop.godot_bool, nint, nint, nint, int, Godot.NativeInterop.godot_bool>)_initializeFromEngine;
+            var ok = inner(godotDllHandle, editorHint, pluginsCallbacks, managedCallbacks, unmanagedCallbacks, unmanagedCallbacksSize);
+            if (ok.ToBool() && !editorHint.ToBool())
+                Engine.RegisterCompiledGdScriptAssemblies();
+            return ok;
+        }
+        catch (Exception ex)
+        {
+            Console.Error.WriteLine(ex);
+            return godot_bool.False;
+        }
     }
 
     // Android loads GodotPlugins by name from its assembly store, whatever Location reports.

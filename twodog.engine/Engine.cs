@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 using System.IO;
+using System.Linq;
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
@@ -388,61 +389,36 @@ public partial class Engine : IDisposable, IAsyncDisposable
         Justification = "Only assemblies explicitly tagged by 2dog.gdscript are registered via ScriptManagerBridge.")]
     internal static void RegisterCompiledGdScriptAssemblies()
     {
-        if (!AutoRegisterCompiledGdScript)
-            return;
-        var seen = new HashSet<Assembly>();
-        Assembly[] explicitList;
-        lock (ExplicitCompiledGdScriptAssemblies)
-            explicitList = ExplicitCompiledGdScriptAssemblies.ToArray();
-        foreach (var asm in explicitList)
-            TryRegisterCompiledGdAssembly(asm, seen);
-
-        try
+        // ScriptManagerBridge replays registered assemblies when the native engine restarts.
+        if (AutoRegisterCompiledGdScript)
         {
-            var entry = Assembly.GetEntryAssembly();
-            if (entry != null)
+            lock (ExplicitCompiledGdScriptAssemblies)
             {
-                foreach (var asmName in entry.GetReferencedAssemblies())
+                if (Assembly.GetEntryAssembly() is { } entry)
+                    foreach (var names in AssemblyMetadata.Values(entry, "TwoDogCompiledScripts"))
+                        foreach (var name in names.Split(',', StringSplitOptions.RemoveEmptyEntries))
+                            RegisterCompiledGdScriptAssembly(Assembly.Load(name));
+
+                foreach (var assembly in AppDomain.CurrentDomain.GetAssemblies())
+                    if (!assembly.IsCollectible && AssemblyMetadata.Values(assembly, "2dog.gdscript.compiled").Contains("true"))
+                        RegisterCompiledGdScriptAssembly(assembly);
+
+                foreach (var assembly in ExplicitCompiledGdScriptAssemblies.ToArray())
                 {
-                    if (asmName.Name == null ||
-                        asmName.Name.StartsWith("System.", StringComparison.Ordinal) ||
-                        asmName.Name.StartsWith("Microsoft.", StringComparison.Ordinal) ||
-                        asmName.Name.Equals("GodotSharp", StringComparison.Ordinal))
-                        continue;
-                    try
-                    {
-                        var asm = Assembly.Load(asmName);
-                        TryRegisterCompiledGdAssembly(asm, seen);
-                    }
-                    catch
-                    {
-                        // Optional or platform-specific reference.
-                    }
+                    if (RegisteredCompiledAssemblies.Contains(assembly)) continue;
+                    Godot.Bridge.ScriptManagerBridge.LookupScriptsInAssembly(assembly);
+                    RegisteredCompiledAssemblies.Add(assembly);
                 }
             }
         }
-        catch
-        {
-            // Under NativeAOT, GetReferencedAssemblies() is not supported; fall through to AppDomain/explicit list.
-        }
-        foreach (var asm in AppDomain.CurrentDomain.GetAssemblies())
-            TryRegisterCompiledGdAssembly(asm, seen);
+
+        if (_scriptsInitialized && AppContext.GetData("2dog.gdscript.reset") is Action reset)
+            reset();
+        _scriptsInitialized = true;
     }
 
-    [UnconditionalSuppressMessage("Trimming", "IL2026",
-        Justification = "ScriptManagerBridge.LookupScriptsInAssembly reads AssemblyHasScriptsAttribute.")]
-    private static void TryRegisterCompiledGdAssembly(Assembly asm, HashSet<Assembly> seen)
-    {
-        if (!seen.Add(asm)) return;
-        foreach (var meta in asm.GetCustomAttributes<AssemblyMetadataAttribute>())
-        {
-            if (meta.Key == "2dog.gdscript.compiled" && meta.Value == "true")
-            {
-                Godot.Bridge.ScriptManagerBridge.LookupScriptsInAssembly(asm);
-                break;
-            }
-        }
-    }
+    private static readonly HashSet<Assembly> RegisteredCompiledAssemblies = [];
+    private static bool _scriptsInitialized;
 
     /// <summary>
     /// Points GODOTSHARP_DIR at GodotPlugins.dll (flat template layout, then editor's GodotSharp/Api/Debug) and

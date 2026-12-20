@@ -1,10 +1,16 @@
 using System;
-using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Runtime.CompilerServices;
 using Godot;
 
 namespace twodog.GdScript;
+
+/// <summary>Recreate interned names disposed at native engine shutdown on first use.</summary>
+public sealed class GdCachedName(string name)
+{
+    private volatile StringName? _value;
+    public StringName Value => _value is { IsEmpty: false } value ? value : _value = new StringName(name);
+}
 
 /// <summary>
 /// Marker interface implemented by generated M1 contracts and compiled M2 script classes.
@@ -68,12 +74,12 @@ public static class GdSignalEvents
 /// </summary>
 public static class GdScriptRuntime
 {
-    private static readonly ConcurrentDictionary<Type, Func<GodotObject, object>> ProxyFactories = new();
+    private static readonly ConditionalWeakTable<Type, Func<GodotObject, object>> ProxyFactories = new();
     private static readonly List<Action> StaticResets = new();
 
     public static void RegisterProxy<TContract>(Func<GodotObject, TContract> factory) where TContract : class, IGdScriptContract
     {
-        ProxyFactories[typeof(TContract)] = obj => factory(obj);
+        ProxyFactories.AddOrUpdate(typeof(TContract), obj => factory(obj));
     }
 
     public static TContract Wrap<TContract>(GodotObject obj) where TContract : class, IGdScriptContract
@@ -89,7 +95,14 @@ public static class GdScriptRuntime
     public static void RegisterStaticReset(Action reset)
     {
         lock (StaticResets)
+        {
+            if (StaticResets.Count == 0)
+                AppContext.SetData("2dog.gdscript.reset", (Action)ResetAllStatics);
             StaticResets.Add(reset);
+            if (reset.Method.Module.Assembly is { IsCollectible: true } assembly &&
+                System.Runtime.Loader.AssemblyLoadContext.GetLoadContext(assembly) is { } context)
+                context.Unloading += _ => { lock (StaticResets) StaticResets.Remove(reset); };
+        }
     }
 
     public static void ResetAllStatics()

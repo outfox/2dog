@@ -4,6 +4,7 @@ using twodog.GdScript.Compiler;
 string mode = "contracts";
 string? projectDir = null;
 string? gdirPath = null;
+string? inputs = null;
 string? outputDir = null;
 string ns = "Game.Scripts";
 bool includeAddons = false;
@@ -12,6 +13,9 @@ for (int i = 0; i < args.Length; i++)
 {
     switch (args[i])
     {
+        case "--inputs" when i + 1 < args.Length:
+            inputs = args[++i];
+            break;
         case "--mode" when i + 1 < args.Length:
             mode = args[++i];
             break;
@@ -47,15 +51,27 @@ if (Directory.Exists(outputDir))
 }
 Directory.CreateDirectory(outputDir);
 
+if (string.IsNullOrWhiteSpace(projectDir) || !Directory.Exists(projectDir))
+{
+    Console.Error.WriteLine($"twodog.gdscript.compiler: project directory not found: {projectDir}");
+    return 1;
+}
+projectDir = Path.GetFullPath(projectDir);
+List<GdContractParser.ContractScript> scripts;
+try
+{
+    IEnumerable<string> files = inputs == null ? GdContractParser.CollectGdFiles(projectDir, includeAddons) : File.ReadAllLines(inputs);
+    scripts = files.Order(StringComparer.Ordinal).Select(file => GdContractParser.ParseFile(
+        "res://" + Path.GetRelativePath(projectDir, file).Replace('\\', '/'), File.ReadAllText(file))).ToList();
+}
+catch (Exception e) when (e is IOException or InvalidDataException)
+{
+    Console.Error.WriteLine(e.Message);
+    return 1;
+}
+
 if (mode == "contracts")
 {
-    if (string.IsNullOrWhiteSpace(projectDir) || !Directory.Exists(projectDir))
-    {
-        Console.Error.WriteLine($"twodog.gdscript.compiler: project directory not found: {projectDir}");
-        return 1;
-    }
-
-    var scripts = GdContractParser.ParseProject(Path.GetFullPath(projectDir), includeAddons);
     var diags = ContractEmitter.EmitContracts(scripts, ns, outputDir, emitRegistrationModuleInitializer: true);
     bool hasError = false;
     foreach (var diag in diags)
@@ -83,17 +99,24 @@ if (mode == "compile")
         return 1;
     }
 
-    var doc = JsonSerializer.Deserialize<GdirDocument>(File.ReadAllText(gdirPath));
+    GdirDocument? doc;
+    try { doc = JsonSerializer.Deserialize<GdirDocument>(File.ReadAllText(gdirPath)); }
+    catch (JsonException ex)
+    {
+        Console.Error.WriteLine($"{gdirPath}: error TDGD006: {ex.Message}");
+        return 1;
+    }
     if (doc == null || doc.Format != "2dog.gdir.v1")
     {
         Console.Error.WriteLine($"twodog.gdscript.compiler: unsupported gdir format '{doc?.Format}'.");
         return 1;
     }
 
-    var compiler = new CSharpCompiler(doc, ns, projectDir, outputDir, includeAddons);
+    var compiler = new CSharpCompiler(doc, ns, projectDir, outputDir, includeAddons: true, contracts: scripts);
     var rc = compiler.Compile();
     foreach (var diag in compiler.Diagnostics)
         Console.WriteLine(diag);
+    if (rc != 0) return rc;
     Console.WriteLine($"twodog.gdscript.compiler: compiled {doc.Scripts.Count} script class(es) into {outputDir}");
     return rc;
 }

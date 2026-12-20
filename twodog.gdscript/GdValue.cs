@@ -420,10 +420,11 @@ public readonly struct GdValue : IEquatable<GdValue>
         GdValueKind.Nil => "<null>",
         GdValueKind.Bool => _a != 0 ? "true" : "false",
         GdValueKind.Int => _a.ToString(CultureInfo.InvariantCulture),
-        GdValueKind.Float => FormatGdFloat(BitConverter.Int64BitsToDouble(_a)),
+        GdValueKind.Float => GdNativeBridge.TryVariantStringify(this) ?? FormatGdFloat(BitConverter.Int64BitsToDouble(_a)),
         GdValueKind.String => (string)_obj!,
         GdValueKind.StringName => ((StringName)_obj!).ToString(),
         GdValueKind.NodePath => ((NodePath)_obj!).ToString(),
+        GdValueKind.Callable when GdRuntime.Display((Callable)_obj!) is { } display => display,
         _ => GdNativeBridge.TryVariantStringify(this) ?? FallbackString(),
     };
 
@@ -653,6 +654,8 @@ public readonly struct GdValue : IEquatable<GdValue>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static bool Eq(in GdValue a, in GdValue b)
     {
+        if (a.AsClassRef() is GdCompiledClassRef ca && b.AsObject() is Script sb) return ca.Script == sb;
+        if (b.AsClassRef() is GdCompiledClassRef cb && a.AsObject() is Script sa) return cb.Script == sa;
         if (a.Kind == GdValueKind.Nil)
             return b.Kind == GdValueKind.Nil || (b.Kind == GdValueKind.Object && (b._obj is null || !GodotObject.IsInstanceValid((GodotObject)b._obj)));
         if (b.Kind == GdValueKind.Nil)

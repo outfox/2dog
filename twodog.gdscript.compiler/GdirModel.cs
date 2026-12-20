@@ -13,12 +13,14 @@ public sealed class GdirDocument
 
 public sealed class GdirScript
 {
+    [JsonPropertyName("warnings")] public List<string> Warnings { get; set; } = [];
     [JsonPropertyName("key")] public string Key { get; set; } = "";
     [JsonPropertyName("path")] public string Path { get; set; } = "";
     [JsonPropertyName("global_name")] public string GlobalName { get; set; } = "";
     [JsonPropertyName("local_name")] public string LocalName { get; set; } = "";
     [JsonPropertyName("owner_key")] public string OwnerKey { get; set; } = "";
     [JsonPropertyName("is_tool")] public bool IsTool { get; set; }
+    [JsonPropertyName("extension_base")] public bool ExtensionBase { get; set; }
     [JsonPropertyName("is_abstract")] public bool IsAbstract { get; set; }
     [JsonPropertyName("native_base")] public string NativeBase { get; set; } = "RefCounted";
     [JsonPropertyName("base_script_key")] public string BaseScriptKey { get; set; } = "";
@@ -88,6 +90,7 @@ public sealed class GdirSubclassRef
 
 public sealed class GdirFunction
 {
+    [JsonPropertyName("vararg")] public bool Vararg { get; set; }
     [JsonPropertyName("id")] public int Id { get; set; }
     [JsonPropertyName("name")] public string Name { get; set; } = "";
     [JsonPropertyName("is_static")] public bool IsStatic { get; set; }
@@ -156,6 +159,8 @@ public sealed class GdirAddress
 
 public sealed class GdirVariant
 {
+    [JsonPropertyName("element_builtin")] public int ElementBuiltin { get; set; }
+    [JsonPropertyName("element_class")] public string ElementClass { get; set; } = "";
     [JsonPropertyName("type")] public string Type { get; set; } = "Nil";
     [JsonPropertyName("value")] public JsonElement? Value { get; set; }
     [JsonPropertyName("kind")] public string? Kind { get; set; }

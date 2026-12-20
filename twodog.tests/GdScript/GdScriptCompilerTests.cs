@@ -8,6 +8,66 @@ namespace twodog.tests.GdScript;
 public sealed class GdScriptCompilerTests
 {
     [Fact]
+    public void Contracts_ParseNestedDefaultsAndEvaluateEnumsWithoutGuessing()
+    {
+        var parsed = GdContractParser.ParseFile("res://flags.gd", """
+            enum Flags { A = 1 << 2, B = A | 0b10, C = 8 >> 1 << 2, D = 7 - 2 + 3 }
+            func move(
+                point: Vector2 = Vector2(1, max(2, 3)),
+                label: String = "):,"
+            ) -> Vector2: return point
+            """);
+        Assert.Equal([4L, 6L, 16L, 8L], Assert.Single(parsed.Enums!).Values.Select(v => v.Item3));
+        var move = Assert.Single(parsed.Methods);
+        Assert.Equal(2, move.Params.Count);
+        Assert.All(move.Params, p => Assert.True(p.Optional));
+        var error = Assert.Throws<InvalidDataException>(() =>
+            GdContractParser.ParseFile("res://flags.gd", "enum Flags { A = unknown() }"));
+        Assert.Contains("res://flags.gd(1,1): error TDGD004", error.Message);
+    }
+
+    [Theory]
+    [InlineData("missing", "TDGD006")]
+    [InlineData("extraction", "TDGD006")]
+    [InlineData("excluded_base", "TDGD007")]
+    [InlineData("extension", "TDGD007")]
+    [InlineData("await", "TDGD008")]
+    [InlineData("unknown_op", "TDGD008")]
+    public void Compilation_RejectsIncompletePrograms(string problem, string code)
+    {
+        const string path = "res://example.gd";
+        var script = new GdirScript { Key = path, Path = path, NativeBase = "Node" };
+        var doc = new GdirDocument { Scripts = [script] };
+        switch (problem)
+        {
+            case "missing": doc.Scripts.Clear(); break;
+            case "extraction": doc.Errors.Add(System.Text.Json.JsonSerializer.SerializeToElement("bad parse")); break;
+            case "excluded_base": script.BaseScriptPath = "res://addons/base.gd"; break;
+            case "extension": script.ExtensionBase = true; break;
+            default:
+                script.Functions.Add(new GdirFunction
+                {
+                    Name = "run", InitialLine = 17, Ops = [new GdirOp { Op = problem }],
+                });
+                break;
+        }
+        var dir = Directory.CreateTempSubdirectory("gdscript-diagnostic-");
+        try
+        {
+            var compiler = new CSharpCompiler(doc, "TestNs", dir.FullName, dir.FullName,
+                contracts: [GdContractParser.ParseFile(path, "extends Node")]);
+            Assert.Equal(1, compiler.Compile());
+            var diagnostic = Assert.Single(compiler.Diagnostics, d => d.Contains("error " + code));
+            if (code == "TDGD008")
+                Assert.Contains($"{path}(17,1): error TDGD008: run: unsupported instruction '{problem}'", diagnostic);
+        }
+        finally
+        {
+            dir.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
     public void GdValue_ArithmeticAndComparisons_MatchGdScriptSemantics()
     {
         Assert.Equal(5L, GdValue.Add(GdValue.From(2L), GdValue.From(3L)).AsLong());
@@ -200,8 +260,22 @@ public sealed class GdScriptCompilerTests
         var outDir = Path.Combine(Path.GetTempPath(), "2dog-gdscript-test-" + Guid.NewGuid().ToString("N"));
         try
         {
+            Directory.CreateDirectory(outDir);
+            const string tool = """
+                @tool
+                extends EditorPlugin
+                enum State { READY = 2 }
+                var ids: Array[int]
+                signal changed(id: int)
+                """;
+            File.WriteAllText(Path.Combine(outDir, "tool_only.gd"), tool);
+            File.WriteAllText(Path.Combine(outDir, "warn.gd"), "extends RefCounted");
+            var contracts = Path.Combine(outDir, "contracts");
+            Assert.Empty(ContractEmitter.EmitContracts([GdContractParser.ParseFile("res://tool_only.gd", tool)], "TestNs", contracts));
             var compiler = new CSharpCompiler(doc, "TestNs", outDir, outDir);
             Assert.Equal(0, compiler.Compile());
+            Assert.Equal(File.ReadAllText(Path.Combine(contracts, "ToolOnly.Contract.g.cs")),
+                File.ReadAllText(Path.Combine(outDir, "ToolOnly.Contract.g.cs")));
             Assert.Contains(compiler.Diagnostics, d => d.Contains("TDGD001", StringComparison.Ordinal) && d.Contains("FileAccess", StringComparison.Ordinal));
             Assert.Contains(compiler.Diagnostics, d => d.Contains("TDGD003", StringComparison.Ordinal) && d.Contains("tool_only.gd", StringComparison.Ordinal));
             Assert.False(File.Exists(Path.Combine(outDir, "ToolOnly.Compiled.g.cs")));

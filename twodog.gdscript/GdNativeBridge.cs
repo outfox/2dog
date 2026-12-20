@@ -1,7 +1,6 @@
 using System;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
-using System.Text;
 using Godot;
 using Godot.NativeInterop;
 
@@ -49,7 +48,7 @@ public static unsafe class GdNativeBridge
         public int Expected;
     }
 
-    private static bool _initialized;
+    private static volatile bool _initialized;
     private static delegate* unmanaged<void*, void*, void**, long, void*, GdExtCallError*, void> _variantCall;
     private static delegate* unmanaged<int, void*, void**, long, void*, GdExtCallError*, void> _variantCallStatic;
     private static delegate* unmanaged<int, void*, void*, void*, byte*, void> _variantEvaluate;
@@ -62,8 +61,8 @@ public static unsafe class GdNativeBridge
     private static delegate* unmanaged<void*, long, void*, byte*, byte*, void> _variantSetIndexed;
     private static delegate* unmanaged<void*, void*, void> _variantStringify;
     private static delegate* unmanaged<void*, void> _variantDestroy;
-    private static delegate* unmanaged<void*, byte*, long, void> _stringNameNewUtf8Len;
-    private static delegate* unmanaged<void*, void> _stringNameDestroy;
+    private static delegate* unmanaged<void*, void*, void> _getUtility;
+    private static delegate* unmanaged<void*, void*, void*, void> _getNativeCallable;
 
     public static bool IsAvailable => EnsureInitialized();
 
@@ -86,10 +85,8 @@ public static unsafe class GdNativeBridge
         _variantSetIndexed = (delegate* unmanaged<void*, long, void*, byte*, byte*, void>)GetProc(getProc, "variant_set_indexed"u8);
         _variantStringify = (delegate* unmanaged<void*, void*, void>)GetProc(getProc, "variant_stringify"u8);
         _variantDestroy = (delegate* unmanaged<void*, void>)GetProc(getProc, "variant_destroy"u8);
-        _stringNameNewUtf8Len = (delegate* unmanaged<void*, byte*, long, void>)GetProc(getProc, "string_name_new_with_utf8_chars_and_len"u8);
-        var getPtrDtor = (delegate* unmanaged<int, nint>)GetProc(getProc, "variant_get_ptr_destructor"u8);
-        if (getPtrDtor != null)
-            _stringNameDestroy = (delegate* unmanaged<void*, void>)getPtrDtor((int)Variant.Type.StringName);
+        _getNativeCallable = (delegate* unmanaged<void*, void*, void*, void>)GetProc(getProc, "gdscript_get_native_callable"u8);
+        _getUtility = (delegate* unmanaged<void*, void*, void>)GetProc(getProc, "gdscript_get_utility_callable"u8);
 
         _initialized = true;
         return _variantCall != null;
@@ -104,23 +101,33 @@ public static unsafe class GdNativeBridge
             return getProc((nint)p);
     }
 
-    private static nint CreateNativeStringName(StringName name)
+    public static Callable NativeCallable(string className, string methodName)
     {
-        nint storage = 0;
-        var bytes = Encoding.UTF8.GetBytes(name.ToString());
-        fixed (byte* p = bytes)
-            _stringNameNewUtf8Len(&storage, p, bytes.Length);
-        return storage;
+        if (!EnsureInitialized() || _getNativeCallable == null)
+            throw new NotSupportedException("Native static callables require the 2dog GDScript runtime.");
+        using var owner = new StringName(className);
+        using var method = new StringName(methodName);
+        using var nativeOwner = VariantUtils.CreateFrom(owner);
+        using var nativeMethod = VariantUtils.CreateFrom(method);
+        var cls = nativeOwner.StringName;
+        var name = nativeMethod.StringName;
+        godot_variant callable = default;
+        _getNativeCallable(&cls, &name, &callable);
+        using var value = Variant.CreateTakingOwnershipOfDisposableValue(callable);
+        return value.AsCallable();
     }
 
-    private static void DestroyNativeStringName(ref nint storage)
+    public static GdValue UtilityCallable(string name)
     {
-        if (storage != 0 && _stringNameDestroy != null)
-        {
-            fixed (nint* p = &storage)
-                _stringNameDestroy(p);
-            storage = 0;
-        }
+        if (!EnsureInitialized() || _getUtility == null)
+            throw new NotSupportedException($"Utility '{name}' requires a 2dog runtime with GDScript support.");
+        using var key = new StringName(name);
+        using var native = VariantUtils.CreateFrom(key);
+        var sn = native.StringName;
+        godot_variant callable = default;
+        _getUtility(&sn, &callable);
+        using var value = Variant.CreateTakingOwnershipOfDisposableValue(callable);
+        return GdValue.FromVariant(value);
     }
 
     private static void WriteVariantCopy(in GdValue value, byte* dest, int vSize)
@@ -138,25 +145,33 @@ public static unsafe class GdNativeBridge
         return GdValue.FromVariant(v);
     }
 
+    private static void DestroyArguments(byte* buffer, int count, int size)
+    {
+        if (_variantDestroy == null) return;
+        for (int i = 0; i < count; i++)
+            _variantDestroy(buffer + i * size);
+    }
+
     public static bool TryVariantCall(ref GdValue receiver, StringName method, ReadOnlySpan<GdValue> args, out GdValue result)
     {
         result = GdValue.Nil;
-        if (!EnsureInitialized() || _variantCall == null || _stringNameNewUtf8Len == null) return false;
+        if (!EnsureInitialized() || _variantCall == null) return false;
 
         int vSize = Unsafe.SizeOf<godot_variant>();
         byte* selfBuf = stackalloc byte[vSize];
         byte* retBuf = stackalloc byte[vSize];
         NativeMemory.Clear(retBuf, (nuint)vSize);
 
-        byte* argBuf = args.Length > 0 ? (byte*)NativeMemory.AllocZeroed((nuint)args.Length, (nuint)vSize) : null;
-        nint* argPtrsRaw = stackalloc nint[Math.Max(1, args.Length)];
-        void** argPtrs = args.Length > 0 ? (void**)argPtrsRaw : null;
+        byte* local = stackalloc byte[4 * (vSize + sizeof(nint))];
+        byte* storage = args.Length <= 4 ? local : (byte*)NativeMemory.Alloc((nuint)args.Length, (nuint)(vSize + sizeof(nint)));
+        void** argPtrs = args.IsEmpty ? null : (void**)storage;
+        byte* argBuf = storage + args.Length * sizeof(nint);
         int filled = 0;
-        nint sn = 0;
-        bool selfOwned = true;
+        bool selfOwned = false;
         try
         {
             WriteVariantCopy(receiver, selfBuf, vSize);
+            selfOwned = true;
             for (int i = 0; i < args.Length; i++)
             {
                 WriteVariantCopy(args[i], argBuf + i * vSize, vSize);
@@ -164,7 +179,8 @@ public static unsafe class GdNativeBridge
                 filled++;
             }
 
-            sn = CreateNativeStringName(method);
+            using var nativeName = VariantUtils.CreateFrom(method);
+            var sn = nativeName.StringName;
             GdExtCallError err = default;
             _variantCall(selfBuf, &sn, argPtrs, args.Length, retBuf, &err);
 
@@ -174,41 +190,33 @@ public static unsafe class GdNativeBridge
                 return false;
             }
 
-            receiver = TakeVariantOwnership(selfBuf, vSize);
             selfOwned = false;
+            receiver = TakeVariantOwnership(selfBuf, vSize);
             result = TakeVariantOwnership(retBuf, vSize);
             return true;
         }
         finally
         {
-            DestroyNativeStringName(ref sn);
             if (selfOwned && _variantDestroy != null) _variantDestroy(selfBuf);
-            if (argBuf != null)
-            {
-                if (_variantDestroy != null)
-                {
-                    for (int i = 0; i < filled; i++)
-                        _variantDestroy(argBuf + i * vSize);
-                }
-                NativeMemory.Free(argBuf);
-            }
+            DestroyArguments(argBuf, filled, vSize);
+            if (storage != local) NativeMemory.Free(storage);
         }
     }
 
     public static bool TryVariantCallStatic(Variant.Type type, StringName method, ReadOnlySpan<GdValue> args, out GdValue result)
     {
         result = GdValue.Nil;
-        if (!EnsureInitialized() || _variantCallStatic == null || _stringNameNewUtf8Len == null) return false;
+        if (!EnsureInitialized() || _variantCallStatic == null) return false;
 
         int vSize = Unsafe.SizeOf<godot_variant>();
         byte* retBuf = stackalloc byte[vSize];
         NativeMemory.Clear(retBuf, (nuint)vSize);
 
-        byte* argBuf = args.Length > 0 ? (byte*)NativeMemory.AllocZeroed((nuint)args.Length, (nuint)vSize) : null;
-        nint* argPtrsRaw = stackalloc nint[Math.Max(1, args.Length)];
-        void** argPtrs = args.Length > 0 ? (void**)argPtrsRaw : null;
+        byte* local = stackalloc byte[4 * (vSize + sizeof(nint))];
+        byte* storage = args.Length <= 4 ? local : (byte*)NativeMemory.Alloc((nuint)args.Length, (nuint)(vSize + sizeof(nint)));
+        void** argPtrs = args.IsEmpty ? null : (void**)storage;
+        byte* argBuf = storage + args.Length * sizeof(nint);
         int filled = 0;
-        nint sn = 0;
         try
         {
             for (int i = 0; i < args.Length; i++)
@@ -218,7 +226,8 @@ public static unsafe class GdNativeBridge
                 filled++;
             }
 
-            sn = CreateNativeStringName(method);
+            using var nativeName = VariantUtils.CreateFrom(method);
+            var sn = nativeName.StringName;
             GdExtCallError err = default;
             _variantCallStatic((int)type, &sn, argPtrs, args.Length, retBuf, &err);
 
@@ -233,16 +242,8 @@ public static unsafe class GdNativeBridge
         }
         finally
         {
-            DestroyNativeStringName(ref sn);
-            if (argBuf != null)
-            {
-                if (_variantDestroy != null)
-                {
-                    for (int i = 0; i < filled; i++)
-                        _variantDestroy(argBuf + i * vSize);
-                }
-                NativeMemory.Free(argBuf);
-            }
+            DestroyArguments(argBuf, filled, vSize);
+            if (storage != local) NativeMemory.Free(storage);
         }
     }
 
@@ -255,9 +256,10 @@ public static unsafe class GdNativeBridge
         byte* retBuf = stackalloc byte[vSize];
         NativeMemory.Clear(retBuf, (nuint)vSize);
 
-        byte* argBuf = args.Length > 0 ? (byte*)NativeMemory.AllocZeroed((nuint)args.Length, (nuint)vSize) : null;
-        nint* argPtrsRaw = stackalloc nint[Math.Max(1, args.Length)];
-        void** argPtrs = args.Length > 0 ? (void**)argPtrsRaw : null;
+        byte* local = stackalloc byte[4 * (vSize + sizeof(nint))];
+        byte* storage = args.Length <= 4 ? local : (byte*)NativeMemory.Alloc((nuint)args.Length, (nuint)(vSize + sizeof(nint)));
+        void** argPtrs = args.IsEmpty ? null : (void**)storage;
+        byte* argBuf = storage + args.Length * sizeof(nint);
         int filled = 0;
         try
         {
@@ -282,15 +284,8 @@ public static unsafe class GdNativeBridge
         }
         finally
         {
-            if (argBuf != null)
-            {
-                if (_variantDestroy != null)
-                {
-                    for (int i = 0; i < filled; i++)
-                        _variantDestroy(argBuf + i * vSize);
-                }
-                NativeMemory.Free(argBuf);
-            }
+            DestroyArguments(argBuf, filled, vSize);
+            if (storage != local) NativeMemory.Free(storage);
         }
     }
 
@@ -331,14 +326,15 @@ public static unsafe class GdNativeBridge
     public static bool TryVariantGetNamed(in GdValue source, StringName key, out GdValue result)
     {
         result = GdValue.Nil;
-        if (!EnsureInitialized() || _variantGetNamed == null || _stringNameNewUtf8Len == null) return false;
+        if (!EnsureInitialized() || _variantGetNamed == null) return false;
 
         int vSize = Unsafe.SizeOf<godot_variant>();
         byte* srcBuf = stackalloc byte[vSize];
         byte* retBuf = stackalloc byte[vSize];
         NativeMemory.Clear(retBuf, (nuint)vSize);
         WriteVariantCopy(source, srcBuf, vSize);
-        nint sn = CreateNativeStringName(key);
+        using var nativeName = VariantUtils.CreateFrom(key);
+        var sn = nativeName.StringName;
         byte valid = 0;
         try
         {
@@ -353,34 +349,33 @@ public static unsafe class GdNativeBridge
         }
         finally
         {
-            DestroyNativeStringName(ref sn);
             if (_variantDestroy != null) _variantDestroy(srcBuf);
         }
     }
 
     public static bool TryVariantSetNamed(ref GdValue target, StringName key, in GdValue value)
     {
-        if (!EnsureInitialized() || _variantSetNamed == null || _stringNameNewUtf8Len == null) return false;
+        if (!EnsureInitialized() || _variantSetNamed == null) return false;
 
         int vSize = Unsafe.SizeOf<godot_variant>();
         byte* tgtBuf = stackalloc byte[vSize];
         byte* valBuf = stackalloc byte[vSize];
         WriteVariantCopy(target, tgtBuf, vSize);
         WriteVariantCopy(value, valBuf, vSize);
-        nint sn = CreateNativeStringName(key);
+        using var nativeName = VariantUtils.CreateFrom(key);
+        var sn = nativeName.StringName;
         byte valid = 0;
         bool tgtOwned = true;
         try
         {
             _variantSetNamed(tgtBuf, &sn, valBuf, &valid);
             if (valid == 0) return false;
-            target = TakeVariantOwnership(tgtBuf, vSize);
             tgtOwned = false;
+            target = TakeVariantOwnership(tgtBuf, vSize);
             return true;
         }
         finally
         {
-            DestroyNativeStringName(ref sn);
             if (tgtOwned && _variantDestroy != null) _variantDestroy(tgtBuf);
             if (_variantDestroy != null) _variantDestroy(valBuf);
         }
@@ -437,8 +432,8 @@ public static unsafe class GdNativeBridge
         {
             _variantSetKeyed(tgtBuf, keyBuf, valBuf, &valid);
             if (valid == 0) return false;
-            target = TakeVariantOwnership(tgtBuf, vSize);
             tgtOwned = false;
+            target = TakeVariantOwnership(tgtBuf, vSize);
             return true;
         }
         finally
@@ -495,8 +490,8 @@ public static unsafe class GdNativeBridge
         {
             _variantSetIndexed(tgtBuf, index, valBuf, &valid, &oob);
             if (valid == 0 || oob != 0) return false;
-            target = TakeVariantOwnership(tgtBuf, vSize);
             tgtOwned = false;
+            target = TakeVariantOwnership(tgtBuf, vSize);
             return true;
         }
         finally

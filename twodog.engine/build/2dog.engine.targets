@@ -244,13 +244,32 @@
                Text="TwoDog: PublishSingleFile does not support TwoDogVariant 'editor': the editor loads GodotTools and game assemblies from disk. Publish the release or debug variant."/>
     </Target>
 
-    <!-- Names the game assembly for NativeAotPlugins, which loads it before registering scripts: GDMono's project
-         assembly lookup needs a file on disk, and the JIT loads assemblies only on first use. -->
+    <!-- Desktop trimming removes framework dependencies of the dynamically loaded GodotPlugins.dll. -->
+    <ItemGroup Condition="'$(PublishTrimmed)' == 'true' And '$(PublishAot)' != 'true' And '$(TwoDogVariant)' != 'editor' And ($(RuntimeIdentifier.StartsWith('win-')) Or $(RuntimeIdentifier.StartsWith('linux-')) Or $(RuntimeIdentifier.StartsWith('osx-')))">
+        <RuntimeHostConfigurationOption Include="2dog.EmbeddedPlugins" Value="true" />
+        <TrimmerRootAssembly Include="GodotSharp" />
+    </ItemGroup>
+
+    <!-- A scene-only script may have no IL reference from the publishing host. -->
+    <Target Name="TwoDogRootCompiledScripts" AfterTargets="ResolveProjectReferences" BeforeTargets="GetAssemblyAttributes"
+            DependsOnTargets="ResolveProjectReferences">
+        <ItemGroup>
+            <_TwoDogCompiledScripts Include="@(_ResolvedProjectReferencePaths->WithMetadataValue('TwoDogCompiledScripts','true'))" />
+            <TrimmerRootAssembly Include="@(_TwoDogCompiledScripts->'%(Filename)')" />
+            <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute" Condition="'@(_TwoDogCompiledScripts)' != ''">
+                <_Parameter1>TwoDogCompiledScripts</_Parameter1>
+                <_Parameter2>@(_TwoDogCompiledScripts->'%(Filename)', ',')</_Parameter2>
+            </AssemblyAttribute>
+        </ItemGroup>
+    </Target>
+
+    <!-- The embedded plugin initializer loads the game before registering scripts. -->
     <Target Name="TwoDogGameAssemblyMetadata"
             BeforeTargets="GetAssemblyAttributes"
             DependsOnTargets="TwoDogResolveExportAssemblyDir"
             Condition="'$(TwoDogGodotProjectFullPath)' != ''">
         <ItemGroup Condition="'@(_TwoDogExportGameAssembly)' != ''">
+            <TrimmerRootAssembly Include="@(_TwoDogExportGameAssembly->'%(Filename)')" Condition="'$(PublishTrimmed)' == 'true' And '$(PublishAot)' != 'true' And '$(RuntimeIdentifier)' != 'browser-wasm' And '$(TargetPlatformIdentifier)' != 'android'" />
             <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
                 <_Parameter1>TwoDogGameAssembly</_Parameter1>
                 <_Parameter2>@(_TwoDogExportGameAssembly->'%(Filename)')</_Parameter2>

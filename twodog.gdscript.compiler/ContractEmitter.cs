@@ -146,7 +146,7 @@ public static class ContractEmitter
 
             foreach (var p in emittedProps)
             {
-                sb.AppendLine($"    private static readonly StringName _prop_{p.GdName} = \"{p.GdName}\";");
+                sb.AppendLine($"    private static readonly GdCachedName _prop_{p.GdName}_cache = new(\"{p.GdName}\");\n    private static StringName _prop_{p.GdName} => _prop_{p.GdName}_cache.Value;");
                 sb.AppendLine($"    public {p.TypeName} {p.CsName}");
                 sb.AppendLine("    {");
                 sb.AppendLine($"        get => {FromVariantExpr($"GdTarget.Get(_prop_{p.GdName})", p.TypeName)};");
@@ -156,7 +156,7 @@ public static class ContractEmitter
 
             foreach (var m in emittedMethods)
             {
-                sb.AppendLine($"    private static readonly StringName _fn_{m.GdName} = \"{m.GdName}\";");
+                sb.AppendLine($"    private static readonly GdCachedName _fn_{m.GdName}_cache = new(\"{m.GdName}\");\n    private static StringName _fn_{m.GdName} => _fn_{m.GdName}_cache.Value;");
                 int minArity = GetRequiredParamCount(m.Params);
                 for (int arity = minArity; arity <= m.Params.Count; arity++)
                 {
@@ -178,7 +178,7 @@ public static class ContractEmitter
                 bool hasEvent = !s.CsName.StartsWith('\0');
                 var cleanCsName = hasEvent ? s.CsName : s.CsName[1..];
                 var sigPropName = cleanCsName + "Signal";
-                sb.AppendLine($"    private static readonly StringName _sig_{s.GdName} = \"{s.GdName}\";");
+                sb.AppendLine($"    private static readonly GdCachedName _sig_{s.GdName}_cache = new(\"{s.GdName}\");\n    private static StringName _sig_{s.GdName} => _sig_{s.GdName}_cache.Value;");
                 sb.AppendLine($"    public global::Godot.Signal {sigPropName} => new global::Godot.Signal(GdTarget, _sig_{s.GdName});");
                 if (hasEvent)
                 {
