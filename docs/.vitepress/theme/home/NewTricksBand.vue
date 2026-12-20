@@ -19,6 +19,8 @@ type Trick = {
   title: string
   summary: string
   text: string
+  // Rounded median speed ratios from three Windows x64 Release runs of Runner bench with and without --jit.
+  speed?: { math: number; vector: number; position: number }
   tag?: string
   file?: string
   code?: string
@@ -143,12 +145,14 @@ const groups: { label: string; icon: string; hue: string; tricks: Trick[] }[] = 
         id: 'gdscript-il',
         title: 'GDScript to .NET IL',
         summary: 'Compile scripts at build time and call them from C#.',
-        text: 'Keep writing <code>.gd</code> files in Godot. When you build the host, MSBuild compiles supported scripts into a .NET assembly and generates typed C# interfaces for their methods, properties and signals.',
+        speed: { math: 28, vector: 37, position: 1.9 },
+        text: 'IL compilation is off by default. Enable it for one host and rebuild. MSBuild compiles supported <code>.gd</code> files into a .NET assembly and generates typed C# interfaces. Godot still runs <code>@tool</code> scripts and, by default, unsupported scripts.',
         tag: 'Experimental',
-        file: 'Game.cs',
-        code: '<span class="k">using</span> MyGame.Scripts;\n<span class="k">using</span> twodog.GdScript;\n\n<span class="k">var</span> player = node.<span class="f">As</span>&lt;<span class="t">IPlayer</span>&gt;();\nplayer.<span class="f">Heal</span>();',
+        file: 'Terminal',
+        code: '<span class="f">dnx</span> 2dog configure MyGame.2dog <span class="t">--gdscript</span> il',
         on: ['Desktop', 'Web', 'Android', 'iOS'],
-        note: 'Godot still runs <code>@tool</code> scripts and, by default, scripts the compiler cannot handle. Contracts mode gives you the same C# interfaces while Godot runs all your scripts.',
+        noteLabel: 'Turn it off',
+        note: 'Run the command again with <code>--gdscript contracts</code> to keep the C# interfaces, or <code>--gdscript native</code> to restore the default if your code no longer needs them. Then rebuild the host.',
         more: 'Choose how to run GDScript',
         href: '/cli/configure#choose-how-to-run-gdscript',
       },
@@ -156,12 +160,14 @@ const groups: { label: string; icon: string; hue: string; tricks: Trick[] }[] = 
         id: 'gdscript-jit',
         title: 'GDScript JIT',
         summary: 'Compile GDScript to native code at runtime.',
-        text: 'On the first call to a supported function, the just-in-time compiler (JIT) generates native code. Later calls reuse it. Godot interprets functions that use <code>await</code>.',
+        speed: { math: 6, vector: 7, position: 1.3 },
+        text: 'The MIR just-in-time compiler (JIT) is off by default. Try it for one run on an x86_64 or ARM64 desktop. It only affects scripts Godot runs. Godot still interprets functions that use <code>await</code>, and .NET runs scripts compiled to IL.',
         tag: 'Experimental',
-        file: 'MyGame.2dog.csproj',
-        code: '&lt;<span class="f">TwoDogGDScriptJIT</span>&gt;<span class="k">true</span>&lt;/<span class="f">TwoDogGDScriptJIT</span>&gt;',
+        file: 'Terminal',
+        code: '<span class="f">dotnet</span> run <span class="t">--project</span> MyGame.2dog <span class="t">-c</span> Release -- <span class="t">--jit</span>',
         on: ['Windows', 'Linux', 'macOS'],
-        note: 'The JIT is off by default on x86_64 and ARM64 desktops. To try it for one run, pass <code>--jit</code> to the host.',
+        noteLabel: 'Turn it off',
+        note: 'Omit <code>--jit</code> on the next run. If you also enabled the JIT in the host settings, set <b>MIR JIT</b> to <b>Off</b> there.',
         more: 'Compare the JIT with the interpreter',
         href: '/configuration/new-tricks/gdscript-jit',
       },
@@ -305,6 +311,19 @@ async function copyTrick(trick: Trick, e: MouseEvent) {
               <div class="trick-body">
                 <p class="trick-text" v-html="t.text"></p>
                 <dl class="trick-facts">
+                  <template v-if="t.speed">
+                    <dt>Loop speed</dt>
+                    <dd>
+                      Approximate speed vs. the GDScript interpreter (1×)
+                      <ul class="trick-speed">
+                        <li><strong>{{ t.speed.math }}×</strong> Typed math</li>
+                        <li><strong>{{ t.speed.vector }}×</strong> Vector2 math</li>
+                        <li><strong>{{ t.speed.position }}×</strong> Node2D.position</li>
+                      </ul>
+                      We timed <a href="https://github.com/outfox/2dog/tree/HEAD/tests/gdscript-compiler/game/bench.gd">individual loops</a>
+                      on Windows x64 in Release mode. The interpreter was faster at creating objects.
+                    </dd>
+                  </template>
                   <dt>Turn it on</dt>
                   <dd>
                     <template v-if="t.code">
@@ -529,6 +548,22 @@ async function copyTrick(trick: Trick, e: MouseEvent) {
 
 .trick-facts dd p + p {
   margin-top: 0.6em;
+}
+
+.trick-speed {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 24px;
+  margin: 10px 0;
+  padding: 0;
+  list-style: none;
+}
+
+.trick-speed strong {
+  display: block;
+  font-size: 1.5rem;
+  line-height: 1.2;
+  color: var(--mark);
 }
 
 .trick-demos {
