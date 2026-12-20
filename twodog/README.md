@@ -37,9 +37,17 @@ straight to one host, pass its folder name or project file.
 
 ```bash
 dnx 2dog configure MyGame.2dog --show
+dnx 2dog configure MyGame.2dog --show -c Debug
 dnx 2dog configure MyGame.2dog --gdscript il --dry-run
 dnx 2dog configure MyGame.2dog --gdscript il
 ```
+
+Type to find a setting in a long menu. A star marks a pending change
+and the row shows the old value. Choose **Review changes** before saving.
+
+To switch the game, hosts and attached scripts to .NET 11 while keeping
+your 2dog package versions, run `dnx 2dog configure --dotnet 11` in the
+game folder. Use `--dotnet 10` to switch back.
 
 Use `--gdscript contracts` to call Godot scripts through generated C#
 interfaces. The experimental `il` mode also compiles supported scripts
@@ -54,12 +62,22 @@ Commit its project file and the host's reference to it.
 | `--throw-errors true` | Propagate exceptions from compiled scripts to the caller. |
 | `--mir-jit true` | Enable the experimental desktop JIT for scripts running in Godot. |
 | `--variant <name>` | Select the `debug`, `release` or `editor` engine where available. |
+| `--auto-import`, `--require-import`, `--force-import` | Import assets on build, fail if the importer is missing, or rerun it on every build. |
 | `--export-pack true` | Export a game pack when publishing a desktop or web host. |
+| `--export-compiled true` | Use the compiled scripts manifest during IL export. |
+| `--export-preset <name>` | Select an existing Godot preset or use `auto` for the platform default. |
+| `--bake-shaders <methods>` | Choose rendering methods, `auto` or `none`. |
 | `--embed-pack true` | Include the pack in the desktop executable or macOS app bundle. |
+| `--self-contained`, `--trim`, `--ready-to-run` | Bundle the runtime, trim unused code or precompile desktop assemblies. |
 | `--single-file true` | Bundle a desktop host into one file. |
 | `--native-aot true` | Compile the host ahead of time with .NET NativeAOT. |
 | `--wasm-aot true` | Compile managed assemblies to WebAssembly ahead of time. |
 | `--web-threads true` | Enable threading for Web or Blazor. The server must send COOP and COEP headers. |
+| `--web-heap`, `--web-symbols` | Choose the initial heap size and whether to emit a symbol map. |
+| `--web-strip-maps`, `--web-size-manifest` | Remove source maps or write a bundle size manifest. |
+| `--web-precompress`, `--web-formats`, `--web-level`, `--web-keep-originals` | Choose how to compress and serve web assets. |
+| `--gdextensions`, `--android-signing` | Package mobile extensions, export web extension symbols or use the Android signing defaults. |
+| `--test-thread`, `--fail-on-errors` | Set the engine thread and Godot error checks for xUnit hosts. |
 
 Use `--show` to see which settings a host supports. Choose either
 NativeAOT or single-file publishing with the `debug` or `release` engine.
@@ -110,7 +128,7 @@ Web hosts. Use `--no-generic` or `--no-web` to exclude either default.
 | `--force` | Overwrite existing files. |
 | `--double-precision true` | Use double precision across the game and hosts. Pass `false` for single precision. |
 | `--web-threads true` | Enable threading for new Web and Blazor hosts. |
-| `--dotnet <10\|11>` | Choose the .NET version with `new` or change it across projects with `update`. |
+| `--dotnet <10\|11>` | Choose a target with `new`, switch it with `configure`, or switch it while updating packages with `update`. |
 | `--no-restore` | Skip the final `dotnet restore`. |
 | `--install-wasm-tools` | Install the missing `wasm-tools` workload. |
 | `--install-android-workload` | Install the missing `android` workload. |

@@ -32,7 +32,7 @@ internal static class UpdateCommand
         var major = cmd.Options.DotNet ?? model.NewestDotNetMajor;
         PlanMigrations(plan, model);
         PlanEngineReferences(plan, model);
-        if (cmd.Options.DotNet is { } target) PlanDotNet(plan, warnings, model, target);
+        if (cmd.Options.DotNet is { } target) DotNet.PlanRetarget(plan, warnings, model, target, templatePinsOnly: false);
         ScaffoldCommand.PlanRootBuildProps(plan, project.Dir, major);
         PlanPropsValues(plan, model, current, major, matchToolVersions: true, retarget: cmd.Options.DotNet is not null);
         PlanGodotSdk(plan, model, warnings);
@@ -119,31 +119,6 @@ internal static class UpdateCommand
                 if (CsprojPatcher.PatchEngineReference(csproj, doublePrecision) is { } text) MsBuildXml.Write(csproj, text);
             }));
         }
-    }
-
-    /// <summary>
-    /// `--dotnet N`: the game, every host and the hosts' own SDK pins move together, so no host ends up older than
-    /// the game. The root global.json is the user's: a pin that cannot build N is reported.
-    /// </summary>
-    private static void PlanDotNet(List<PlannedAction> plan, List<string> warnings, ProjectModel model, int major)
-    {
-        var files = model.HostCsprojs.Prepend(model.GameCsprojPath).OfType<string>()
-            .Concat(model.Hosts.Where(h => (h.ClientDoc ?? h.Doc)?.Descendants("ProjectReference")
-                .Any(r => (string?)r.Attribute("Include") == h.ScriptsReference &&
-                          (string?)r.Parent?.Attribute("Label") == ConfigureCommand.Label) == true)
-                .Select(h => h.ScriptsPath).Where(File.Exists))
-            .Concat(model.Hosts.Select(h => Path.Combine(model.Dir, h.Folder, "global.json")).Where(File.Exists));
-        foreach (var path in files)
-        {
-            var text = File.ReadAllText(path);
-            if (DotNet.Retarget(text, major) == text) continue;
-            var relative = Path.GetRelativePath(model.Dir, path).Replace('\\', '/');
-            // Re-read at apply time: earlier steps of the plan may rewrite the same csproj.
-            plan.Add(new PlannedAction($"retarget {relative} to .NET {major}", ActionKind.Patch, () => DotNet.RetargetFile(path, major)));
-        }
-
-        if (DotNet.RootPinWarning(model.RootGlobalJsonText, major) is { } pin) warnings.Add(pin);
-        warnings.AddRange(DotNet.Caveats(major, model.Hosts.Select(h => h.Kind)));
     }
 
     /// <summary>Keep newer versions unless the tool's range admits them or ASP.NET Core is being retargeted.</summary>

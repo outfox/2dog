@@ -63,7 +63,8 @@ installation entirely.
 
 ## Change the .NET version
 
-To move your game and its hosts together, use `dnx 2dog update --dotnet 11`.
+To keep your 2dog package versions, use [`dnx 2dog configure --dotnet 11`](/cli/configure#switch-the-net-version).
+To update packages at the same time, use `dnx 2dog update --dotnet 11`.
 Hosts can target the game's .NET version or a newer one.
 
 The tool changes target frameworks, host SDK pins and Blazor's ASP.NET

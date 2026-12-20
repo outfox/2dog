@@ -30,17 +30,28 @@ internal static class Tui
 
     public static void Header() => Out.Header();
 
-    internal static string Pick(string title, IEnumerable<string> values, Func<string, string>? label = null)
+    internal static string Pick(string title, IEnumerable<string> values, Func<string, string>? label = null) =>
+        PickStyled(title, values, key => Markup.Escape(label?.Invoke(key) ?? key));
+
+    internal static string PickStyled(string title, IEnumerable<string> values, Func<string, string> row,
+        bool search = false, string? columns = null)
     {
         var choices = values.ToArray();
-        string Display(string key) => label?.Invoke(key) ?? key;
         if (UseLists)
-            return Ask(new SelectionPrompt<string>().Title($"[bold]{Markup.Escape(title)}[/]  [grey]Arrows to move, Enter to select[/]")
-                .PageSize(PageSize)
-                .UseConverter(key => Markup.Escape(Display(key))).AddChoices(choices));
+        {
+            var heading = $"[bold]{Markup.Escape(title)}[/]  [grey]Arrows move, Enter selects[/]";
+            if (columns != null) heading += $"\n[grey]    {Markup.Escape(columns)}[/]";
+            var prompt = new SelectionPrompt<string>().Title(heading)
+                .PageSize(Math.Max(3, PageSize - (columns == null ? 0 : 1) - (search ? 1 : 0)))
+                .UseConverter(row).AddChoices(choices);
+            if (!Out.Mode.NoColor) prompt.HighlightStyle(new Style(Color.Black, Color.Aqua, Decoration.Bold));
+            if (search) prompt.EnableSearch().SearchPlaceholderText("[grey]Type to find a setting[/]");
+            return Ask(prompt);
+        }
 
         Out.Plain(title);
-        for (int i = 0; i < choices.Length; i++) Out.Plain($"  {i + 1,2}. {Display(choices[i])}");
+        if (columns != null) Out.Plain($"        {columns}");
+        for (int i = 0; i < choices.Length; i++) Out.Plain($"  {i + 1,2}. {Markup.Remove(row(choices[i]))}");
         int index = Ask(new TextPrompt<int>("Choose a number")
             .Validate(n => n > 0 && n <= choices.Length ? ValidationResult.Success()
                 : ValidationResult.Error($"Choose 1 to {choices.Length}")));

@@ -46,6 +46,44 @@ internal static class DotNet
     /// <summary>Rewrites a file in place when retargeting changes it; MsBuildXml.Write keeps its encoding.</summary>
     public static void RetargetFile(string path, int major) => MsBuildXml.Write(path, Retarget(File.ReadAllText(path), major));
 
+    internal static void PlanRetarget(List<PlannedAction> plan, List<string> warnings, ProjectModel model, int major, bool templatePinsOnly)
+    {
+        void PlanFile(string path)
+        {
+            var text = File.ReadAllText(path);
+            if (Retarget(text, major) == text) return;
+            var relative = Path.GetRelativePath(model.Dir, path).Replace('\\', '/');
+            plan.Add(new($"retarget {relative} to .NET {major}", ActionKind.Patch, () => RetargetFile(path, major)));
+        }
+
+        foreach (var path in model.HostCsprojs.Prepend(model.GameCsprojPath).OfType<string>()) PlanFile(path);
+        foreach (var host in model.Hosts)
+        {
+            if ((host.ClientDoc ?? host.Doc)?.Descendants("ProjectReference").Any(r =>
+                    (string?)r.Attribute("Include") == host.ScriptsReference &&
+                    (string?)r.Parent?.Attribute("Label") == ConfigureCommand.Label) == true && File.Exists(host.ScriptsPath))
+                PlanFile(host.ScriptsPath);
+
+            var path = Path.Combine(model.Dir, host.Folder, "global.json");
+            if (!File.Exists(path)) continue;
+            if (!templatePinsOnly) { PlanFile(path); continue; }
+            var text = File.ReadAllText(path);
+            var template = TemplateAssets.HostFiles(host.Kind, model.BaseName!, host.Folder)
+                .FirstOrDefault(f => f.RelativePath == $"{host.Folder}/global.json")?.Text;
+            if (template != null && MatchesTemplate(text, template)) PlanFile(path);
+            else if (PinProblem(text, major) is { } issue) warnings.Add($"{host.Folder}/{issue}. Custom SDK pin left unchanged.");
+        }
+
+        // Package updates preserve the root SDK policy. Configure can move an unchanged template pin too.
+        if (templatePinsOnly && model.RootGlobalJsonText is { } root && MatchesTemplate(root, TemplateAssets.RootGlobalJson()))
+            PlanFile(Path.Combine(model.Dir, "global.json"));
+        else if (RootPinWarning(model.RootGlobalJsonText, major) is { } pin) warnings.Add(pin);
+        warnings.AddRange(Caveats(major, model.Hosts.Select(h => h.Kind)));
+
+        static bool MatchesTemplate(string text, string template) =>
+            Supported.Any(m => text.ReplaceLineEndings() == Retarget(template, m).ReplaceLineEndings());
+    }
+
     /// <summary>Why a global.json pin cannot build that major (an SDK builds its own major and older ones), or null.</summary>
     public static string? PinProblem(string? globalJson, int major)
     {
@@ -62,9 +100,9 @@ internal static class DotNet
         return pin is not null && (pin.Major >= major || roll.ToLowerInvariant() is "latestmajor" or "major");
     }
 
-    /// <summary>The root pin is the user's SDK policy: 2dog reports it and never edits it.</summary>
+    /// <summary>Report an incompatible SDK policy when the root pin is being preserved.</summary>
     public static string? RootPinWarning(string? globalJson, int major) => PinProblem(globalJson, major) is { } problem
-        ? $"{problem} - set its version to {major}.0.100 or its rollForward to latestMajor (2dog never edits global.json)"
+        ? $"{problem} - set its version to {major}.0.100 or its rollForward to latestMajor (global.json left unchanged)"
         : null;
 
     /// <summary>The ASP.NET Core packages (Blazor hosts) ship per .NET major.</summary>

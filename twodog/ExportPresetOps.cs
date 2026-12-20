@@ -24,6 +24,25 @@ internal static class ExportPresetOps
     public static bool HasPreset(string cfgText, string presetName) =>
         Regex.IsMatch(cfgText, $@"^name=""{Regex.Escape(presetName)}""\s*$", RegexOptions.Multiline);
 
+    internal static IEnumerable<string> Names(string cfgText, HostKind kind)
+    {
+        var platforms = kind switch
+        {
+            HostKind.Android => [AndroidPresetName],
+            HostKind.Ios => [IosPresetName],
+            _ when Hosts.IsWebLike(kind) => [WebPresetName],
+            _ => DesktopPresetNames,
+        };
+        foreach (var section in Regex.Split(cfgText, @"(?m)^\["))
+        {
+            if (!Regex.IsMatch(section, @"^preset\.\d+\]")) continue;
+            var platform = Regex.Match(section, @"(?m)^platform=""([^""]+)""").Groups[1].Value;
+            // Preset names are passed through MSBuild and the export command line.
+            var name = Regex.Match(section, @"(?m)^name=""([\w .()+-]+)""").Groups[1].Value;
+            if (platforms.Contains(platform) && name.Length > 0) yield return name;
+        }
+    }
+
     /// <summary>
     /// The template's section for the named preset, renumbered past every [preset.N] already in the file, ready to
     /// append (leading separator included).

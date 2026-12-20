@@ -31,8 +31,11 @@ internal static class ConfigureCommand
         {
             if (selectHost)
             {
-                var choice = Tui.Pick($"Configure {project.BaseName}", model.Hosts.Select(h => h.Folder).Append(ProjectChoice).Append("Cancel"),
-                    key => model.Hosts.Find(h => h.Folder == key) is { } h ? $"{key}  -  {Hosts.Label(h.Kind)}" : key);
+                var width = Math.Min(30, model.Hosts.Max(h => h.Folder.Length));
+                var choice = Tui.PickStyled($"Configure {project.BaseName}", model.Hosts.Select(h => h.Folder).Append(ProjectChoice).Append("Cancel"),
+                    key => model.Hosts.Find(h => h.Folder == key) is { } h
+                        ? $"[bold]{Markup.Escape(key.PadRight(width))}[/]  [cyan]{Markup.Escape(Hosts.Label(h.Kind))}[/]  [grey]{Markup.Escape(h.Property("TargetFramework") ?? "")}[/]"
+                        : key == ProjectChoice ? $"[bold yellow]{key}[/]  [grey].NET and precision[/]" : "[grey]Cancel[/]");
                 if (choice == "Cancel") return ExitCodes.Ok;
                 host = model.Hosts.Find(h => h.Folder == choice);
             }
@@ -55,19 +58,37 @@ internal static class ConfigureCommand
             overrides.Add("double-precision");
         if (host != null)
         {
-            if (!PlanHost(project, host, settings, overrides, ref options, picker, back, plan)) return null;
+            if (!PlanHost(project, host, model.ExportPresetsText, settings, overrides, ref options, picker, back, plan)) return null;
         }
-        else if (picker)
+        else
         {
-            var current = settings["double-precision"] == "true" ? "double" : "single";
-            var choice = Tui.Pick($"Precision for all hosts (currently {current})",
-                ["single", "double", "Reset", back ? "Back" : "Cancel"]);
-            if (choice is "Cancel" or "Back") return null;
-            if (choice == "Reset") options = options with { Reset = true };
-            else changes["double-precision"] = choice == "double" ? "true" : "false";
+            settings["dotnet"] = DotNet.Of(model.GameCsproj)?.ToString() ?? "unknown";
+            if (picker && !ConfigureView.Edit($"{project.BaseName}  /  All hosts", settings, overrides, [], ref options, back,
+                    overrides.Count > 0 ? "Reset precision" : null, () => null)) return null;
+            if (changes.Keys.Any(k => !settings.ContainsKey(k)))
+                throw new UsageException("select a host folder or .csproj. Run 'dnx 2dog configure --show' to list hosts", Verb.Configure);
         }
-        else if (changes.Keys.Any(k => k != "double-precision"))
-            throw new UsageException("select a host folder or .csproj. Run 'dnx 2dog configure --show' to list hosts", Verb.Configure);
+
+        var warnings = new List<string>();
+        if (changes.TryGetValue("dotnet", out var framework))
+        {
+            if (!int.TryParse(framework, out var major) || !DotNet.Supported.Contains(major))
+                throw new UsageException($"--dotnet takes {string.Join(" or ", DotNet.Supported)}", Verb.Configure);
+            if (model.LoadProblems.Count > 0) throw new ToolException(string.Join(", ", model.LoadProblems));
+            if (DotNet.Supporting(DotNet.Of(model.GameCsproj)) == null)
+                throw new ToolException("the game needs an explicit .NET 10 or 11 target framework before it can be retargeted");
+            DotNet.PlanRetarget(plan, warnings, model, major, templatePinsOnly: true);
+            const string aspNet = "TwoDogAspNetCoreVersion";
+            if (model.PropsValues.TryGetValue(aspNet, out var current) && !current.StartsWith($"{major}.", StringComparison.Ordinal))
+            {
+                var props = Path.Combine(project.Dir, PropsPatcher.FileName);
+                plan.Add(new($"match ASP.NET Core to .NET {major} in {PropsPatcher.FileName}", ActionKind.Patch, () =>
+                {
+                    if (PropsPatcher.SetValues(props, [(aspNet, DotNet.AspNetCoreVersion(major))]) is { } text)
+                        MsBuildXml.Write(props, text);
+                }));
+            }
+        }
 
         if (changes.TryGetValue("double-precision", out var precision) || host == null && options.Reset)
         {
@@ -79,16 +100,9 @@ internal static class ConfigureCommand
         }
         if (!options.Reset && changes.Count == 0)
         {
-            var mode = settings.GetValueOrDefault("gdscript", "native");
-            report.Settings = settings.Where(p => Applies(p.Key, mode)).ToDictionary();
+            report.Settings = settings.Where(p => Applies(p.Key, k => settings.GetValueOrDefault(k, ""))).ToDictionary();
             report.Overrides = overrides.Where(report.Settings.ContainsKey).ToList();
-            Out.Line($"[bold]{Markup.Escape(report.Target)}[/]  [grey]Release[/]");
-            foreach (var (key, value) in report.Settings)
-            {
-                var source = overrides.Contains(key) ? "override" : "inherited";
-                if (key == "double-precision") source += " (all hosts)";
-                Out.Line($"  [cyan]--{key,-18}[/]  {Markup.Escape(value),-12} [grey]{source}[/]");
-            }
+            ConfigureView.Show(report.Target, host == null ? "All hosts" : options.Configuration, report.Settings, report.Overrides);
             if (host == null)
             {
                 report.Hosts = model.Hosts.Select(h => new ReportHost(Hosts.Id(h.Kind), h.Folder)).ToList();
@@ -102,12 +116,13 @@ internal static class ConfigureCommand
             }
             return ExitCodes.Ok;
         }
-        var result = ScaffoldCommand.Apply(plan, [], [], cmd.Options.DryRun, !cmd.NoInteractive && Tui.CanPrompt ? Tui.ConfirmPlan : null);
+        if (plan.Count > 0) ConfigureView.Changes(settings, changes);
+        var result = ScaffoldCommand.Apply(plan, warnings, [], cmd.Options.DryRun, !cmd.NoInteractive && Tui.CanPrompt ? Tui.ConfirmPlan : null);
         JsonReport.Describe(report, project, [], result);
         return result.ExitCode;
     }
 
-    private static bool PlanHost(ProjectContext project, HostModel host, Dictionary<string, string> settings,
+    private static bool PlanHost(ProjectContext project, HostModel host, string? presets, Dictionary<string, string> settings,
         List<string> overrides, ref ConfigureOptions options, bool picker, bool back, List<PlannedAction> plan)
     {
         var path = host.Kind == HostKind.Blazor ? host.ClientCsprojPath ?? throw new ToolException("missing Blazor client") : host.CsprojPath;
@@ -117,13 +132,13 @@ internal static class ConfigureCommand
         var ns = root.Name.Namespace;
         var reference = root.Elements(ns + "ItemGroup").SingleOrDefault(e => (string?)e.Attribute("Label") == Label);
         var group = root.Elements(ns + "PropertyGroup").SingleOrDefault(e => (string?)e.Attribute("Label") == Label);
-        var available = HostSettings.For(host.Kind).ToDictionary(s => s.Key);
+        var available = HostSettings.For(host.Kind, presets).ToDictionary(s => s.Key);
         var changes = options.Changes;
         var active = reference != null;
         var needsScripts = !options.Reset && (active || changes.GetValueOrDefault("gdscript") is "il" or "contracts" || picker);
         var scripts = needsScripts && File.Exists(scriptPath) ? MsBuildXml.Load(scriptPath) : null;
-        var hostProperties = BuildSettings.Properties(path, "Release");
-        var scriptProperties = scripts != null && active ? BuildSettings.Properties(scriptPath, "Release") : null;
+        var hostProperties = BuildSettings.Properties(path, options.Configuration);
+        var scriptProperties = scripts != null && active ? BuildSettings.Properties(scriptPath, options.Configuration) : null;
         foreach (var setting in available.Values)
         {
             var source = setting.Scripts ? scriptProperties : hostProperties;
@@ -131,63 +146,54 @@ internal static class ConfigureCommand
             if (source != null && source.TryGetValue(setting.Property, out var property))
             {
                 if (property.Overridden) overrides.Add(setting.Key);
-                raw = property.Value?.ToLowerInvariant();
+                raw = setting.Key == "export-preset" ? property.Value : property.Value?.ToLowerInvariant();
             }
             settings[setting.Key] = raw switch
             {
                 null => "requires MSBuild evaluation",
+                _ when setting.Key == "gdscript" && active && options.Configuration.Equals("Editor", StringComparison.OrdinalIgnoreCase) => "contracts",
                 "" when setting.Key == "gdscript" => active ? "contracts" : "native",
-                "" when setting.Key == "variant" => "release",
-                "" when setting.Key is "fallback" or "export-pack" => "true",
+                "" when setting.Key == "variant" => VariantChecks.DefaultVariant(options.Configuration),
+                "" when setting.Key is "fallback" or "export-pack" or "export-compiled" or "auto-import" or "web-precompress"
+                    or "web-keep-originals" or "web-size-manifest" or "gdextensions" or "android-signing" or "test-thread" or "fail-on-errors" => "true",
+                "" when setting.Key == "trim" && host.IsWebLike => "true",
+                "" when setting.Key == "web-strip-maps" && settings["variant"] == "release" => "true",
+                "" when setting.Key == "web-symbols" && !options.Configuration.Equals("Release", StringComparison.OrdinalIgnoreCase) => "true",
+                "" when setting.Key == "web-level" => "optimal",
+                "" when setting.Key == "web-formats" => "both",
+                "" when setting.Key == "web-heap" => "256mb",
+                "" when setting.Key is "bake-shaders" or "export-preset" => "auto",
                 "" => "false",
                 _ => setting.Decode(raw),
             };
         }
+        if (settings.GetValueOrDefault("native-aot") == "true")
+        {
+            if (settings.ContainsKey("trim") && !hostProperties.ContainsKey("PublishTrimmed")) settings["trim"] = "true";
+            if (settings.ContainsKey("self-contained") && !hostProperties.ContainsKey("PublishSelfContained")) settings["self-contained"] = "true";
+        }
+        bool Disabled(string key) => changes.GetValueOrDefault(key) == "false" ||
+            !changes.ContainsKey(key) && available.TryGetValue(key, out var setting) &&
+            hostProperties.TryGetValue(setting.Property, out var property) && property.Value?.ToLowerInvariant() == "false";
         string Value(string key) => changes.GetValueOrDefault(key, settings.GetValueOrDefault(key, "default"));
         string? Conflict() =>
             Value("native-aot") == "true" && Value("single-file") == "true" ? "NativeAOT already produces a native executable. Disable --single-file." :
+            Value("native-aot") == "true" && Value("ready-to-run") == "true" ? "Choose either --native-aot or --ready-to-run." :
+            Value("native-aot") == "true" && (Disabled("trim") || Disabled("self-contained"))
+                ? "NativeAOT requires a trimmed, self-contained publish." :
+            Value("trim") == "true" && Disabled("self-contained") ? "Trimming requires a self-contained publish." :
+            Value("wasm-aot") == "true" && Value("trim") == "false" ? "--wasm-aot requires --trim." :
+            Value("web-keep-originals") == "false" && (Value("web-precompress") == "false" || Value("web-formats") == "br")
+                ? "Removing originals requires gzip. Enable --web-precompress with --web-formats gz or both." :
             Value("variant") == "editor" && (Value("native-aot") == "true" || Value("single-file") == "true")
                 ? "The editor variant loads assemblies from disk. Select --variant release or debug to publish with NativeAOT or single-file." :
             Value("embed-pack") == "true" && Value("export-pack") == "false" ? "--embed-pack requires pack export" : null;
-        if (picker)
-        {
-            while (true)
-            {
-                var keys = settings.Keys.Where(k => Applies(k, Value("gdscript"))).ToList();
-                if (changes.Count > 0) keys.Insert(0, "Review changes");
-                if (group != null || active) keys.Add("Reset host");
-                var exit = back ? "Back" : "Cancel";
-                if (changes.Count > 0) exit += " (discard changes)";
-                var key = Tui.Pick($"{host.Folder}  /  Release", keys.Append(exit), k =>
-                {
-                    if (!settings.ContainsKey(k)) return k;
-                    var state = changes.ContainsKey(k) ? "changed" : overrides.Contains(k) ? "override" : "";
-                    var scope = k == "double-precision" ? "all hosts" : "";
-                    return $"{SettingName(k),-21} {DisplayValue(Value(k)),-10} {state} {scope}".TrimEnd();
-                });
-                if (key == exit) { changes.Clear(); return false; }
-                if (key == "Review changes")
-                {
-                    if (Conflict() is not { } problem) break;
-                    Out.Warning(problem);
-                    continue;
-                }
-                if (key == "Reset host") { changes.Clear(); options = options with { Reset = true }; break; }
-                available.TryGetValue(key, out var item);
-                var option = item?.Option ?? CliTree.DoublePrecision;
-                var choices = (item?.Values ?? ["true", "false"]).ToList();
-                if (changes.ContainsKey(key)) choices.Add("Undo change");
-                var value = Tui.Pick($"{option.Name}  /  {option.Description}", choices.Append("Back"),
-                    v => DisplayValue(v) + (v == Value(key) ? " (current)" : ""));
-                if (value == "Back") continue;
-                if (value == "Undo change" || value == settings[key] && overrides.Contains(key)) changes.Remove(key);
-                else changes[key] = value;
-                foreach (var inactive in changes.Keys.Where(k => !Applies(k, Value("gdscript"))).ToList()) changes.Remove(inactive);
-            }
-        }
+        if (picker && !ConfigureView.Edit($"{host.Folder}  /  Release", settings, overrides, available, ref options, back,
+                group != null || active ? "Reset host" : null, Conflict)) return false;
         foreach (var (key, value) in changes)
         {
             if (key == "double-precision") continue;
+            if (key == "dotnet") throw new UsageException("run 'dnx 2dog configure --dotnet 11' from the game folder to retarget all hosts", Verb.Configure);
             if (!available.TryGetValue(key, out var setting))
                 throw new UsageException($"--{key} is unavailable for {host.Folder}", Verb.Configure);
             if (!setting.Values.Contains(value))
@@ -202,11 +208,22 @@ internal static class ConfigureCommand
         }
         if (changes.Count == 0) return true;
         if (Conflict() is { } error) throw new UsageException(error, Verb.Configure);
-        foreach (var key in changes.Keys.Where(k => !Applies(k, Value("gdscript"))))
-            throw new UsageException($"--{key} requires --gdscript {(key == "include-addons" ? "contracts or il" : "il")}", Verb.Configure);
+        foreach (var key in changes.Keys.Where(k => !Applies(k, Value)))
+        {
+            var required = key switch
+            {
+                "include-addons" => "--gdscript contracts or il",
+                "require-import" or "force-import" => "--auto-import",
+                "bake-shaders" or "export-preset" => "--export-pack",
+                "export-compiled" => "--gdscript il and pack export",
+                "web-formats" or "web-level" => "--web-precompress",
+                _ => "--gdscript il",
+            };
+            throw new UsageException($"--{key} requires {required}", Verb.Configure);
+        }
 
         var before = MsBuildXml.Serialize(doc);
-        var scriptChanges = changes.Keys.Any(k => available.TryGetValue(k, out var s) && s.Scripts);
+        var scriptChanges = changes.Keys.Any(k => available.TryGetValue(k, out var s) && (s.Scripts || active && s.Import));
         if (scriptChanges)
         {
             if (Value("gdscript") == "native") MsBuildXml.RemoveGeneratedGroup(reference);
@@ -231,12 +248,17 @@ internal static class ConfigureCommand
                 if (!active)
                 {
                     scriptProps.SetElementValue("TargetFramework", framework);
-                    foreach (var setting in available.Values.Where(s => s.Scripts)) scriptProps.Element(setting.Property)?.Remove();
+                    foreach (var setting in available.Values.Where(s => s.Scripts || s.Import)) scriptProps.Element(setting.Property)?.Remove();
                 }
-                Set(scriptProps, available, changes, true);
+                // Script extraction can import the project before the host build starts.
+                var scriptValues = changes.Where(p => available.TryGetValue(p.Key, out var setting) && (setting.Scripts || setting.Import)).ToDictionary();
+                if (!active)
+                    foreach (var setting in available.Values.Where(s => s.Import && overrides.Contains(s.Key) && settings[s.Key] is "true" or "false"))
+                        scriptValues.TryAdd(setting.Key, settings[setting.Key]);
+                Set(scriptProps, available, scriptValues);
                 if (MsBuildXml.Serialize(scripts) != initial)
                     Save(plan, scriptPath, scripts, $"configure {host.Folder} scripts " +
-                        string.Join(", ", changes.Where(p => available.TryGetValue(p.Key, out var s) && s.Scripts).Select(p => $"{p.Key}={p.Value}")));
+                        string.Join(", ", scriptValues.Select(p => $"{p.Key}={p.Value}")));
             }
         }
         if (changes.Keys.Any(k => available.TryGetValue(k, out var s) && !s.Scripts))
@@ -246,41 +268,30 @@ internal static class ConfigureCommand
                 group = new XElement(ns + "PropertyGroup", new XAttribute("Label", Label));
                 root.Add(new XText("\n    "), group, new XText("\n"));
             }
-            Set(group, available, changes, false);
+            Set(group, available, changes.Where(p => available.TryGetValue(p.Key, out var setting) && !setting.Scripts));
         }
         if (before != MsBuildXml.Serialize(doc))
             Save(plan, path, doc, $"configure {host.Folder} " + string.Join(", ", changes.Select(p => $"{p.Key}={p.Value}")));
         return true;
     }
 
-    private static bool Applies(string key, string mode) => key switch
+    internal static bool Applies(string key, Func<string, string> value) => key switch
     {
-        "throw-errors" or "fallback" => mode == "il",
-        "include-addons" => mode is "contracts" or "il",
+        "throw-errors" or "fallback" => value("gdscript") == "il",
+        "include-addons" => value("gdscript") is "contracts" or "il",
+        "require-import" or "force-import" => value("auto-import") != "false",
+        "bake-shaders" or "export-preset" => value("export-pack") != "false",
+        "export-compiled" => value("gdscript") == "il" && value("export-pack") != "false",
+        "web-level" or "web-formats" => value("web-precompress") != "false",
         _ => true,
     };
 
-    private static string SettingName(string key) => key switch
-    {
-        "gdscript" => "GDScript",
-        "fallback" => "Interpreter fallback",
-        "mir-jit" => "MIR JIT",
-        "native-aot" => "NativeAOT",
-        "wasm-aot" => "WebAssembly AOT",
-        _ => char.ToUpperInvariant(key[0]) + key[1..].Replace('-', ' '),
-    };
-
-    private static string DisplayValue(string value) => value switch
-    {
-        "true" => "On", "false" => "Off", "il" => "IL", _ => value,
-    };
-
     private static void Set(XElement group, Dictionary<string, HostSetting> available,
-        Dictionary<string, string> changes, bool scripts)
+        IEnumerable<KeyValuePair<string, string>> changes)
     {
         foreach (var (key, value) in changes)
         {
-            if (!available.TryGetValue(key, out var setting) || setting.Scripts != scripts) continue;
+            var setting = available[key];
             var name = group.Name.Namespace + setting.Property;
             if (group.Element(name) is { } element) element.Value = setting.Encode(value);
             else

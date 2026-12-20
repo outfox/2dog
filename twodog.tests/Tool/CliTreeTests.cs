@@ -38,6 +38,7 @@ public class CliTreeTests
 
     private static string[] ArgsFor(Command command, Option option)
     {
+        if (command == CliTree.Configure && option == CliTree.BuildConfiguration) return ["--show"];
         if ((command == CliTree.ReplRestart || command == CliTree.ReplQuit) && option != CliTree.ReplPipe)
             return ["--pipe", "game"];
         return command == CliTree.PackList ? ["some.pck"] : command == CliTree.ReplClose ? ["agent"] : [];

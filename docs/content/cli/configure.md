@@ -15,13 +15,15 @@ one host.
 
 ## Use the menu
 
-1. Choose a host, or select `Project settings (all hosts)` to change precision.
+1. Choose a host, or select `Project settings (all hosts)` to change precision or the .NET version.
 2. Select a setting and choose its new value. For example, choose `GDScript`
    and then `IL` to see the options for compiled scripts.
 3. Select `Review changes` to see which files 2dog will edit.
 4. Confirm the changes to save them.
 
-Before you save, reopen a setting and select `Undo change` to undo that
+In long menus, type part of a setting's name to jump to it. A star
+marks an unsaved change. The row shows the new value beside the old one.
+Reopen a setting and select `Undo change` to undo that
 edit. Choose `Back (discard changes)` in the host menu to return to the
 host list without saving.
 
@@ -50,12 +52,35 @@ Use `--yes` to apply changes without a prompt. In scripts, `--json` also
 skips prompts. Combine it with `--dry-run` to preview the planned actions
 or with `--show` to read settings and overrides.
 
-`--show` reports the settings for a Release build. If a value says
+`--show` reports Release settings by default. Use `--configuration` (or
+`-c`) to inspect another build. Host overrides apply across build
+configurations. If a value says
 `requires MSBuild evaluation`, build the host to check it.
 
 ```bash
+dnx 2dog configure MyGame.2dog --show -c Debug
 dnx 2dog doctor --build MyGame.2dog -c Release
 ```
+
+## Switch the .NET version
+
+From the game folder, preview the switch and check the list of files.
+
+```bash
+dnx 2dog configure --dotnet 11 --dry-run
+dnx 2dog configure --dotnet 11
+```
+
+This retargets the game, all hosts, Blazor clients and attached scripts
+projects. It also matches the shared ASP.NET Core version to the target.
+Your 2dog and Godot package versions stay in place. Use `--dotnet 10` to
+switch back. Resetting host settings or precision keeps the .NET target.
+
+Install the matching SDK and any workloads your hosts need. The command
+updates SDK pins in unchanged 2dog `global.json` templates. It leaves
+custom pins alone and warns if they block the new target. For MAUI,
+check `TwoDogMauiVersion` before building. To update 2dog packages at the
+same time, see [`2dog update`](/cli/update).
 
 ## Choose how to run GDScript
 
@@ -99,12 +124,33 @@ to turn off a switch.
 | Option | Effect |
 | --- | --- |
 | `--variant debug` | Select the `debug`, `release` or, where supported, `editor` engine. |
+| `--auto-import false` | Skip the host's automatic asset import on build. |
+| `--require-import true` | Fail the build if no importer is available. |
+| `--force-import true` | Run the importer even when the inputs haven't changed. |
 | `--export-pack true` | Export a Godot pack when publishing a desktop or web host. |
+| `--export-compiled true` | Use the IL compiler's script manifest when exporting the game pack. |
+| `--export-preset "Windows Desktop"` | Select a preset from `export_presets.cfg`. Use `auto` to let the target platform decide. |
+| `--bake-shaders forward_plus,mobile` | Choose one or more of `forward_plus`, `mobile` and `gl_compatibility`. Use `auto` for platform defaults or `none` to skip baking. Enable shader baking in the preset first. |
 | `--embed-pack true` | Include the exported pack in the desktop executable or macOS app bundle. |
+| `--self-contained true` | Include the .NET runtime in a desktop publish. |
+| `--trim true` | Remove unused managed code. Test code that loads types through reflection. |
+| `--ready-to-run true` | Precompile managed code for faster desktop startup. |
 | `--single-file true` | Bundle the managed desktop host into one file. |
 | `--native-aot true` | Compile the host ahead of time with .NET NativeAOT. |
 | `--wasm-aot true` | Compile managed assemblies to WebAssembly ahead of time. |
 | `--web-threads true` | Enable multithreading for Web or Blazor. |
+| `--web-heap 256MB` | Start with 64, 128, 256, 512 or 1024 MB of WebAssembly memory. |
+| `--web-symbols true` | Emit a native symbol map for stack traces. |
+| `--web-strip-maps true` | Remove JavaScript source maps. |
+| `--web-size-manifest true` | Write a manifest of bundle sizes. |
+| `--web-precompress true` | Compress large files before deployment. |
+| `--web-formats both` | Write Brotli (`br`), gzip (`gz`) or `both`. |
+| `--web-level optimal` | Choose `fastest`, `optimal`, `smallestsize` or `nocompression`. |
+| `--web-keep-originals false` | Drop uncompressed files. Keep gzip enabled so the web shell can inflate them. |
+| `--gdextensions true` | Package native libraries on Android, link them on iOS, or export the symbols they use on the web. |
+| `--android-signing true` | Use 2dog's Android signing defaults. Leave credentials in your build environment. |
+| `--test-thread true` | Run xUnit Godot collections on the engine thread. |
+| `--fail-on-errors true` | Fail xUnit tests on unexpected Godot errors and warnings. |
 
 Embedding a pack requires pack export. Android and iOS build their own
 packs. Choose either NativeAOT or single-file publishing. Both require

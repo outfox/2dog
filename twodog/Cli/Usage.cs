@@ -153,8 +153,12 @@ internal static class Usage
         if (options.Count > 0)
         {
             yield return new Line("");
-            yield return new Line("options", Kind.Section);
-            foreach (var line in Rows(options.Select(OptionRow))) yield return line;
+            foreach (var section in options.GroupBy(o => verb == Verb.Configure ? HostSettings.Section(o.Name[2..]) : "options"))
+            {
+                if (section.Key != "options") yield return new Line("");
+                yield return new Line(section.Key, Kind.Section);
+                foreach (var line in Rows(section.Select(OptionRow))) yield return line;
+            }
         }
 
         yield return new Line("");
@@ -170,7 +174,8 @@ internal static class Usage
         Verb.Add => "The path defaults to the current directory. Run it again to add more hosts, including a " +
                     "second host of the same kind. Host flags skip the project wizard; on terminals missing " +
                     "workloads (wasm-tools, android) can still be offered. -y runs unattended. Existing files are never overwritten without --force.",
-        Verb.Configure => "Pass a host folder or .csproj, or pick one from the menu. Use --show to inspect settings. Pass false to turn off a switch. Precision applies to every host.",
+        Verb.Configure => "Pick a host or pass its folder or .csproj. Use --show to inspect a build. Pass false to turn off a switch. " +
+                          "Run --dotnet from the game folder. The .NET target and precision apply to every host.",
         Verb.Doctor => "Static checks by default (fast, works offline): the machine, the layout, every csproj, the " +
                        "solution, versions, export presets, project.godot. Safe fixes apply under --fix, announced " +
                        "ones under --fix-all; interactively it asks. Exit code 3 while findings remain. --build " +
@@ -258,6 +263,7 @@ internal static class Usage
             [
                 ("2dog configure", "pick a host"),
                 ("2dog configure MyGame.2dog --show", "inspect settings"),
+                ("2dog configure --dotnet 11 --dry-run", "preview a framework switch"),
                 ("2dog configure MyGame.2dog --gdscript il", "enable compilation"),
                 ("2dog configure MyGame.web --reset", "inherit defaults"),
             ],
@@ -272,6 +278,7 @@ internal static class Usage
             Verb.Update =>
             [
                 ("2dog update", "here, after committing"),
+                ("2dog update --dotnet 11", "also switch to .NET 11"),
                 ("2dog update path/to/project --dry-run", "show what would change"),
                 ("dnx 2dog@4.7.2.80 update", "a specific tool version"),
             ],

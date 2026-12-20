@@ -128,7 +128,7 @@ precision unless you change it.
 | --- | --- |
 | `--double-precision [true\|false]` | Select double or single precision for the game and all hosts. |
 | `--web-threads [true\|false]` | Enable or disable experimental threading for Web and Blazor. |
-| `--dotnet <10\|11>` | Choose the .NET version for `new` or change it across projects with `update`. |
+| `--dotnet <10\|11>` | Choose the .NET version for `new`, switch it with `configure`, or switch it while updating packages with `update`. |
 
 With `new` and `add`, threading applies to hosts created in that run.
 Double precision requires a matching Godot editor. [Threaded sites](/hosts/web#multithreading)

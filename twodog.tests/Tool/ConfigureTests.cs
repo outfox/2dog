@@ -82,6 +82,145 @@ public class ConfigureTests
     }
 
     [Fact]
+    public void ConfigureRetargetsTheWholeGameWithoutUpgradingPackages()
+    {
+        using var temp = new TempProjectDir();
+        var game = Create(temp);
+        var host = Path.Combine(game, "Game.2dog");
+        var library = Path.Combine(host, ".2dog-scripts", "Game.2dog.Scripts.csproj");
+        var props = Path.Combine(game, "Directory.Build.props");
+        File.WriteAllText(props, PropsPatcher.SetValues(props, [("TwoDogVersion", "4.8.0.123")])!);
+        Assert.Equal(0, CliConsole.Run("configure", host, "--gdscript", "il").ExitCode);
+        Assert.NotEqual(0, CliConsole.Run("configure", host, "--dotnet", "11").ExitCode);
+        Assert.NotEqual(0, CliConsole.Run("configure", game, "--dotnet", "12").ExitCode);
+        var preview = CliConsole.Run("configure", game, "--dotnet", "11", "--dry-run");
+        Assert.Contains("retarget global.json", preview.Stdout);
+        Assert.Equal(10, DotNet.OfFile(library));
+        foreach (var major in new[] { 11, 10 })
+        {
+            var change = CliConsole.Run("configure", game, "--dotnet", major.ToString(), "--double-precision", "true");
+            Assert.Equal(0, change.ExitCode);
+            var model = ProjectModel.Load(game);
+            Assert.Equal(major, model.DotNetMajor);
+            Assert.All(model.HostCsprojs, file => Assert.Equal(major, DotNet.OfFile(file)));
+            Assert.Equal(major, DotNet.OfFile(library));
+            Assert.Contains($"{major}.0.100", model.RootGlobalJsonText);
+            Assert.Contains($"{major}.0.100", File.ReadAllText(Path.Combine(game, "Game.web", "global.json")));
+            Assert.Equal("4.8.0.123", model.PropsValues["TwoDogVersion"]);
+            Assert.Equal(DotNet.AspNetCoreVersion(major), model.PropsValues["TwoDogAspNetCoreVersion"]);
+            Assert.True(BuildSettings.IsDouble(game));
+            using var report = JsonDocument.Parse(CliConsole.Run("configure", game, "--show", "--json").Stdout);
+            Assert.Equal(major.ToString(), report.RootElement.GetProperty("settings").GetProperty("dotnet").GetString());
+        }
+
+        const string custom = """{"sdk":{"version":"10.0.100","rollForward":"latestFeature"}}""";
+        var rootPin = Path.Combine(game, "global.json");
+        var webPin = Path.Combine(game, "Game.web", "global.json");
+        File.WriteAllText(rootPin, custom);
+        File.WriteAllText(webPin, custom);
+        var run = CliConsole.Run("configure", game, "--dotnet", "11");
+        Assert.Contains("cannot build net11.0", run.Stderr);
+        Assert.Equal(custom, File.ReadAllText(rootPin));
+        Assert.Equal(custom, File.ReadAllText(webPin));
+    }
+
+    [Fact]
+    public void HostSettingsRespectConfigurationDependenciesAndPlatform()
+    {
+        using var temp = new TempProjectDir();
+        var game = Create(temp);
+        var host = Path.Combine(game, "Game.2dog");
+        var web = Path.Combine(game, "Game.web");
+        var preview = CliConsole.Run("configure", host, "--trim", "--dry-run", "--plain");
+        Assert.Contains("Proposed", preview.Stdout);
+        Assert.Contains("-> true", preview.Stdout);
+        Assert.DoesNotContain('\u001b', preview.Stdout);
+        Assert.NotEqual(0, CliConsole.Run("configure", host, "-c", "Debug", "--trim").ExitCode);
+        Assert.NotEqual(0, CliConsole.Run("configure", host, "--auto-import", "false", "--require-import").ExitCode);
+        Assert.NotEqual(0, CliConsole.Run("configure", host, "--ready-to-run", "--native-aot").ExitCode);
+        Assert.NotEqual(0, CliConsole.Run("configure", host, "--web-level", "fastest").ExitCode);
+        Assert.NotEqual(0, CliConsole.Run("configure", web, "--export-preset", "Windows Desktop").ExitCode);
+        Assert.NotEqual(0, CliConsole.Run("configure", web, "--web-formats", "br", "--web-keep-originals", "false").ExitCode);
+        Assert.NotEqual(0, CliConsole.Run("configure", web, "--web-precompress", "false", "--web-level", "fastest").ExitCode);
+        Assert.Equal(0, CliConsole.Run("configure", host, "--self-contained", "--trim", "--ready-to-run",
+            "--require-import", "--gdscript", "il", "--export-preset", "Windows Desktop", "--bake-shaders", "forward_plus,mobile").ExitCode);
+        var desktop = XDocument.Load(Path.Combine(host, "Game.2dog.csproj"));
+        Assert.Equal("Windows Desktop", desktop.Descendants("TwoDogDesktopExportPreset").Single().Value);
+        Assert.Equal("forward_plus;mobile", desktop.Descendants("TwoDogBakeShaders").Single().Value);
+        Assert.Equal("true", desktop.Descendants("PublishReadyToRun").Single().Value);
+        using var editor = JsonDocument.Parse(CliConsole.Run("configure", host, "--show", "-c", "Editor", "--json").Stdout);
+        Assert.Equal("contracts", editor.RootElement.GetProperty("settings").GetProperty("gdscript").GetString());
+        Assert.Equal(0, CliConsole.Run("configure", web, "--web-formats", "gz", "--web-level", "fastest",
+            "--web-heap", "512MB", "--web-size-manifest", "false", "--web-keep-originals", "false").ExitCode);
+        using var debug = JsonDocument.Parse(CliConsole.Run("configure", web, "--show", "-c", "Debug", "--json").Stdout);
+        var values = debug.RootElement.GetProperty("settings");
+        Assert.Equal("debug", values.GetProperty("variant").GetString());
+        Assert.Equal("true", values.GetProperty("web-symbols").GetString());
+        Assert.Equal("false", values.GetProperty("web-strip-maps").GetString());
+        Assert.Equal("gz", values.GetProperty("web-formats").GetString());
+        Assert.Equal("false", values.GetProperty("web-keep-originals").GetString());
+        Assert.Contains("<WasmInitialHeapSize>512MB", File.ReadAllText(Path.Combine(web, "Game.web.csproj")));
+    }
+
+    [Fact]
+    public void ScriptsUseTheHostsImportSettingsAcrossDetachAndReset()
+    {
+        using var temp = new TempProjectDir();
+        var host = Path.Combine(Create(temp), "Game.2dog");
+        var library = Path.Combine(host, ".2dog-scripts", "Game.2dog.Scripts.csproj");
+        Assert.Equal(0, CliConsole.Run("configure", host, "--require-import").ExitCode);
+        Assert.Equal(0, CliConsole.Run("configure", host, "--gdscript", "il", "--export-compiled", "false").ExitCode);
+        Assert.Contains("<TwoDogRequireImport>true", File.ReadAllText(library));
+        Assert.Contains("<TwoDogExportCompiledScripts>false", File.ReadAllText(Path.Combine(host, "Game.2dog.csproj")));
+        Assert.Equal(0, CliConsole.Run("configure", host, "--auto-import", "false").ExitCode);
+        Assert.Contains("<TwoDogAutoImport>false", File.ReadAllText(library));
+        Assert.Equal(0, CliConsole.Run("configure", host, "--reset").ExitCode);
+        Assert.Equal(0, CliConsole.Run("configure", host, "--gdscript", "il").ExitCode);
+        Assert.DoesNotContain("TwoDogAutoImport", File.ReadAllText(library));
+        Assert.DoesNotContain("TwoDogRequireImport", File.ReadAllText(library));
+    }
+
+    [Fact]
+    public void PlatformSwitchesMapToTheirOwnHostTargets()
+    {
+        using var temp = new TempProjectDir();
+        var game = Path.Combine(temp.Dir, "Game");
+        var create = CliConsole.Run("new", "Game", game, "--android", "--ios", "--webxr", "--xunit", "--no-restore", "--yes");
+        Assert.True(create.ExitCode == 0, create.Stderr);
+        var model = ProjectModel.Load(game);
+        foreach (var (kind, flag, property) in new[]
+        {
+            (HostKind.Android, "--gdextensions", "TwoDogAndroidGdExtensions"),
+            (HostKind.Android, "--android-signing", "TwoDogAndroidSigning"),
+            (HostKind.Ios, "--gdextensions", "TwoDogIosGdExtensions"),
+            (HostKind.WebXr, "--gdextensions", "TwoDogWebSideModuleExports"),
+            (HostKind.Tests, "--test-thread", "TwoDogGodotTestThread"),
+            (HostKind.Tests, "--fail-on-errors", "TwoDogFailOnGodotErrors"),
+        })
+        {
+            var host = model.Hosts.Single(h => h.Kind == kind);
+            Assert.Equal(0, CliConsole.Run("configure", host.CsprojPath, flag, "false").ExitCode);
+            Assert.Equal("false", XDocument.Load(host.CsprojPath).Descendants(property).Single().Value);
+        }
+        var xr = model.Hosts.Single(h => h.Kind == HostKind.WebXr);
+        Assert.NotEqual(0, CliConsole.Run("configure", xr.CsprojPath, "--web-threads").ExitCode);
+        Assert.NotEqual(0, CliConsole.Run("configure", xr.CsprojPath, "--android-signing").ExitCode);
+    }
+
+    [Fact]
+    public void ChangedValuesStayLegibleWithoutColour()
+    {
+        var row = ConfigureView.Row("gdscript", "native", "il", false);
+        Assert.Contains("[bold yellow]", row);
+        Assert.Contains("[bold cyan]", row);
+        var plain = Spectre.Console.Markup.Remove(row);
+        Assert.StartsWith("* GDScript", plain);
+        Assert.Contains("IL", plain);
+        Assert.Contains("was native", plain);
+        Assert.Contains("override", Spectre.Console.Markup.Remove(ConfigureView.Row("gdscript", "il", null, true)));
+    }
+
+    [Fact]
     public void RetargetingFollowsTheHostEvenAfterReattaching()
     {
         using var temp = new TempProjectDir();

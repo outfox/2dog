@@ -103,7 +103,7 @@ internal static class CliTree
     public static readonly Option<string> DotNetVersion = new("--dotnet")
     {
         HelpName = "10|11",
-        Description = "The .NET version: of a new project (default 10), or to move a project's game and hosts to (update)",
+        Description = "Target .NET 10 or 11 for the game and all hosts (new projects default to 10)",
     };
 
     public static readonly Option<bool> InstallWasmTools = new("--install-wasm-tools")
@@ -138,7 +138,7 @@ internal static class CliTree
     };
 
     public static readonly Option<string> BuildConfiguration = new("--configuration", "-c")
-        { HelpName = "Cfg", Description = "Configuration for --build (default Debug)" };
+        { HelpName = "Cfg", Description = "Configuration for --build (default Debug) or --show (default Release)" };
 
     public static readonly Option<string> Log = new("--log")
         { HelpName = "file", Description = "Only explain an existing build, restore or runtime log ('-' reads stdin)" };
@@ -264,7 +264,7 @@ internal static class CliTree
         }
 
         Configure.Arguments.Add(ProjectPathArg);
-        foreach (var option in new Option[] { Show, Reset, DryRun, DoublePrecision, WebThreads }.Concat(HostSettings.All.Select(s => s.Option)))
+        foreach (var option in new Option[] { Show, Reset, DryRun, BuildConfiguration, DotNetVersion, DoublePrecision, WebThreads }.Concat(HostSettings.All.Select(s => s.Option)))
             Configure.Options.Add(option);
 
         Update.Arguments.Add(ProjectPathArg);
