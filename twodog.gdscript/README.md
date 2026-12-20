@@ -31,9 +31,28 @@ Tool scripts stay interpreted and retain their proxies.
 Compilation requires matching 2dog editor, runtime and GodotSharp builds. The editor records
 GDScript instructions and the compiler generates C# with source locations in the original scripts.
 Both modes generate the same public contracts. Use contracts for double-precision games (TDGD005).
-A missing script or failed extraction reports TDGD006. Unsupported instructions report TDGD008.
-An excluded base script or unsupported GDExtension base reports TDGD007. Include the required
-base scripts or keep the affected scripts interpreted.
+A missing script or failed extraction reports TDGD006 and stops the build.
+
+## Interpreter fallback and errors
+
+The compiler groups scripts linked by inheritance, preloads and script types, including inner
+classes and typed containers. A group runs in the interpreter if a member needs unsupported
+instructions, an excluded base, a GDExtension base without a managed wrapper, or GDScript
+metadata and lifetime behavior that the managed runtime cannot reproduce. The build reports
+TDGD003 for each affected file. Its C# proxy remains available. Set
+`TwoDogCompileGDScriptStrict` to `true` to fail the build on fallback.
+
+A runtime error in a compiled function reports the script path, line and method and returns
+the default value to its caller. Set `TwoDogGDScriptErrors` to `Throw` to let managed exceptions
+propagate for debugging. Assertions run in debug builds.
+
+## Export
+
+The compiler writes the compiled resource paths to `gd/compile/compiled.txt` under the
+intermediate output directory. The 2dog host passes the combined list to the matching
+editor during pack export. The pack keeps a small stub at each compiled `.gd` path.
+Interpreted groups and addons use the preset's regular script format. The original source
+files stay in the project. Ship the scripts assembly with the host.
 
 ## Coroutines (experimental)
 

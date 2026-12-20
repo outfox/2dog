@@ -40,6 +40,26 @@ internal static class Program
 
     static int Run(string[] args)
     {
+        if (args is ["verify-pack", var pack])
+        {
+            var packed = new Engine("GdScriptExport", path: "",
+                args: ["--headless", "--audio-driver", "Dummy", "--main-pack", Path.GetFullPath(pack)]) { CaptureErrors = true };
+            using (packed)
+            {
+                packed.Start();
+                Check("compiled path is a stub", Godot.FileAccess.GetFileAsString("res://scene_only.gd") == "# Compiled by 2dog\n");
+                var scene = GD.Load<PackedScene>("res://main.tscn").Instantiate();
+                packed.Tree.Root.AddChild(scene);
+                var script = scene.GetNode("SceneOnly");
+                Check("packed scene invokes interpreted addon from IL", script is SceneOnly && script.Call("compiled_marker").AsInt64() == 42);
+                Check("addon remains GDScript", GD.Load<Script>("res://addons/interop/helper.gd") is GDScript);
+                VerifyFallback();
+                scene.Free();
+            }
+            foreach (var error in packed.Errors.Drain())
+                if (error.Type != twodog.GodotErrorType.Warning) Check("packed game", false, error);
+            return failures;
+        }
         var mode = args.FirstOrDefault(a => !a.StartsWith("--", StringComparison.Ordinal)) ?? "all";
         var enableJit = args.Contains("--jit", StringComparer.Ordinal);
         var gameDir = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "game"));
@@ -83,8 +103,17 @@ internal static class Program
 
     static async Task AwaitExit(Node root, GdValue signal) => await GdCoroutine.AwaitContract(root, signal);
 
+    static void VerifyFallback()
+    {
+        var child = GD.Load<GDScript>("res://reflection_child.gd");
+        using var instance = child.New().AsGodotObject();
+        Check("interpreted group retains base metadata and proxy", child.GetBaseScript() is GDScript &&
+            instance.As<GdTest.Compiled.IReflectionChild>().ReadAnswer() == 42);
+    }
+
     static void RunVerification(Engine engine, string gameDir)
     {
+        VerifyFallback();
         // 1. Scene attachment via engine C# .gd loader (no throwaway managed ResourceFormatLoader!).
         var scene = GD.Load<PackedScene>("res://main.tscn").Instantiate();
         engine.Tree.Root.AddChild(scene);
@@ -92,6 +121,8 @@ internal static class Program
         Check("scene-only script discovered", sceneOnly.GetType().Assembly.GetName().Name == "Game.Scripts.Compiled"
             && sceneOnly.Call("compiled_marker").AsInt64() == 42);
         Check("implicit ready calls interpreted addon and exposes _get", sceneOnly.Get("dynamic_answer").AsInt64() == 42);
+        var constants = sceneOnly.GetScript().As<Script>().GetScriptConstantMap();
+        Check("native script constant map", constants.ContainsKey("MAGIC_NUMBER") && constants["MAGIC_NUMBER"].AsInt64() == 42);
         Check("typed container conditions and Engine singleton", sceneOnly.Call("probe").AsBool());
         var node = scene.GetNode("Player");
         Check("main.tscn Player node is real compiled .NET class", node is GdTest.Compiled.Player, node.GetType().FullName);

@@ -187,6 +187,16 @@ public static unsafe class GdNativeBridge
             if (err.Error != 0)
             {
                 if (_variantDestroy != null) _variantDestroy(retBuf);
+                if (err.Error == 2 && receiver.GodotType == Variant.Type.Callable && method == "call")
+                {
+                    var bound = GdRuntime.CallBuiltinValue(receiver, "get_bound_arguments", []).AsArray();
+                    var index = err.Argument - args.Length;
+                    if (err.Argument >= 0 && index < bound.Count)
+                    {
+                        var type = index < 0 ? args[err.Argument].GodotType : bound[index].VariantType;
+                        throw new ArgumentException($"Invalid type in function '{receiver.AsString()} (Callable)'. Cannot convert argument {err.Argument + 1} from {TypeName(type)} to {TypeName((Variant.Type)err.Expected)}.");
+                    }
+                }
                 return false;
             }
 

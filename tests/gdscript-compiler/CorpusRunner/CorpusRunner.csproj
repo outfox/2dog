@@ -6,6 +6,8 @@
         <Nullable>enable</Nullable>
         <IsPackable>false</IsPackable>
         <GodotProjectDir>../game</GodotProjectDir>
+        <!-- Godot's runtime error fixtures require native debug checks even with optimized Roslyn output. -->
+        <TwoDogVariant>debug</TwoDogVariant>
         <TwoDogAutoImport>false</TwoDogAutoImport>
         <TwoDogExportPack>false</TwoDogExportPack>
         <TwoDogRemoveDuplicateGodotAnalyzers>true</TwoDogRemoveDuplicateGodotAnalyzers>

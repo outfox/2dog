@@ -103,6 +103,32 @@ public static partial class GdContractParser
         var pendingDocs = new List<string>();
         string? classDoc = null;
         var lines = source.Split('\n');
+        // A multiline string can contain complete, unindented GDScript declarations.
+        string? delimiter = null;
+        for (int n = 0; n < lines.Length; n++)
+        {
+            var text = lines[n];
+            if (delimiter != null) lines[n] = "";
+            for (int i = 0; i < text.Length; i++)
+            {
+                if (delimiter != null)
+                {
+                    if (text[i] == '\\') i++;
+                    else if (text.AsSpan(i).StartsWith(delimiter, StringComparison.Ordinal))
+                    {
+                        i += delimiter.Length - 1;
+                        delimiter = null;
+                    }
+                }
+                else if (text[i] == '#') break;
+                else if (text[i] is '"' or '\'')
+                {
+                    var triple = new string(text[i], 3);
+                    delimiter = text.AsSpan(i).StartsWith(triple, StringComparison.Ordinal) ? triple : text[i].ToString();
+                    i += delimiter.Length - 1;
+                }
+            }
+        }
 
         string? TakeDoc()
         {

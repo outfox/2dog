@@ -14,8 +14,23 @@ internal partial class CorpusLogger : Logger
 {
     // This standalone console project has no Godot script source generator.
     private static readonly StringName LogMessage = nameof(_LogMessage);
+    private static readonly StringName LogError = nameof(_LogError);
     protected override bool HasGodotClassMethod(in Godot.NativeInterop.godot_string_name method) =>
-        method == LogMessage || base.HasGodotClassMethod(in method);
+        method == LogMessage || method == LogError || base.HasGodotClassMethod(in method);
+
+    public override void _LogError(string function, string file, int line, string code, string rationale,
+        bool editorNotify, int errorType, Godot.Collections.Array<ScriptBacktrace> scriptBacktraces)
+    {
+        var text = rationale.Length > 0 ? rationale : code;
+        if (errorType == (int)ErrorType.Script)
+            GdRuntime.PrintSink?.Invoke($">> SCRIPT ERROR at {file.Replace("res://", "")}:{line} on {function}(): {text}\n");
+        else
+        {
+            string kind = errorType == (int)ErrorType.Warning ? "WARNING" : "ERROR";
+            GdRuntime.PrintSink?.Invoke($">> {kind}: {code}\n");
+            if (rationale.Length > 0) GdRuntime.PrintSink?.Invoke($">>   {rationale}\n");
+        }
+    }
 
     public override void _LogMessage(string message, bool error)
     {
@@ -55,7 +70,7 @@ internal static class Program
         "export_group_no_name_conflict_with_properties",
     };
 
-    private sealed record TestOutcome(string Name, string Scope, string Status, string Detail);
+    private sealed record TestOutcome(string Name, string Scope, string Status, string Detail, bool Interpreted = false);
 
     [STAThread]
     static int Main(string[] args)
@@ -88,8 +103,6 @@ internal static class Program
         var changed = StageCorpusProject(workDir, featuresDir, includeMirJit ? mirJitDir : null);
         var editor = Path.Combine(repoRoot, "godot/bin/godot.windows.editor.x86_64.shared_library.dll");
         var helper = Path.Combine(repoRoot, "twodog.import/bin/Release/net10.0/2dog.import.dll");
-        var errorsDir = Path.Combine(featuresDir, "..", "errors");
-        Console.WriteLine($"M3 runtime errors deferred: {Directory.GetFiles(errorsDir, "*.out").Length} fixtures");
 
         if (forceExtract || changed || !File.Exists(gdirPath) || new[] { editor, helper }.Any(f => File.GetLastWriteTimeUtc(f) > File.GetLastWriteTimeUtc(gdirPath)))
         {
@@ -127,10 +140,12 @@ internal static class Program
             if (!File.Exists(outFile))
                 throw new FileNotFoundException("Missing expected output", outFile);
 
-            string scope = baseName == "error_path" ? "M3:error" : M3AwaitTests.Contains(baseName) ? "M3:await"
+            string scope = baseName == "error_path" || Path.GetFileName(Path.GetDirectoryName(gdFile)) == "errors" ? "M3:error"
+                : M3AwaitTests.Contains(baseName) ? "M3:await"
                 : M3LifetimeTests.Contains(baseName) ? "M3:lifetime"
                 : M3ReflectionTests.Contains(baseName) ? "M3:reflection"
                 : "M2";
+            if (args.Contains("--errors-only") && scope != "M3:error") continue;
 
             var (expected, warnings) = ParseExpectedOut(outFile);
             var resPath = "res://" + Path.GetRelativePath(workDir, gdFile).Replace('\\', '/');
@@ -155,7 +170,7 @@ internal static class Program
         Console.WriteLine($"Analyzer warning differences: {analyzerFailures}/{outcomes.Count}");
         PrintSummary(outcomes);
         foreach (var error in doc.Errors) Console.Error.WriteLine(error);
-        return analyzerFailures != 0 || doc.Errors.Count != 0 || outcomes.Any(o => IsRequired(o) && o.Status != "PASS") ? 1 : 0;
+        return analyzerFailures != 0 || doc.Errors.Count != 0 || outcomes.Any(o => o.Status != "PASS") ? 1 : 0;
     }
 
     private static TestOutcome RunSingleTest(
@@ -191,6 +206,12 @@ internal static class Program
             var compiler = new CSharpCompiler(subDoc, ns, workDir, genDir, includeAddons: true);
             if (compiler.Compile() != 0)
                 return new(name, scope, "CODEGEN_ERR", string.Join(" ", compiler.Diagnostics));
+            if (compiler.Fallbacks.TryGetValue(resPath, out var reason))
+            {
+                if (scope is "M2" or "M3:await")
+                    return new(name, scope, "UNEXPECTED_FALLBACK", reason);
+                return RunInterpreted(name, scope, resPath, expectedOutput, reason);
+            }
         }
         catch (Exception ex)
         {
@@ -201,7 +222,8 @@ internal static class Program
         if (csFiles.Count == 0)
             return new(name, scope, "CODEGEN_EMPTY", "no .g.cs files emitted");
 
-        var trees = csFiles.Select(f => CSharpSyntaxTree.ParseText(File.ReadAllText(f), path: f)).ToList();
+        var options = new CSharpParseOptions(preprocessorSymbols: ["DEBUG"]);
+        var trees = csFiles.Select(f => CSharpSyntaxTree.ParseText(File.ReadAllText(f), options, path: f)).ToList();
         var compilation = CSharpCompilation.Create(
             $"CorpusAsm_{seq}",
             trees,
@@ -233,6 +255,8 @@ internal static class Program
             using var logger = new CorpusLogger();
             OS.AddLogger(logger);
             GdRuntime.PrintSink = s => output.Append(s);
+            GdRuntime.ErrorSink = (path, line, method, message) =>
+                output.Append($">> SCRIPT ERROR at {path[6..]}:{line} on {method}(): {message}\n");
             GodotObject? instance = null;
             try
             {
@@ -254,6 +278,7 @@ internal static class Program
             finally
             {
                 GdRuntime.PrintSink = null;
+                GdRuntime.ErrorSink = null;
                 OS.RemoveLogger(logger);
                 if (GodotObject.IsInstanceValid(instance))
                 {
@@ -273,6 +298,34 @@ internal static class Program
         {
             alc.Unload();
         }
+    }
+
+    private static TestOutcome RunInterpreted(string name, string scope, string path, string expected, string reason)
+    {
+        var output = new StringBuilder();
+        using var logger = new CorpusLogger();
+        OS.AddLogger(logger);
+        GdRuntime.PrintSink = s => output.Append(s);
+        try
+        {
+            var script = ResourceLoader.Load<GDScript>(path);
+            var instance = script.New().AsGodotObject();
+            try { instance.Call("test"); }
+            finally
+            {
+                if (instance is RefCounted) instance.Dispose();
+                else if (GodotObject.IsInstanceValid(instance)) instance.Free();
+            }
+        }
+        finally
+        {
+            GdRuntime.PrintSink = null;
+            OS.RemoveLogger(logger);
+        }
+        string actual = NormalizeOutput(output.ToString());
+        bool matches = actual == NormalizeOutput(expected);
+        return new(name, scope, matches ? "PASS" : "OUTPUT_DIFF",
+            $"interpreter: {reason}" + (matches ? "" : $" actual={Quote(actual)}"), Interpreted: true);
     }
 
     private static List<GdirScript> CollectClosure(GdirScript root, GdirDocument fullDoc)
@@ -351,10 +404,20 @@ internal static class Program
             changed = true;
         }
 
-        Stage("project.godot", "config_version=5\n[application]\nconfig/name=\"GdScriptCorpus\"\nrun/main_scene=\"res://boot.tscn\"\n"u8.ToArray());
+        Stage("project.godot", """
+            config_version=5
+            [application]
+            config/name="GdScriptCorpus"
+            run/main_scene="res://boot.tscn"
+            [debug]
+            gdscript/warnings/unsafe_call_argument=1
+            gdscript/warnings/unsafe_cast=1
+            gdscript/warnings/unsafe_method_access=1
+            gdscript/warnings/unsafe_property_access=1
+            """u8.ToArray());
         Stage("boot.tscn", "[gd_scene format=3]\n[node name=\"Boot\" type=\"Node\"]\n"u8.ToArray());
         Stage("utils.notest.gd", File.ReadAllBytes(Path.Combine(source, "utils.notest.gd")));
-        foreach (var dir in new[] { featuresDir, mirJitDir })
+        foreach (var dir in new[] { featuresDir, mirJitDir, Path.Combine(source, "runtime", "errors") })
         {
             if (dir == null) continue;
             foreach (var file in Directory.EnumerateFiles(dir, "*", SearchOption.AllDirectories))
@@ -436,7 +499,7 @@ internal static class Program
     private static (string Output, string[] Warnings) ParseExpectedOut(string outFile)
     {
         var lines = File.ReadAllText(outFile).Replace("\r\n", "\n").Split('\n');
-        int start = lines[0] == "GDTEST_OK" ? 1 : 0;
+        int start = lines[0] is "GDTEST_OK" or "GDTEST_RUNTIME_ERROR" ? 1 : 0;
         var warnings = lines.Skip(start).TakeWhile(line => line.StartsWith("~~ WARNING at line ", StringComparison.Ordinal)).ToArray();
         return (string.Join('\n', lines.Skip(start + warnings.Length)), warnings);
     }
@@ -457,13 +520,10 @@ internal static class Program
         return $"\"{one}\"";
     }
 
-    private static bool IsRequired(TestOutcome outcome) => outcome.Scope is "M2" or "M3:await";
-
     private static void PrintSummary(List<TestOutcome> outcomes)
     {
         var m2 = outcomes.Where(o => o.Scope == "M2").ToList();
         var awaits = outcomes.Where(o => o.Scope == "M3:await").ToList();
-        var deferred = outcomes.Where(o => !IsRequired(o)).ToList();
 
         Console.WriteLine();
         Console.WriteLine($"=== GODOT GDSCRIPT CORPUS SCOREBOARD ===");
@@ -472,8 +532,10 @@ internal static class Program
             Console.WriteLine($"  {g.Key,-14} {g.Count(),3}");
 
         Console.WriteLine($"M3 await: {awaits.Count(o => o.Status == "PASS")}/{awaits.Count} PASS");
-        Console.WriteLine($"M3 deferred: {deferred.Count(o => o.Status == "PASS")}/{deferred.Count} PASS (lifetime/reflection/errors)");
-        var failures = outcomes.Where(o => IsRequired(o) && o.Status != "PASS").ToList();
+        foreach (var group in outcomes.GroupBy(o => o.Scope).Where(g => g.Key is not ("M2" or "M3:await")))
+            Console.WriteLine($"{group.Key}: {group.Count(o => o.Status == "PASS")}/{group.Count()} PASS");
+        Console.WriteLine($"Interpreter fallbacks: {outcomes.Count(o => o.Interpreted)}/{outcomes.Count}");
+        var failures = outcomes.Where(o => o.Status != "PASS").ToList();
         if (failures.Count == 0) return;
 
         Console.WriteLine();

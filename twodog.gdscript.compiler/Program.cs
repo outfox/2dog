@@ -112,12 +112,16 @@ if (mode == "compile")
         return 1;
     }
 
-    var compiler = new CSharpCompiler(doc, ns, projectDir, outputDir, includeAddons: true, contracts: scripts);
+    var compiler = new CSharpCompiler(doc, ns, projectDir, outputDir, includeAddons: true, contracts: scripts)
+    {
+        Strict = args.Contains("--strict"),
+        ThrowErrors = args.Contains("--throw-errors"),
+    };
     var rc = compiler.Compile();
     foreach (var diag in compiler.Diagnostics)
         Console.WriteLine(diag);
     if (rc != 0) return rc;
-    Console.WriteLine($"twodog.gdscript.compiler: compiled {doc.Scripts.Count} script class(es) into {outputDir}");
+    Console.WriteLine($"twodog.gdscript.compiler: compiled {scripts.Count - compiler.Fallbacks.Count} script(s), {compiler.Fallbacks.Count} interpreted, into {outputDir}");
     return rc;
 }
 

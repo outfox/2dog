@@ -417,6 +417,7 @@ public readonly struct GdValue : IEquatable<GdValue>
 
     public string AsString() => Kind switch
     {
+        GdValueKind.Object when _obj is GodotObject obj && !GodotObject.IsInstanceValid(obj) => "<Freed Object>",
         GdValueKind.Nil => "<null>",
         GdValueKind.Bool => _a != 0 ? "true" : "false",
         GdValueKind.Int => _a.ToString(CultureInfo.InvariantCulture),
@@ -557,10 +558,27 @@ public readonly struct GdValue : IEquatable<GdValue>
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static long Divide(long a, long b) => b == 0 ? throw ZeroDivisor(false) : a / b;
+    public static long Modulo(long a, long b) => b == 0 ? throw ZeroDivisor(true) : a % b;
+    private static DivideByZeroException ZeroDivisor(bool modulo) => new(modulo
+        ? "Modulo by zero error in operator '%'."
+        : "Division by zero error in operator '/'.");
+
+    private static void CheckVectorDivisor(in GdValue a, in GdValue b, bool modulo)
+    {
+        if (a.GodotType is not (Variant.Type.Vector2I or Variant.Type.Vector3I or Variant.Type.Vector4I)) return;
+        if (b.Kind == GdValueKind.Int && b._a == 0) throw ZeroDivisor(modulo);
+        if (a.GodotType != b.GodotType) return;
+        if (b.Kind == GdValueKind.Vector2I && b.AsVector2I() is { X: 0 } or { Y: 0 } ||
+            b.Kind == GdValueKind.Vector3I && b.AsVector3I() is { X: 0 } or { Y: 0 } or { Z: 0 } ||
+            b.GodotType == Variant.Type.Vector4I && ((Variant)b._obj!).AsVector4I() is { X: 0 } or { Y: 0 } or { Z: 0 } or { W: 0 })
+            throw ZeroDivisor(modulo);
+    }
+
     public static GdValue Div(in GdValue a, in GdValue b)
     {
         if (a.Kind == GdValueKind.Int && b.Kind == GdValueKind.Int)
-            return From(a._a / b._a);
+            return From(Divide(a._a, b._a));
         if ((a.Kind == GdValueKind.Float || a.Kind == GdValueKind.Int) &&
             (b.Kind == GdValueKind.Float || b.Kind == GdValueKind.Int))
             return From(a.AsDouble() / b.AsDouble());
@@ -570,6 +588,7 @@ public readonly struct GdValue : IEquatable<GdValue>
             return From(a.AsVector2() / b.AsVector2());
         if (a.Kind == GdValueKind.Vector3 && (b.Kind == GdValueKind.Float || b.Kind == GdValueKind.Int))
             return From(a.AsVector3() / (float)b.AsDouble());
+        CheckVectorDivisor(a, b, false);
         if (GdNativeBridge.TryVariantEvaluate(GdNativeBridge.OpDivide, a, b, out var resNative))
             return resNative;
         throw new InvalidOperationException($"Invalid operands '{a.Kind}' and '{b.Kind}' for operator '/'.");
@@ -579,7 +598,8 @@ public readonly struct GdValue : IEquatable<GdValue>
     public static GdValue Mod(in GdValue a, in GdValue b)
     {
         if (a.Kind == GdValueKind.Int && b.Kind == GdValueKind.Int)
-            return From(a._a % b._a);
+            return From(Modulo(a._a, b._a));
+        CheckVectorDivisor(a, b, true);
         if (GdNativeBridge.TryVariantEvaluate(GdNativeBridge.OpModule, a, b, out var resNative))
             return resNative;
         if (a.Kind == GdValueKind.String)

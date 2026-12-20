@@ -59,4 +59,26 @@ func run():
 '@ | Set-Content "$game/async.gd"
 Invoke-ProbeBuild compile
 if (!(Select-String 'await GdCoroutine.Await' "$compiled/Async.Compiled.g.cs")) { throw 'Missing await' }
+@'
+@tool
+class_name ToolBase
+extends Node
+'@ | Set-Content "$game/tool_base.gd"
+'extends "res://tool_base.gd"' | Set-Content "$game/derived.gd"
+@'
+extends Node
+const Child = preload("res://derived.gd")
+'@ | Set-Content "$game/consumer.gd"
+@'
+extends Node
+var nodes: Array[ToolBase]
+'@ | Set-Content "$game/typed.gd"
+Invoke-ProbeBuild compile
+if ((Get-Content "$compiled/compiled.txt" -Raw).Trim() -ne 'res://async.gd') {
+    throw "Fallback must include derived, preloading and typed scripts but leave the independent script compiled."
+}
+if (!(Test-Path "$compiled/Consumer.Contract.g.cs")) { throw 'Fallback lost its proxy contract' }
+Invoke-ProbeBuild compile @('-p:TwoDogCompileGDScriptStrict=true') TDGD003
+Invoke-ProbeBuild compile @('-p:TwoDogGDScriptErrors=Throw')
+if (Select-String 'GdRuntime.ReportError' "$compiled/Async.Compiled.g.cs") { throw 'Throw mode ignored' }
 Write-Output 'Incremental GDScript checks passed.'

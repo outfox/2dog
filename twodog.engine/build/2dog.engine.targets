@@ -327,7 +327,7 @@
          made without that assembly can stay broken even after the assembly is supplied. The stamp also forces
          a pack refresh when installing this fix into a project with an existing, otherwise up-to-date pack. -->
     <Target Name="TwoDogPrepareExport"
-            DependsOnTargets="TwoDogResolveExportAssemblyDir;TwoDogHashExportAssemblies"
+            DependsOnTargets="TwoDogResolveExportAssemblyDir;TwoDogHashExportAssemblies;TwoDogRootCompiledScripts"
             Condition="'$(TwoDogGodotProjectFullPath)' != ''">
         <!-- File timestamps alone cannot detect removed resources or added files with old timestamps. -->
         <PropertyGroup>
@@ -336,10 +336,23 @@
             <_TwoDogExportInputsStamp>$(IntermediateOutputPath)twodog-export-inputs.list</_TwoDogExportInputsStamp>
         </PropertyGroup>
         <MakeDir Directories="$(IntermediateOutputPath)" />
+        <ItemGroup>
+            <_TwoDogScriptManifest Include="@(_TwoDogCompiledScripts->'%(TwoDogScriptManifest)')" />
+            <_TwoDogScriptManifest Include="$(_TwoDogGdScriptOutDir)compiled.txt" Condition="'$(_TwoDogGdMode)' == 'compile' And '$(_TwoDogGdScriptEnabled)' == 'true'" />
+        </ItemGroup>
+        <Error Condition="!Exists('%(_TwoDogScriptManifest.Identity)')" Text="Missing compiled script manifest %(_TwoDogScriptManifest.Identity). Rebuild the scripts project before export." />
+        <ReadLinesFromFile File="%(_TwoDogScriptManifest.Identity)" Condition="'@(_TwoDogScriptManifest)' != ''">
+            <Output TaskParameter="Lines" ItemName="_TwoDogCompiledPaths" />
+        </ReadLinesFromFile>
+        <PropertyGroup Condition="'@(_TwoDogCompiledPaths)' != ''">
+            <_TwoDogExportScriptList>$([System.IO.Path]::GetFullPath('$(IntermediateOutputPath)twodog-compiled-scripts.txt'))</_TwoDogExportScriptList>
+        </PropertyGroup>
+        <WriteLinesToFile File="$(_TwoDogExportScriptList)" Lines="@(_TwoDogCompiledPaths)" Overwrite="true"
+                          WriteOnlyWhenDifferent="true" Condition="'$(_TwoDogExportScriptList)' != ''" />
         <Error Condition="'$(_TwoDogBakeList)' != '' And !$([System.Text.RegularExpressions.Regex]::IsMatch('$(_TwoDogBakeList)', '^\s*(none|(forward_plus|mobile|gl_compatibility)(\s*,\s*(forward_plus|mobile|gl_compatibility))*)\s*$'))" Text="TwoDogBakeShaders accepts forward_plus, mobile, gl_compatibility, or none on its own." />
         <Error Condition="'$(_TwoDogShaderBakeArg)' != '' And !Exists('$(TwoDogImportHelperPath)')" Text="TwoDogBakeShaders requires the 2dog import helper." />
         <WriteLinesToFile File="$(_TwoDogExportInputsStamp)"
-                          Lines="shaders=$(_TwoDogBakeList);@(TwoDogDesktopExportInputs);@(TwoDogAndroidExportInputs);@(TwoDogIosExportInputs);@(TwoDogWebExportInputs)"
+                          Lines="shaders=$(_TwoDogBakeList);@(_TwoDogCompiledPaths);@(TwoDogDesktopExportInputs);@(TwoDogAndroidExportInputs);@(TwoDogIosExportInputs);@(TwoDogWebExportInputs)"
                           Overwrite="true" WriteOnlyWhenDifferent="true" />
     </Target>
 
@@ -499,17 +512,17 @@
         <!-- An external editor still runs through the helper when available, sharing its export cache lock. -->
         <Exec Condition="'$(TwoDogExternalGodotEditor)' != '' And Exists('$(TwoDogImportHelperPath)')"
               Command="&quot;$(_TwoDogDotNetHost)&quot; exec &quot;$(TwoDogImportHelperPath)&quot; --editor &quot;$(TwoDogExternalGodotEditor)&quot; --export-pack &quot;$(TwoDogDesktopExportPreset)&quot; --output &quot;$(_TwoDogDesktopPackFullPath)&quot; $(_TwoDogExportAssemblyHashArg) $(_TwoDogShaderBakeArg) &quot;$(TwoDogGodotProjectFullPath)&quot;"
-              EnvironmentVariables="GODOT_PROJECT_ASSEMBLY_DIR=$(_TwoDogExportAssemblyDir)"
+              EnvironmentVariables="GODOT_PROJECT_ASSEMBLY_DIR=$(_TwoDogExportAssemblyDir);TWODOG_COMPILED_GDSCRIPT=$(_TwoDogExportScriptList)"
               IgnoreStandardErrorWarningFormat="true"/>
         <Exec Condition="'$(TwoDogExternalGodotEditor)' != '' And !Exists('$(TwoDogImportHelperPath)')"
               Command="&quot;$(TwoDogExternalGodotEditor)&quot; --headless --export-pack &quot;$(TwoDogDesktopExportPreset)&quot; &quot;$(_TwoDogDesktopPackFullPath)&quot; --path &quot;$(TwoDogGodotProjectFullPath)&quot; ++ --2dog-host-pack"
-              EnvironmentVariables="GODOT_PROJECT_ASSEMBLY_DIR=$(_TwoDogExportAssemblyDir)"
+              EnvironmentVariables="GODOT_PROJECT_ASSEMBLY_DIR=$(_TwoDogExportAssemblyDir);TWODOG_COMPILED_GDSCRIPT=$(_TwoDogExportScriptList)"
               IgnoreStandardErrorWarningFormat="true"/>
 
         <!-- (2) in-process export helper against the packaged editor libgodot -->
         <Exec Condition="'$(TwoDogExternalGodotEditor)' == '' And '$(TwoDogCanUseImportHelper)' == 'true'"
               Command="&quot;$(_TwoDogDotNetHost)&quot; exec &quot;$(TwoDogImportHelperPath)&quot; --export-pack &quot;$(TwoDogDesktopExportPreset)&quot; --output &quot;$(_TwoDogDesktopPackFullPath)&quot; --libgodot &quot;$(TwoDogEditorLibGodotPath)&quot; --api-dir &quot;$(_TwoDogApiDirArg)&quot; --tools-dir &quot;$(_TwoDogToolsDirArg)&quot; $(_TwoDogExportAssemblyHashArg) $(_TwoDogShaderBakeArg) &quot;$(TwoDogGodotProjectFullPath)&quot;"
-              EnvironmentVariables="GODOTSHARP_DIR=$(_TwoDogApiDirArg);GODOT_TOOLS_DIR=$(_TwoDogToolsDirArg);GODOT_PROJECT_ASSEMBLY_DIR=$(_TwoDogExportAssemblyDir)"
+              EnvironmentVariables="GODOTSHARP_DIR=$(_TwoDogApiDirArg);GODOT_TOOLS_DIR=$(_TwoDogToolsDirArg);GODOT_PROJECT_ASSEMBLY_DIR=$(_TwoDogExportAssemblyDir);TWODOG_COMPILED_GDSCRIPT=$(_TwoDogExportScriptList)"
               IgnoreStandardErrorWarningFormat="true"/>
 
         <Error Condition="'$(TwoDogExternalGodotEditor)' == '' And '$(TwoDogCanUseImportHelper)' != 'true'"
@@ -657,17 +670,17 @@
         <!-- (1) explicitly configured external editor, through the helper when available -->
         <Exec Condition="'$(TwoDogExternalGodotEditor)' != '' And Exists('$(TwoDogImportHelperPath)')"
               Command="&quot;$(_TwoDogDotNetHost)&quot; exec &quot;$(TwoDogImportHelperPath)&quot; --editor &quot;$(TwoDogExternalGodotEditor)&quot; --export-pack &quot;$(TwoDogAndroidExportPreset)&quot; --output &quot;$(_TwoDogAndroidPackFullPath)&quot; $(_TwoDogExportAssemblyHashArg) $(_TwoDogShaderBakeArg) &quot;$(TwoDogGodotProjectFullPath)&quot;"
-              EnvironmentVariables="GODOT_PROJECT_ASSEMBLY_DIR=$(_TwoDogExportAssemblyDir)"
+              EnvironmentVariables="GODOT_PROJECT_ASSEMBLY_DIR=$(_TwoDogExportAssemblyDir);TWODOG_COMPILED_GDSCRIPT=$(_TwoDogExportScriptList)"
               IgnoreStandardErrorWarningFormat="true"/>
         <Exec Condition="'$(TwoDogExternalGodotEditor)' != '' And !Exists('$(TwoDogImportHelperPath)')"
               Command="&quot;$(TwoDogExternalGodotEditor)&quot; --headless --export-pack &quot;$(TwoDogAndroidExportPreset)&quot; &quot;$(_TwoDogAndroidPackFullPath)&quot; --path &quot;$(TwoDogGodotProjectFullPath)&quot; ++ --2dog-host-pack"
-              EnvironmentVariables="GODOT_PROJECT_ASSEMBLY_DIR=$(_TwoDogExportAssemblyDir)"
+              EnvironmentVariables="GODOT_PROJECT_ASSEMBLY_DIR=$(_TwoDogExportAssemblyDir);TWODOG_COMPILED_GDSCRIPT=$(_TwoDogExportScriptList)"
               IgnoreStandardErrorWarningFormat="true"/>
 
         <!-- (2) in-process export helper against the packaged editor libgodot -->
         <Exec Condition="'$(TwoDogExternalGodotEditor)' == '' And '$(TwoDogCanUseImportHelper)' == 'true'"
               Command="&quot;$(_TwoDogDotNetHost)&quot; exec &quot;$(TwoDogImportHelperPath)&quot; --export-pack &quot;$(TwoDogAndroidExportPreset)&quot; --output &quot;$(_TwoDogAndroidPackFullPath)&quot; --libgodot &quot;$(TwoDogEditorLibGodotPath)&quot; --api-dir &quot;$(_TwoDogApiDirArg)&quot; --tools-dir &quot;$(_TwoDogToolsDirArg)&quot; $(_TwoDogExportAssemblyHashArg) $(_TwoDogShaderBakeArg) &quot;$(TwoDogGodotProjectFullPath)&quot;"
-              EnvironmentVariables="GODOTSHARP_DIR=$(_TwoDogApiDirArg);GODOT_TOOLS_DIR=$(_TwoDogToolsDirArg);GODOT_PROJECT_ASSEMBLY_DIR=$(_TwoDogExportAssemblyDir)"
+              EnvironmentVariables="GODOTSHARP_DIR=$(_TwoDogApiDirArg);GODOT_TOOLS_DIR=$(_TwoDogToolsDirArg);GODOT_PROJECT_ASSEMBLY_DIR=$(_TwoDogExportAssemblyDir);TWODOG_COMPILED_GDSCRIPT=$(_TwoDogExportScriptList)"
               IgnoreStandardErrorWarningFormat="true"/>
 
         <Error Code="TDGA008" Condition="'$(TwoDogExternalGodotEditor)' == '' And '$(TwoDogCanUseImportHelper)' != 'true'"
@@ -723,17 +736,17 @@
         <!-- (1) explicitly configured external editor, through the helper when available -->
         <Exec Condition="'$(TwoDogExternalGodotEditor)' != '' And Exists('$(TwoDogImportHelperPath)')"
               Command="&quot;$(_TwoDogDotNetHost)&quot; exec &quot;$(TwoDogImportHelperPath)&quot; --editor &quot;$(TwoDogExternalGodotEditor)&quot; --export-pack &quot;$(TwoDogIosExportPreset)&quot; --output &quot;$(_TwoDogIosPackFullPath)&quot; $(_TwoDogExportAssemblyHashArg) $(_TwoDogShaderBakeArg) &quot;$(TwoDogGodotProjectFullPath)&quot;"
-              EnvironmentVariables="GODOT_PROJECT_ASSEMBLY_DIR=$(_TwoDogExportAssemblyDir)"
+              EnvironmentVariables="GODOT_PROJECT_ASSEMBLY_DIR=$(_TwoDogExportAssemblyDir);TWODOG_COMPILED_GDSCRIPT=$(_TwoDogExportScriptList)"
               IgnoreStandardErrorWarningFormat="true"/>
         <Exec Condition="'$(TwoDogExternalGodotEditor)' != '' And !Exists('$(TwoDogImportHelperPath)')"
               Command="&quot;$(TwoDogExternalGodotEditor)&quot; --headless --export-pack &quot;$(TwoDogIosExportPreset)&quot; &quot;$(_TwoDogIosPackFullPath)&quot; --path &quot;$(TwoDogGodotProjectFullPath)&quot; ++ --2dog-host-pack"
-              EnvironmentVariables="GODOT_PROJECT_ASSEMBLY_DIR=$(_TwoDogExportAssemblyDir)"
+              EnvironmentVariables="GODOT_PROJECT_ASSEMBLY_DIR=$(_TwoDogExportAssemblyDir);TWODOG_COMPILED_GDSCRIPT=$(_TwoDogExportScriptList)"
               IgnoreStandardErrorWarningFormat="true"/>
 
         <!-- (2) in-process export helper against the packaged editor libgodot -->
         <Exec Condition="'$(TwoDogExternalGodotEditor)' == '' And '$(TwoDogCanUseImportHelper)' == 'true'"
               Command="&quot;$(_TwoDogDotNetHost)&quot; exec &quot;$(TwoDogImportHelperPath)&quot; --export-pack &quot;$(TwoDogIosExportPreset)&quot; --output &quot;$(_TwoDogIosPackFullPath)&quot; --libgodot &quot;$(TwoDogEditorLibGodotPath)&quot; --api-dir &quot;$(_TwoDogApiDirArg)&quot; --tools-dir &quot;$(_TwoDogToolsDirArg)&quot; $(_TwoDogExportAssemblyHashArg) $(_TwoDogShaderBakeArg) &quot;$(TwoDogGodotProjectFullPath)&quot;"
-              EnvironmentVariables="GODOTSHARP_DIR=$(_TwoDogApiDirArg);GODOT_TOOLS_DIR=$(_TwoDogToolsDirArg);GODOT_PROJECT_ASSEMBLY_DIR=$(_TwoDogExportAssemblyDir)"
+              EnvironmentVariables="GODOTSHARP_DIR=$(_TwoDogApiDirArg);GODOT_TOOLS_DIR=$(_TwoDogToolsDirArg);GODOT_PROJECT_ASSEMBLY_DIR=$(_TwoDogExportAssemblyDir);TWODOG_COMPILED_GDSCRIPT=$(_TwoDogExportScriptList)"
               IgnoreStandardErrorWarningFormat="true"/>
 
         <Error Code="TDGI008" Condition="'$(TwoDogExternalGodotEditor)' == '' And '$(TwoDogCanUseImportHelper)' != 'true'"

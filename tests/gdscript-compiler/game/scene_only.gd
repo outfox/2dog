@@ -1,6 +1,7 @@
 extends Node
 
 const Helper = preload("res://addons/interop/helper.gd")
+const MAGIC_NUMBER = 42
 @onready var answer: int = Helper.double_it(21)
 
 func compiled_marker() -> int:

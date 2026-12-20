@@ -21,6 +21,9 @@
         <_TwoDogGdScriptOutDirArg>$(_TwoDogGdScriptOutDir.TrimEnd('\').TrimEnd('/'))</_TwoDogGdScriptOutDirArg>
         <_TwoDogGdScriptGdirPath>$(_TwoDogGdScriptOutDir)scripts.gdir.json</_TwoDogGdScriptGdirPath>
         <_TwoDogGdScriptGenStamp>$(_TwoDogGdScriptOutDir).generated.stamp</_TwoDogGdScriptGenStamp>
+        <_TwoDogGdCompiledList Condition="'$(_TwoDogGdMode)' == 'compile'">$(_TwoDogGdScriptOutDir)compiled.txt</_TwoDogGdCompiledList>
+        <_TwoDogGdOptions Condition="'$(TwoDogCompileGDScriptStrict)' == 'true'">--strict</_TwoDogGdOptions>
+        <_TwoDogGdOptions Condition="'$(TwoDogGDScriptErrors)' == 'Throw'">$(_TwoDogGdOptions) --throw-errors</_TwoDogGdOptions>
 
         <TwoDogGdScriptCompilerPath Condition="'$(TwoDogGdScriptCompilerPath)' == '' And Exists('$(MSBuildThisFileDirectory)../tools/net10.0/twodog.gdscript.compiler.dll')">$(MSBuildThisFileDirectory)../tools/net10.0/twodog.gdscript.compiler.dll</TwoDogGdScriptCompilerPath>
         <TwoDogGdScriptCompilerPath Condition="'$(TwoDogGdScriptCompilerPath)' == '' And Exists('$(MSBuildThisFileDirectory)../../twodog.gdscript.compiler/bin/Release/net10.0/twodog.gdscript.compiler.dll')">$(MSBuildThisFileDirectory)../../twodog.gdscript.compiler/bin/Release/net10.0/twodog.gdscript.compiler.dll</TwoDogGdScriptCompilerPath>
@@ -37,7 +40,8 @@
     <Target Name="_TwoDogMarkCompiledScriptReference" AfterTargets="GetTargetPathWithTargetPlatformMoniker"
             Condition="'$(_TwoDogGdMode)' == 'compile' And '$(TwoDogEnableGdScript)' != 'false' And Exists('$(_TwoDogGdScriptProjectFullPath)/project.godot')">
         <ItemGroup>
-            <TargetPathWithTargetPlatformMoniker Update="@(TargetPathWithTargetPlatformMoniker)" TwoDogCompiledScripts="true" />
+            <TargetPathWithTargetPlatformMoniker Update="@(TargetPathWithTargetPlatformMoniker)" TwoDogCompiledScripts="true"
+                TwoDogScriptManifest="$(_TwoDogGdCompiledList)" />
         </ItemGroup>
     </Target>
 
@@ -87,7 +91,7 @@
         <WriteLinesToFile File="$(_TwoDogGdManifestPath)" Overwrite="true" WriteOnlyWhenDifferent="true"
                           Lines="@(TwoDogGdScriptInputs->'%(FullPath)')" />
         <WriteLinesToFile File="$(_TwoDogGdScriptOutDir)options.txt" Overwrite="true" WriteOnlyWhenDifferent="true"
-                          Lines="$(TwoDogGdScriptNamespace);$(TwoDogGdScriptIncludeAddons);$(TwoDogVersion);$(NativesVersion);$(_TwoDogGdEditorLib);$(_TwoDogGdImportHelper);$(TwoDogGdScriptCompilerPath)" />
+                          Lines="$(TwoDogGdScriptNamespace);$(TwoDogGdScriptIncludeAddons);$(TwoDogVersion);$(NativesVersion);$(_TwoDogGdEditorLib);$(_TwoDogGdImportHelper);$(TwoDogGdScriptCompilerPath);$(_TwoDogGdOptions)" />
     </Target>
 
     <Target Name="TwoDogExtractGdScriptIr"
@@ -106,7 +110,7 @@
     <Target Name="TwoDogGenerateGdScript"
             DependsOnTargets="_TwoDogGdManifest;TwoDogExtractGdScriptIr"
             Inputs="$(_TwoDogGdManifestPath);$(_TwoDogGdScriptOutDir)options.txt;$(_TwoDogGdTargets);$(_TwoDogGdIrInput);@(TwoDogGdScriptInputs);$(_TwoDogGdScriptProjectFullPath)/project.godot;$(TwoDogGdScriptCompilerPath)"
-            Outputs="$(_TwoDogGdScriptGenStamp)"
+            Outputs="$(_TwoDogGdScriptGenStamp);$(_TwoDogGdCompiledList)"
             Condition="'$(DesignTimeBuild)' != 'true' And '$(_TwoDogGdScriptEnabled)' == 'true' And '$(_TwoDogGdScriptProjectFullPath)' != '' And Exists('$(_TwoDogGdScriptProjectFullPath)/project.godot')">
         <MakeDir Directories="$(_TwoDogGdScriptOutDir)" />
         <Error Condition="'$(TwoDogGdScriptCompilerPath)' == '' Or !Exists('$(TwoDogGdScriptCompilerPath)')"
@@ -114,7 +118,7 @@
         <PropertyGroup>
             <_TwoDogGdIrArg Condition="'$(_TwoDogGdMode)' == 'compile'">--gdir &quot;$(_TwoDogGdScriptGdirPath)&quot;</_TwoDogGdIrArg>
         </PropertyGroup>
-        <Exec Command="&quot;$(_TwoDogGdScriptDotNetHost)&quot; exec &quot;$(TwoDogGdScriptCompilerPath)&quot; --mode $(_TwoDogGdMode) --project &quot;$(_TwoDogGdScriptProjectFullPath)&quot; $(_TwoDogGdIrArg) --inputs &quot;$(_TwoDogGdManifestPath)&quot; --out &quot;$(_TwoDogGdScriptOutDirArg)&quot; --namespace &quot;$(TwoDogGdScriptNamespace)&quot;" />
+        <Exec Command="&quot;$(_TwoDogGdScriptDotNetHost)&quot; exec &quot;$(TwoDogGdScriptCompilerPath)&quot; --mode $(_TwoDogGdMode) --project &quot;$(_TwoDogGdScriptProjectFullPath)&quot; $(_TwoDogGdIrArg) $(_TwoDogGdOptions) --inputs &quot;$(_TwoDogGdManifestPath)&quot; --out &quot;$(_TwoDogGdScriptOutDirArg)&quot; --namespace &quot;$(TwoDogGdScriptNamespace)&quot;" />
         <Touch Files="$(_TwoDogGdScriptGenStamp)" AlwaysCreate="true" />
     </Target>
 

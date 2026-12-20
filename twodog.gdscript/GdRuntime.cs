@@ -101,6 +101,23 @@ public struct GdCallSite
         _cached = null;
     }
 
+    public GdValue InvokeValue(in GdValue receiver, ReadOnlySpan<GdValue> args)
+    {
+        var result = Invoke(receiver, args);
+        if (result.Kind != GdValueKind.Nil) return result;
+        bool returnsVoid = receiver.Kind switch
+        {
+            GdValueKind.Array => _method.ToString() is "reverse" or "sort" or "clear" or "shuffle" or "append" or "push_back",
+            GdValueKind.Dictionary => _method.ToString() is "clear" or "merge",
+            GdValueKind.Object when _method == "free" => true,
+            GdValueKind.Object when receiver.AsObject() is { } obj && GodotObject.IsInstanceValid(obj)
+                => GdRuntime.NativeMethod(obj.GetClass(), _method).Void,
+            _ => false,
+        };
+        if (returnsVoid) throw new InvalidOperationException("Trying to get a return value of a method that returns \"void\"");
+        return result;
+    }
+
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public GdValue Invoke(in GdValue receiver, ReadOnlySpan<GdValue> args)
     {
@@ -222,6 +239,101 @@ public static class GdRuntime
     /// When null, output goes to Godot's GD.Print / GD.PrintRaw.
     /// </summary>
     public static Action<string>? PrintSink { get; set; }
+    public static Action<string, int, string, string>? ErrorSink { get; set; }
+
+    public static GdValue ArrayGet(Godot.Collections.Array array, int index)
+    {
+        int i = index < 0 ? array.Count + index : index;
+        if ((uint)i >= (uint)array.Count)
+            throw new IndexOutOfRangeException($"Out of bounds get index '{index}' (on base: 'Array')");
+        return GdValue.FromVariant(array[i]);
+    }
+
+    public static T? AssignObject<T>(in GdValue value) where T : GodotObject
+    {
+        if (value.Kind == GdValueKind.Nil) return null;
+        var obj = value.AsObject();
+        if (obj is not null && !GodotObject.IsInstanceValid(obj))
+            throw new InvalidCastException("Trying to assign invalid previously freed instance.");
+        if (obj is T instance) return instance;
+        throw new InvalidCastException($"Trying to assign value of type '{ValueTypeName(value)}' to a variable of type '{typeof(T).Name}'.");
+    }
+
+    public static GodotObject? CastObject(in GdValue value)
+    {
+        if (value.Kind == GdValueKind.Nil) return null;
+        if (value.Kind != GdValueKind.Object)
+            throw new InvalidCastException("Invalid cast: can't convert a non-object value to an object type.");
+        var obj = value.AsObject();
+        if (!GodotObject.IsInstanceValid(obj)) throw new InvalidCastException("Trying to cast a freed object.");
+        return obj;
+    }
+
+    private static string ValueTypeName(in GdValue value)
+    {
+        if (value.AsObject() is not { } obj) return GdNativeBridge.TypeName(value.GodotType);
+        if (obj is not IGdDynamicDispatch) return obj.GetClass();
+        return $"{obj.GetClass()} ({obj.GetType().Name.Split("__")[^1]})";
+    }
+
+    private static bool CanConvert(in GdValue value, string expected) =>
+        GdNativeBridge.TypeName(value.GodotType) == expected ||
+        expected is "int" or "float" && value.Kind is GdValueKind.Int or GdValueKind.Float ||
+        expected is "String" or "StringName" && value.Kind is GdValueKind.String or GdValueKind.StringName ||
+        expected is "Vector2" or "Vector2i" && value.Kind is GdValueKind.Vector2 or GdValueKind.Vector2I ||
+        expected is "Vector3" or "Vector3i" && value.Kind is GdValueKind.Vector3 or GdValueKind.Vector3I;
+
+    public static void CheckNumber(in GdValue value, string expected)
+    {
+        if (!CanConvert(value, expected))
+            throw new InvalidCastException($"Trying to assign value of type '{ValueTypeName(value)}' to a variable of type '{expected}'.");
+    }
+
+    public static void CheckCast(in GdValue value, string expected)
+    {
+        if (!CanConvert(value, expected))
+            throw new InvalidCastException($"Invalid cast: could not convert value to '{expected}'.");
+    }
+
+    public static void CheckReturn(in GdValue value, string expected, bool native)
+    {
+        if (expected.Contains('['))
+        {
+            var actual = ContainerName(value);
+            if (actual == expected) return;
+            throw new InvalidCastException($"Trying to return a value of type \"{actual}\" from a function whose return type is \"{expected}\".");
+        }
+        if (native ? value.Kind == GdValueKind.Nil || value.AsObject()?.IsClass(expected) == true : CanConvert(value, expected)) return;
+        throw new InvalidCastException($"Trying to return a value of type \"{ValueTypeName(value)}\" from a function whose return type is \"{expected}\".");
+    }
+
+    private static string ContainerName(GdValue value)
+    {
+        string Element(string prefix)
+        {
+            var type = (Variant.Type)CallBuiltinValue(value, prefix + "builtin", []).AsLong();
+            return type switch
+            {
+                Variant.Type.Nil => "Variant",
+                Variant.Type.Object => CallBuiltinValue(value, prefix + "class_name", []).AsString(),
+                _ => GdNativeBridge.TypeName(type),
+            };
+        }
+        if (value.Kind is not (GdValueKind.Array or GdValueKind.Dictionary) || !CallBuiltinValue(value, "is_typed", []).IsTruthy())
+            return ValueTypeName(value);
+        return value.Kind == GdValueKind.Array ? $"Array[{Element("get_typed_")}]"
+            : $"Dictionary[{Element("get_typed_key_")}, {Element("get_typed_value_")}]";
+    }
+
+    public static Exception AssertionFailed(string message) =>
+        new InvalidOperationException(message.Length == 0 ? "Assertion failed." : $"Assertion failed: {message}");
+
+    public static void ReportError(string path, int line, string method, Exception error)
+    {
+        var message = error is InsufficientExecutionStackException ? "Stack overflow. Check for infinite recursion in your script." : error.Message;
+        if (ErrorSink is { } sink) sink(path, line, method, message);
+        else GD.PushError($"{path}:{line} on {method}(): {message}");
+    }
 
     private static void EmitPrint(string text, bool newline)
     {
@@ -375,6 +487,8 @@ public static class GdRuntime
                 }
                 if (m == "call")
                 {
+                    if (cb.Target is { } target && !GodotObject.IsInstanceValid(target))
+                        throw new InvalidOperationException($"Attempt to call function 'null::{cb.Method} (Callable)' on a null instance.");
                     if (args.Length == 0)
                         return GdValue.FromVariant(cb.Call());
                     var vargs = new Variant[args.Length];
@@ -407,7 +521,7 @@ public static class GdRuntime
             case GdValueKind.ClassRef:
                 if (source.AsClassRef() is { } clsRef && clsRef.TryGetNamed(name, out var clsVal))
                     return clsVal;
-                throw new InvalidOperationException($"Cannot get property '{name}' on class '{source.AsClassRef()?.ClassName}'.");
+                throw new InvalidOperationException($"Invalid access to property or key '{name}' on a base object of type 'GDScript'.");
             case GdValueKind.Object:
             {
                 var obj = source.AsObject() ?? throw new InvalidOperationException($"Cannot get '{name}' on null.");
@@ -418,6 +532,8 @@ public static class GdRuntime
                     return GdValue.FromVariant(v);
                 if (GdNativeBridge.TryVariantGetNamed(source, name, out var nativeObjProp))
                     return nativeObjProp;
+                if (obj is IGdDynamicDispatch)
+                    throw new InvalidOperationException($"Invalid access to property or key '{name}' on a base object of type '{ValueTypeName(source)}'.");
                 return GdValue.Nil;
             }
             case GdValueKind.Vector2:
@@ -466,8 +582,17 @@ public static class GdRuntime
             case GdValueKind.Object:
             {
                 var obj = target.AsObject() ?? throw new InvalidOperationException($"Cannot set '{name}' on null.");
-                if (obj is IGdDynamicDispatch disp && disp.TryGdSet(name, value))
-                    return;
+                if (obj is IGdDynamicDispatch disp)
+                {
+                    try { if (disp.TryGdSet(name, value)) return; }
+                    catch (InvalidCastException)
+                    {
+                        throw new InvalidCastException($"Invalid assignment of property or key '{name}' with value of type '{ValueTypeName(value)}' on a base object of type '{ValueTypeName(target)}'.");
+                    }
+                }
+                else if (ClassDB.ClassGetPropertyGetter(obj.GetClass(), name).ToString().Length != 0 &&
+                         ClassDB.ClassGetPropertySetter(obj.GetClass(), name).ToString().Length == 0)
+                    throw new InvalidOperationException($"Cannot set value into property \"{name}\" (on base \"{obj.GetClass()}\") because it is read-only.");
                 obj.Set(name, value.ToVariant());
                 return;
             }
@@ -503,10 +628,7 @@ public static class GdRuntime
         {
             case GdValueKind.Array:
             {
-                var arr = source.AsArray();
-                int i = (int)index.AsLong();
-                if (i < 0) i += arr.Count;
-                return GdValue.FromVariant(arr[i]);
+                return ArrayGet(source.AsArray(), (int)index.AsLong());
             }
             case GdValueKind.Dictionary:
             {
@@ -572,7 +694,13 @@ public static class GdRuntime
             case "sin": return GdValue.From(Math.Sin(args[0].AsDouble()));
             case "cos": return GdValue.From(Math.Cos(args[0].AsDouble()));
             case "tan": return GdValue.From(Math.Tan(args[0].AsDouble()));
-            case "floor": return GdValue.From(Math.Floor(args[0].AsDouble()));
+            case "floor":
+                if (args[0].Kind == GdValueKind.Float) return GdValue.From(Math.Floor(args[0].AsDouble()));
+                if (args[0].Kind == GdValueKind.Int) return args[0];
+                if (args[0].GodotType is Variant.Type.Vector2 or Variant.Type.Vector2I or Variant.Type.Vector3
+                    or Variant.Type.Vector3I or Variant.Type.Vector4 or Variant.Type.Vector4I)
+                    return CallBuiltinValue(GdNativeBridge.UtilityCallable(name), "call", args);
+                throw new ArgumentException("Error calling utility function \"floor()\": Argument \"x\" must be \"int\", \"float\", \"Vector2\", \"Vector2i\", \"Vector3\", \"Vector3i\", \"Vector4\", or \"Vector4i\".");
             case "ceil": return GdValue.From(Math.Ceiling(args[0].AsDouble()));
             case "round": return GdValue.From(Math.Round(args[0].AsDouble(), MidpointRounding.AwayFromZero));
             case "pow": return GdValue.From(Math.Pow(args[0].AsDouble(), args[1].AsDouble()));
@@ -746,7 +874,8 @@ public static class GdRuntime
                     GdValueKind.Array => GdValue.From((long)args[0].AsArray().Count),
                     GdValueKind.Dictionary => GdValue.From((long)args[0].AsDictionary().Count),
                     GdValueKind.String => GdValue.From(StringLength(args[0].AsString())),
-                    _ => GdValue.From(0L),
+                    GdValueKind.VariantBox when args[0].GodotType >= Variant.Type.PackedByteArray => CallBuiltinValue(args[0], "size", []),
+                    _ => throw new ArgumentException($"Error calling GDScript utility function \"len()\": Value of type '{ValueTypeName(args[0])}' can't provide a length."),
                 };
             case "load":
                 return GdValue.From(ResourceLoader.Load(args[0].AsString()));
@@ -1064,6 +1193,22 @@ public static class GdRuntime
         return GdValue.Nil;
     }
 
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<(string Class, string Name), (bool Static, bool Void)> Methods = new();
+
+    internal static (bool Static, bool Void) NativeMethod(string className, StringName name) =>
+        Methods.GetOrAdd((className, name.ToString()), static key =>
+        {
+            var methods = ClassDB.ClassGetMethodList(key.Class);
+            foreach (var method in methods)
+            {
+                if (method["name"].AsString() != key.Name) continue;
+                var ret = method["return"].AsGodotDictionary();
+                return (((MethodFlags)method["flags"].AsInt64()).HasFlag(MethodFlags.Static),
+                    ret["type"].AsInt32() == 0 && !((PropertyUsageFlags)ret["usage"].AsInt64()).HasFlag(PropertyUsageFlags.NilIsVariant));
+            }
+            return default;
+        });
+
     public static GdValue CallNativeStatic(string className, string method, ReadOnlySpan<GdValue> args)
     {
         if (className == "FileAccess" && method == "open")
@@ -1082,6 +1227,8 @@ public static class GdRuntime
         }
         if (ClassDB.ClassExists(className))
         {
+            if (!NativeMethod(className, method).Static)
+                throw new InvalidOperationException($"Invalid call. Nonexistent function '{method}' in base '{className}'.");
             if (args.Length == 0)
                 return GdValue.FromVariant(ClassDB.ClassCallStatic(className, method));
             var vargs = new Variant[args.Length];
