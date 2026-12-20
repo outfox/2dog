@@ -1,7 +1,7 @@
 ---
 title: 2dog doctor
 description: "Check a project, diagnose build errors and choose repairs with 2dog doctor."
-tagline: "Automated diagnostics for your 2dog project."
+tagline: "Find out why a host failed to build and choose which fixes to apply."
 ---
 
 # `2dog doctor`
@@ -32,7 +32,7 @@ dnx 2dog doctor --build MyGame.web -c Release
 
 | Argument | Description |
 |----------|-------------|
-| `[path]` | Directory containing `project.godot`; defaults to the current directory |
+| `[path]` | Folder containing `project.godot` (defaults to the current folder) |
 
 ## Options
 
@@ -45,8 +45,8 @@ dnx 2dog doctor --build MyGame.web -c Release
 | `--build [target]` | Run `dotnet build` on the solution or a host folder/project and explain known failures |
 | `-c, --configuration <Cfg>` | Configuration for variant checks and `--build` (default `Debug`) |
 | `--log <file>` | Explain an existing build, restore, or runtime log without running checks (`-` reads stdin) |
-| `--ignore <id>` | Suppress a finding by [check id](#checks); repeatable |
-| `--strict` | Treat warnings as findings for the exit code |
+| `--ignore <id>` | Skip a finding by [check ID](#checks). Repeat to skip more than one. |
+| `--strict` | Return exit code `3` if warnings remain |
 | `--offline` | Skip the nuget.org check for a newer tool |
 | `--list-checks` | Print every check and log signature |
 
@@ -128,7 +128,7 @@ To suppress a finding, pass its stable ID to `--ignore`. For example,
 | `layout.root-global-json` | `global.json` pins a compatible SDK and exists when a browser host is present |
 | `layout.test-runner` | Test hosts and `global.json` select `Microsoft.Testing.Platform` |
 
-### Game csproj
+### Game project {#game-csproj}
 
 | Id | Passes when |
 |----|-------------|
@@ -147,7 +147,7 @@ To suppress a finding, pass its stable ID to `--ignore`. For example,
 | `host.project-reference` | Every `ProjectReference` points to an existing project |
 | `host.godot-project-dir` | `GodotProjectDir` points to the Godot project |
 | `host.variant` | `TwoDogVariant` / `TwoDogWebVariant` is supported on the host platform |
-| `host.gdscript` | A configured scripts project points to the game and references matching engine and GDScript packages |
+| `host.gdscript` | The scripts project points to the game and its packages match the game's precision |
 | `host.buildtype-deprecated` | Deprecated `TwoDogBuildType` property is absent |
 | `host.publish-aot` | No WinForms, REPL, Qt, browser, or Blazor host enables `PublishAot` |
 | `host.publish-singlefile` | No REPL host enables `PublishSingleFile` |
@@ -166,6 +166,13 @@ To suppress a finding, pass its stable ID to `--ignore`. For example,
 | `host.blazor-launch-settings` | Blazor hosts include a Development `launchSettings.json` |
 | `host.windows-only` | Windows-only hosts are noted on non-Windows platforms |
 | `host.qt-dir` | Qt hosts outside `win-x64` point `QtDir` to a Qt 6 install |
+
+If `host.gdscript` fails, check the `.csproj` in the host's
+`.2dog-scripts/` folder. `GodotProjectDir` must point to the folder
+containing `project.godot`. A double-precision game needs both
+`2dog.engine.double` and `2dog.gdscript.double`. If the file is missing,
+restore it from version control or run [`2dog configure`](/cli/configure)
+again with the host's original GDScript mode.
 
 ### Solution
 
@@ -193,7 +200,7 @@ and `Godot.NET.Sdk` labels as it does for stable releases.
 | `ver.managed-elsewhere` | Versions from custom properties are noted without checking |
 | `ver.props-invalid` | `TwoDog*` versions in `Directory.Build.props` are valid version strings |
 | `ver.custom-versions` | Custom versions receive best-effort checks without release upgrade advice |
-| `ver.literal-versions` | Host `.csproj` files use shared version properties rather than literals |
+| `ver.literal-versions` | Host `.csproj` files read versions from shared properties |
 | `ver.twodog-consistent` | All 2dog packages share the same version |
 | `ver.twodog-outdated` | 2dog packages match this tool's version |
 | `ver.twodog-newer` | Project packages are not newer than this tool |

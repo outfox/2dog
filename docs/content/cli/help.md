@@ -1,29 +1,22 @@
 ---
 title: 2dog help
-description: "List 2dog commands or look up the options for one command."
-tagline: "Find a command's options in your terminal."
+description: "Look up 2dog commands, options and examples in your terminal."
+tagline: "Find the command you need and see how to use it."
 ---
 
 # `2dog help`
 
-Run `dnx 2dog help` to list the commands. Add a command name to see its
-arguments and options. For example, `dnx 2dog help add` lists the host
-flags you can use in an existing game.
-
-Run `dnx 2dog` to pick a command interactively. When redirected, the
-same command prints the version and a short list of commands.
+Run `dnx 2dog help` for the full command list. Add a command name to
+see its arguments, options and examples. These two commands show the
+same help for [`configure`](/cli/configure).
 
 ```bash
-2dog help [verb]
+dnx 2dog help configure
+dnx 2dog configure --help
 ```
 
-| Argument | Description |
-|----------|-------------|
-| `[verb]` | Command name (`new`, `add`, `configure`, `doctor`, `update`, `pack`, `repl`, `skill`, `version`, `help`) |
+To browse commands interactively, run `dnx 2dog` and choose `help`.
+Use `dnx 2dog --accessible` for numbered choices.
 
-## Examples
-
-```bash
-dnx 2dog help new
-dnx 2dog add --help
-```
+In CI or when you redirect output, `dnx 2dog` prints the version and
+a short command list. Use `dnx 2dog help` for the full reference.

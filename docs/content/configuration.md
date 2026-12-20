@@ -6,8 +6,10 @@ tagline: "Choose what to include when you publish your game."
 
 # MSBuild Configuration
 
-For one host, edit its `.csproj`. To share settings across projects, put
-them in the root [`Directory.Build.props`](https://learn.microsoft.com/visualstudio/msbuild/customize-by-directory).
+Run [`dnx 2dog configure`](/cli/configure) to choose settings for an
+existing host, including [how it runs GDScript](/cli/configure#choose-how-to-run-gdscript).
+You can also edit the host's `.csproj` directly. To share settings
+across projects, put them in the root [`Directory.Build.props`](https://learn.microsoft.com/visualstudio/msbuild/customize-by-directory).
 
 ![Illus. Moritz Voss: a white anthro dog in a hacker hoodie and their blue robot dog tinkering with electronics](img/2dog-tinker.png)
 
@@ -31,7 +33,7 @@ the source generator enabled in the game project.
 | --- | --- | --- |
 | `GodotProjectDir` | Unset | Find `project.godot` and enable resource import |
 | `TwoDogVariant` | Follows the build configuration | Select the native engine |
-| `TwoDogGDScriptJIT` | `false` | Pass `--jit` to Godot on desktop hosts to enable the experimental [GDScript JIT](/configuration/new-tricks/gdscript-jit) |
+| `TwoDogGDScriptJIT` | `false` | Enable the experimental desktop [GDScript JIT](/configuration/new-tricks/gdscript-jit) |
 | `TwoDogRemoveDuplicateGodotAnalyzers` | `false` | Remove duplicate analyzers in the host |
 
 2dog embeds the absolute game path for `Engine.ResolveProjectDir()`.

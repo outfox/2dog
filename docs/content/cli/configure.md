@@ -1,84 +1,149 @@
 ---
 title: 2dog configure
-description: "Choose an existing host, set its build options and enable GDScript compilation."
-tagline: "Manage host settings in MSBuild."
+description: "Choose how a 2dog host runs GDScript and how it builds and publishes your game."
+tagline: "Preview a setting, try it on one host and undo it when you're done."
 ---
 
 # `2dog configure`
 
-Run `dnx 2dog configure` from the directory containing `project.godot`.
-Choose a host or the project-wide settings. Pick the settings to change,
-then select **Review changes** and confirm the plan. To undo one change,
-open that setting again and choose **Undo change**. **Back** from a host
-discards its pending changes and returns to the host list.
+Run `dnx 2dog configure` in the folder containing `project.godot`. Choose
+a host to change how it runs or publishes your game. If you haven't
+created a host yet, run [`dnx 2dog add`](/cli/add) first.
 
-Run `dnx 2dog configure --show` to list the hosts and the command for
-each one. A host shows the settings it supports. Choosing **IL** under
-**GDScript** reveals the interpreter fallback and exception options.
+Changing precision affects the game and all hosts, even when you select
+one host.
 
-You can also pass a host folder or its project file.
+## Use the menu
 
-```sh
-dnx 2dog configure BlockParty.2dog --show
-dnx 2dog configure BlockParty.2dog --gdscript il --dry-run
-dnx 2dog configure BlockParty.2dog --gdscript il --yes
-dnx 2dog configure BlockParty.web --wasm-aot true --web-threads false
-dnx 2dog configure --double-precision true
+1. Choose a host, or select `Project settings (all hosts)` to change precision.
+2. Select a setting and choose its new value. For example, choose `GDScript`
+   and then `IL` to see the options for compiled scripts.
+3. Select `Review changes` to see which files 2dog will edit.
+4. Confirm the changes to save them.
+
+Before you save, reopen a setting and select `Undo change` to undo that
+edit. Choose `Back (discard changes)` in the host menu to return to the
+host list without saving.
+
+## Configure a host from the command line
+
+Run `dnx 2dog configure --show` to list your hosts. Use the folder name
+it prints in place of `MyGame.2dog` below. You can also pass the host's
+`.csproj` file. For Blazor, 2dog edits the client project.
+
+To try compiled GDScript on the desktop host, check its current settings
+and preview the changes.
+
+```bash
+dnx 2dog configure MyGame.2dog --show
+dnx 2dog configure MyGame.2dog --gdscript il --dry-run
 ```
 
-## Script execution
+If the preview looks right, apply the change and run the game.
 
-| Option | Effect |
+```bash
+dnx 2dog configure MyGame.2dog --gdscript il
+dotnet run --project MyGame.2dog -c Release
+```
+
+Use `--yes` to apply changes without a prompt. In scripts, `--json` also
+skips prompts. Combine it with `--dry-run` to preview the planned actions
+or with `--show` to read settings and overrides.
+
+`--show` reports the settings for a Release build. If a value says
+`requires MSBuild evaluation`, build the host to check it.
+
+```bash
+dnx 2dog doctor --build MyGame.2dog -c Release
+```
+
+## Choose how to run GDScript
+
+| Mode | What the host does |
 | --- | --- |
-| `--gdscript native` | Use Godot's GDScript runtime and detach the generated library |
-| `--gdscript contracts` | Generate C# interfaces and proxies for native GDScript |
-| `--gdscript il` | Generate contracts and compile supported gameplay scripts into a .NET assembly |
-| `--fallback false` | Fail compilation when a group requires the interpreter |
-| `--include-addons true` | Include addon scripts in generation |
-| `--throw-errors true` | Propagate managed exceptions when debugging compiled scripts |
-| `--mir-jit true` | Enable the experimental JIT for native scripts on supported desktop engines |
+| `--gdscript native` | Runs your `.gd` files in Godot. This is the default. |
+| `--gdscript contracts` | Runs scripts in Godot and generates C# interfaces for calling them. |
+| `--gdscript il` | Generates the same interfaces and compiles supported scripts into a .NET assembly. |
 
-The contracts and IL modes create a library under the selected host's
-`.2dog-scripts/` directory. Commit its project file and the host reference.
-Normal builds generate the C# sources in `obj/`. The game keeps its original
-`.gd` files. Editor configurations generate contracts only. Each host can
-choose its own runtime. Blazor settings apply to the client project.
+In `contracts` and `il` modes, 2dog adds a project under `.2dog-scripts/`
+next to the host's project file. Commit the new `.csproj` and the updated
+host project together. MSBuild generates C# files under `obj/` when you
+build. Keep editing the original `.gd` files in Godot.
 
-Compiled scripts use .NET garbage collection. Close file handles explicitly
-before reading back a save. Encrypted files buffer data until `close()`.
+Compiling to .NET intermediate language (IL) is experimental. The `Editor`
+build configuration generates contracts only. Godot still runs `@tool`
+scripts in the interpreter.
+
+| Option | When to use it |
+| --- | --- |
+| `--include-addons true` | Include scripts under `addons/` in `contracts` or `il` mode. |
+| `--fallback false` | Fail an IL build if any group of scripts needs the interpreter. |
+| `--throw-errors true` | Let exceptions from compiled scripts reach the C# caller while debugging. |
+| `--mir-jit true` | Enable the experimental [GDScript JIT](/configuration/new-tricks/gdscript-jit) for scripts Godot runs on desktop. |
+
+By default, if the IL compiler can't compile a script, Godot interprets
+it and any scripts that must run with it. For example, a base class and
+its subclasses stay together. Look for `TDGD003` in the build output to
+see which files fell back and why.
+
+Compiled scripts use .NET garbage collection. Call `close()` on a file
+before reading it back. Encrypted files keep writes in memory until you
+close them. See the [GDScript package guide](https://github.com/outfox/2dog/tree/HEAD/twodog.gdscript)
+for C# examples, error handling and export details.
 
 ## Build and publish
 
-| Option | Scope |
+Use `--show` with a host to see which options it supports. Pass `false`
+to turn off a switch.
+
+| Option | Effect |
 | --- | --- |
-| `--double-precision true` | Shared by the game and all hosts, including the native packages |
-| `--variant debug` | Select `debug`, `release` or, where supported, `editor` |
-| `--export-pack true` | Export a Godot pack on desktop or Web. Android and iOS package their own packs during the build. |
-| `--embed-pack true` | Embed the exported desktop pack |
-| `--single-file true` | Bundle the managed desktop host |
-| `--native-aot true` | Publish with .NET NativeAOT where supported |
-| `--wasm-aot true` | Enable Mono AOT for WebAssembly |
-| `--web-threads true` | Enable threading for Web and Blazor. The server must supply COOP and COEP headers. |
+| `--variant debug` | Select the `debug`, `release` or, where supported, `editor` engine. |
+| `--export-pack true` | Export a Godot pack when publishing a desktop or web host. |
+| `--embed-pack true` | Include the exported pack in the desktop executable or macOS app bundle. |
+| `--single-file true` | Bundle the managed desktop host into one file. |
+| `--native-aot true` | Compile the host ahead of time with .NET NativeAOT. |
+| `--wasm-aot true` | Compile managed assemblies to WebAssembly ahead of time. |
+| `--web-threads true` | Enable multithreading for Web or Blazor. |
 
-Pass `false` to disable a switch. NativeAOT and single-file publishing are
-mutually exclusive. Both require the release or debug engine variant.
+Embedding a pack requires pack export. Android and iOS build their own
+packs. Choose either NativeAOT or single-file publishing. Both require
+the `release` or `debug` engine.
 
-Use `--show --json` to read the current Release settings and overrides.
-The output includes only settings that apply to the selected host and
-script mode. It flags expressions that need MSBuild evaluation.
-Use `2dog doctor --build` to validate the build.
+For a threaded web build, first configure your server to send the
+[cross-origin isolation headers](/hosts/web#multithreading).
 
-When changing settings, `--json` lists the actions and their status.
-Add `--dry-run` to preview them without writing files.
+```bash
+dnx 2dog configure MyGame.web --web-threads true --wasm-aot true
+```
+
+## Change precision for the whole game
+
+Use a matching double-precision Godot editor if you enable double
+precision. The command updates the shared setting and package references
+for the game and all hosts. Pass `false` to select single precision.
+
+```bash
+dnx 2dog configure --double-precision true
+```
 
 ## Reset overrides
 
-```sh
-dnx 2dog configure BlockParty.2dog --reset
-dnx 2dog configure --reset
+If your C# code uses generated interfaces, remove those calls before
+disconnecting the scripts project. To disconnect it and keep the host's
+other settings, run `dnx 2dog configure MyGame.2dog --gdscript native`.
+
+A host reset removes all overrides that `configure` added to that host.
+It disconnects the scripts project but leaves its files on disk and
+preserves the MSBuild sections you wrote yourself.
+
+```bash
+dnx 2dog configure MyGame.2dog --reset
 ```
 
-The first command removes the tool's host overrides and disconnects the
-scripts project. The project file stays on disk. The second restores the
-game's inherited precision and matching package references. Hand-written
-property groups stay in place.
+To restore inherited precision across the game and adjust the matching
+packages, run `--reset` from the game folder without a host name.
+
+```bash
+dnx 2dog configure --reset
+```

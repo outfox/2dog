@@ -1,108 +1,174 @@
 # 2dog
 
-The .NET Tool for [2dog](https://2dog.dev), which runs Godot as a library from your own
-.NET entry point. Point it at a Godot project and it adds .NET hosts: desktop, web, WebXR, Avalonia, Qt Quick,
-Blazor, WinForms, WinUI 3, MAUI, Android, iOS, a C# REPL, and xUnit, NUnit or gdUnit tests. Then it keeps them healthy with
-`2dog doctor` and current with `2dog update`.
+Use the [2dog CLI](https://2dog.dev/dnx-2dog) to add .NET hosts to a
+Godot game. A host is a .NET project that starts Godot and loads your
+game. You can run the same game in a desktop window, publish it to the
+web or run tests against it.
 
-Doctor warns about custom or prerelease engine versions and checks them on a
-best-effort basis. It checks version consistency and the numeric Godot line,
-but skips public release upgrade comparisons and cannot verify a fork's binary
-compatibility with its GDExtensions.
+With the .NET 10 SDK or later, run `dnx 2dog` to browse commands.
+Use `dnx 2dog --accessible` for numbered choices. To run the tool as
+`2dog`, install it with `dotnet tool install -g 2dog`.
 
-The `dotnet new` templates ship separately as [`2dog.templates`](https://www.nuget.org/packages/2dog.templates).
-To reference the engine from your own code, use [`2dog.engine`](https://www.nuget.org/packages/2dog.engine) instead.
+## Run your game on the desktop
 
-## Getting started
-
-Run `dnx 2dog` with the .NET 10 SDK to browse commands. To add hosts to an existing game, use `add`.
+In the folder containing `project.godot`, preview the files 2dog will
+change. Replace `MyGame.2dog` with the host folder name the tool prints.
 
 ```bash
-cd path/to/MyGame        # the folder with project.godot
-dnx 2dog add             # pick hosts interactively
+dnx 2dog add --generic --dry-run
+dnx 2dog add --generic
 dotnet run --project MyGame.2dog
 ```
 
-Or start from scratch with `dnx 2dog new MyGame`. Every prompt has a flag, so this runs unattended:
+2dog creates or updates the game's C# project and solution. Each host
+gets a subfolder with a `.gdignore` file so Godot skips it during import.
+If 2dog converts a `.sln` solution to `.slnx`, it keeps a `.sln.old` backup.
+
+To start a new game, run `dnx 2dog new MyGame --generic` in the folder
+where you want to create `MyGame`. For `dotnet new`, install
+[2dog.templates](https://www.nuget.org/packages/2dog.templates).
+To start Godot from your own .NET code, reference
+[2dog.engine](https://www.nuget.org/packages/2dog.engine).
+
+## Configure an existing host
+
+Run `dnx 2dog configure` in the game folder to choose a host. To go
+straight to one host, pass its folder name or project file.
 
 ```bash
-dnx 2dog add --web --xunit --yes
+dnx 2dog configure MyGame.2dog --show
+dnx 2dog configure MyGame.2dog --gdscript il --dry-run
+dnx 2dog configure MyGame.2dog --gdscript il
 ```
 
-Other ways in: `dotnet tool install -g 2dog` installs the `2dog` command, and
-`dotnet new install 2dog.templates && dotnet new 2dog -n MyGame` uses the template.
+Use `--gdscript contracts` to call Godot scripts through generated C#
+interfaces. The experimental `il` mode also compiles supported scripts
+into a .NET assembly. Both modes create a project under `.2dog-scripts/`.
+Commit its project file and the host's reference to it.
 
-Your Godot project stays where it is. Each host is a nested folder with a `.gdignore`, added to the
-solution beside your game:
+| Setting | Effect |
+| --- | --- |
+| `--gdscript native` | Disconnect the scripts library and run scripts in Godot. |
+| `--include-addons true` | Include addons in `contracts` or `il` mode. |
+| `--fallback false` | Fail an IL build if any scripts need the interpreter. |
+| `--throw-errors true` | Propagate exceptions from compiled scripts to the caller. |
+| `--mir-jit true` | Enable the experimental desktop JIT for scripts running in Godot. |
+| `--variant <name>` | Select the `debug`, `release` or `editor` engine where available. |
+| `--export-pack true` | Export a game pack when publishing a desktop or web host. |
+| `--embed-pack true` | Include the pack in the desktop executable or macOS app bundle. |
+| `--single-file true` | Bundle a desktop host into one file. |
+| `--native-aot true` | Compile the host ahead of time with .NET NativeAOT. |
+| `--wasm-aot true` | Compile managed assemblies to WebAssembly ahead of time. |
+| `--web-threads true` | Enable threading for Web or Blazor. The server must send COOP and COEP headers. |
 
-```
-MyGame/
-  project.godot
-  MyGame.csproj      <- created or minimally patched
-  MyGame.slnx        <- created, or an existing .sln is migrated (backup kept)
-  MyGame.2dog/       <- desktop host
-  MyGame.web/        <- browser host
-  MyGame.xunit/      <- tests
-```
+Use `--show` to see which settings a host supports. Choose either
+NativeAOT or single-file publishing with the `debug` or `release` engine.
 
-The tool never moves, renames or deletes your files, except for the announced `.sln` migration and `--rename`.
-Run it again to add more hosts; existing ones are left alone. The
-[guide](https://2dog.dev/getting-started) and [CLI reference](https://2dog.dev/dnx-2dog) cover the details.
+`--double-precision` affects the game and all hosts. Running
+`dnx 2dog configure --reset` from the game folder restores inherited
+precision. To remove one host's overrides, use
+`dnx 2dog configure MyGame.2dog --reset`. The scripts project stays on
+disk. See the [configuration guide](https://2dog.dev/cli/configure).
 
 ## Commands
 
-| Command | Effect |
+| Command | Use it to |
 | --- | --- |
-| `2dog` | Pick a command in a terminal, or print a short command list when redirected |
-| `2dog new [Name] [dir]` | Create a new Godot project with 2dog hosts |
-| `2dog add [path]` | Add hosts to an existing Godot project |
-| `2dog configure [path]` | Pick a host, inspect settings with `--show`, change them or `--reset` overrides |
-| `2dog doctor [path]` | Check the project and this machine; `--fix` applies the safe fixes; `--build` / `--log` explain build failures |
-| `2dog update [path]` | Align the project's 2dog packages and Godot.NET.Sdk with this tool, including downgrades |
-| `2dog pack list <file.pck>` | List a `.pck`'s contents by size (no engine involved) |
-| `2dog repl` | Attach this terminal to a running REPL host (`dotnet run --project MyGame.repl`) |
-| `2dog repl exec [code]` | Run C# and node commands in a running REPL host; prints values, exits nonzero on failure |
-| `2dog repl hosts [--json]` | List local REPL pipes, PIDs and projects |
-| `2dog repl restart --pipe <name>`, `2dog repl quit --pipe <name>` | Restart Godot or stop the host, closing all sessions |
-| `2dog repl sessions`, `2dog repl close <session>` | List a REPL host's named sessions, close one |
-| `2dog skill [path]` | Install guides for project setup, builds and tests or for working in a live Godot editor or game |
-| `2dog version` | Print the tool and package versions |
-| `2dog help [verb]` | Usage, or the help for one verb |
+| `2dog new [Name] [dir]` | Create a game and its hosts. |
+| `2dog add [path]` | Add hosts to an existing game. |
+| `2dog configure [path]` | Inspect, change or reset settings. |
+| `2dog doctor [path]` | Diagnose project, build and machine problems. |
+| `2dog update [path]` | Match the project's packages and Godot SDK to the tool, including downgrades. |
+| `2dog pack list <file.pck>` | List files in an exported pack by size. |
+| `2dog repl` | Attach to a running C# REPL host. |
+| `2dog skill [path]` | Install project or REPL guides for coding assistants. |
+| `2dog version` | Check tool and package versions. |
+| `2dog help [command]` | Look up options and examples. |
 
-Run `dnx 2dog configure MyGame.2dog --gdscript il` to compile gameplay scripts. The other
-modes are `contracts` and `native`. Use `--fallback false` for strict compilation.
-`--include-addons`, `--throw-errors` and `--mir-jit` are independent switches.
-Hosts offer `--variant`, `--export-pack`, `--embed-pack`, `--single-file`, `--native-aot`
-or `--wasm-aot` where supported. Precision applies to the whole game. A host reset
-keeps hand-written settings and disconnects the generated scripts project.
+## Create and update projects
 
-## Options
+Run `dnx 2dog add` to choose hosts interactively. To skip the picker,
+pass a flag for each host. For example, `dnx 2dog add --web --xunit`
+adds a browser host and an xUnit project. To add two hosts of the same
+kind, repeat the flag with different folder names.
+
+| Host | Flags |
+| --- | --- |
+| Desktop and editor | `--generic`, `--editor`, `--winforms`, `--winui`, `--avalonia`, `--qt` |
+| Browser | `--web`, `--webxr`, `--blazor` |
+| Mobile and MAUI | `--android`, `--ios`, `--maui` |
+| Tests and interactive C# | `--xunit`, `--nunit`, `--gdunit`, `--repl` |
+
+Without prompts or host flags, `new` and `add` select the generic and
+Web hosts. Use `--no-generic` or `--no-web` to exclude either default.
 
 | Option | Effect |
 | --- | --- |
-| `--generic [folder]`, `--editor [folder]`, `--web [folder]`, `--webxr [folder]`, `--xunit [folder]`, `--nunit [folder]`, `--gdunit [folder]`, `--repl [folder]`, `--winforms [folder]`, `--winui [folder]`, `--avalonia [folder]`, `--qt [folder]`, `--blazor [folder]`, `--android [folder]`, `--maui [folder]`, `--ios [folder]` | Add a host, optionally in a named folder (repeatable; only `--generic` and `--web` are in the default set) |
-| `--no-generic`, `--no-web` | Leave a host out of the default set |
-| `-n, --name <BaseName>` | Project name (`new`) or base name override |
-| `--rename <NewName>` | Fix a .NET project name that contains spaces (`add`, before any hosts exist) |
-| `-o, --output <dir>` | Directory for a new project |
-| `-y, --yes`, `--non-interactive` | Do not prompt; take the flags and defaults |
-| `--dry-run` | Print planned actions without changing anything |
-| `--force` | Overwrite files that already exist (never deletes/moves) |
-| `--double-precision [true\|false]` | Select matching double precision bindings and natives for the game and all hosts; `false` selects single precision |
-| `--web-threads [true\|false]` | Enable experimental multithreading for the Web and Blazor hosts this run creates; serving requires COOP/COEP headers |
-| `--dotnet <10\|11>` | `new`: target .NET 10 (default) or .NET 11; `update`: move the game and every host to it |
-| `--no-restore` | Skip the final `dotnet restore` |
-| `--install-wasm-tools` | `new`, `add`, `doctor`, `update`: install missing `wasm-tools` for browser hosts |
-| `--install-android-workload` | `new`, `add`, `doctor`, `update`: install the missing `android` workload for Android hosts |
-| `--update-workloads` | `update`: install missing workloads the hosts need, then update all installed workloads for the project's SDK |
-| `--allow-dirty` | `update`: proceed with uncommitted git changes |
-| `--fix`, `--fix-all`, `--build [target]`, `-c, --configuration <Cfg>`, `--log <file>`, `--ignore <id>`, `--strict`, `--offline`, `--list-checks` | `doctor` options; see `2dog doctor --help` |
-| `-s, --session <name>`, `--timeout <seconds>`, `--strict`, `--pipe <name>` | `repl exec` options: a named session that keeps its state, a time limit, failing on logged Godot errors, and which host to use; see `2dog repl --help` |
-| `--set <name>`, `--claude`, `--codex` | `skill` installs `2dog`, `2dog-repl` (default) or `all`. Claude Code gets a file per skill under `.claude/skills/` by default. Codex gets a marked section per skill in `AGENTS.md`. Combine both flags to write both formats. |
-| `--json`, `-q, --quiet`, `--plain`, `--no-color`, `--accessible`, `-v, --verbose` | Output modes: machine-readable, terse, no styling, screen-reader friendly, extra detail |
-| `-h, --help`, `--version` | Help (per verb after a verb), versions |
+| `-n, --name <name>` | Set the project name or override the base name. |
+| `-o, --output <dir>` | Choose the folder for a new project. |
+| `--rename <name>` | Remove spaces from a .NET project name before adding its first host. |
+| `--force` | Overwrite existing files. |
+| `--double-precision true` | Use double precision across the game and hosts. Pass `false` for single precision. |
+| `--web-threads true` | Enable threading for new Web and Blazor hosts. |
+| `--dotnet <10\|11>` | Choose the .NET version with `new` or change it across projects with `update`. |
+| `--no-restore` | Skip the final `dotnet restore`. |
+| `--install-wasm-tools` | Install the missing `wasm-tools` workload. |
+| `--install-android-workload` | Install the missing `android` workload. |
+| `--update-workloads` | With `update`, install missing workloads and update installed ones for the project's SDK. |
+| `--allow-dirty` | Allow `update` to run with uncommitted changes. |
 
-Exit codes: `0` ok, `1` usage error, `2` tool error (including a failed restore, which keeps the created files),
-`3` doctor findings remain or a `repl exec` submission failed, `124` `repl exec` timed out, `130` cancelled.
-Nothing prompts in a pipe or in CI. Workloads, troubleshooting and every verb in depth:
-[2dog.dev/dnx-2dog](https://2dog.dev/dnx-2dog).
+## Diagnose a build
+
+Run `dnx 2dog doctor --build MyGame.2dog -c Release` to build a host.
+Use `--log <file>` to inspect an existing log. You can pass
+`--configuration` instead of `-c`.
+
+[Doctor](https://2dog.dev/cli/doctor) lists checks with `--list-checks`.
+Use `--ignore <id>` to skip a finding, `--strict` to count warnings as
+failures or `--offline` to skip the update check. Review the proposed
+repairs before using `--fix` for safe changes or `--fix-all` to include
+changes such as installing workloads.
+
+For a custom Godot fork, check GDExtension compatibility yourself.
+Doctor can compare version numbers and labels, but it can't verify
+binary compatibility.
+
+## Work with a running game
+
+Start a REPL host with `dotnet run --project MyGame.repl`. In another
+terminal, run `2dog repl hosts` to list hosts and `2dog repl exec [code]`
+to run C# or node commands. Choose a host with `--pipe <name>`. Use
+`-s, --session <name>` to keep state, `--timeout <seconds>` to limit
+the wait and `--strict` to fail on logged Godot errors.
+
+Use `2dog repl sessions` to list sessions and `2dog repl close <session>`
+to close one. Both `2dog repl restart --pipe <name>` and
+`2dog repl quit --pipe <name>` close all sessions on that host.
+
+To install guides for a coding assistant, choose `--set 2dog`,
+`--set 2dog-repl` (default) or `--set all` with `2dog skill`.
+By default, `2dog skill` writes files under `.claude/skills/`. Use
+`--codex` to add sections to `AGENTS.md`. Combine `--claude` and
+`--codex` to write both formats.
+
+## Use the CLI in scripts
+
+In CI or a pipe, `dnx 2dog` prints a short command list and commands run
+without prompts. Use `--dry-run` to preview changes before applying them.
+
+| Option | Effect |
+| --- | --- |
+| `-y, --yes`, `--non-interactive`, `--no-input` | Use the supplied options and defaults without prompting. |
+| `--json` | Write one JSON document to standard output. Implies `--yes`. |
+| `-q, --quiet` | Show results and problems. |
+| `--plain` | Use plain text and numbered choices. |
+| `--no-color` | Turn off color and keep cursor movement. |
+| `--accessible` | Use numbered choices and static progress. |
+| `-v, --verbose` | Write diagnostics to standard error. |
+| `-h, --help` | Show general help or help for one command. |
+| `--version` | Show versions with a global install. Under `dnx`, use `dnx 2dog version`. |
+
+A successful command exits with `0`. Usage errors return `1` and tool
+errors return `2`. If restore fails, 2dog keeps the files it created.
+Doctor findings and failed REPL submissions return `3`. A REPL timeout
+returns `124`. Cancellation returns `130`.
