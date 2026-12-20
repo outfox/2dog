@@ -9,6 +9,8 @@
         <IsPackable>false</IsPackable>
     </PropertyGroup>
     <ItemGroup>
+        <!-- Extraction parses the whole project and needs the game's desktop GDExtension probe. -->
+        <ProjectReference Include="../../../demos/showcase/showcase.csproj" ReferenceOutputAssembly="false" />
         <PackageReference Include="2dog.engine$(TwoDogPackageSuffix)" Version="$(TwoDogVersion)" />
         <PackageReference Include="2dog.gdscript$(TwoDogPackageSuffix)" Version="$(TwoDogVersion)" />
     </ItemGroup>
