@@ -9,6 +9,8 @@
     <TwoDogExportPack>false</TwoDogExportPack>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Remove="ReloadProject/**/*.cs" />
+    <ProjectReference Include="ReloadProject/ReloadProject.csproj" />
     <PackageReference Include="2dog.engine$(TwoDogPackageSuffix)" Version="$(TwoDogVersion)" />
     <PackageReference Include="2dog.godotsharp.editor$(TwoDogPackageSuffix)" Version="$(TwoDogVersion)" />
     <None Update="project.godot" CopyToOutputDirectory="PreserveNewest" />

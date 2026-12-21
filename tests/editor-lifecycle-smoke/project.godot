@@ -2,3 +2,6 @@ config_version=5
 
 [application]
 config/name="2dog editor lifecycle smoke"
+
+[dotnet]
+project/assembly_name="ReloadProject"
