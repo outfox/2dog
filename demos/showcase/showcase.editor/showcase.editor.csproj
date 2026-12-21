@@ -12,7 +12,6 @@
         <GodotProjectDir>..</GodotProjectDir>
         <!-- An editor host in every configuration -->
         <TwoDogVariant>editor</TwoDogVariant>
-        <TwoDogRemoveDuplicateGodotAnalyzers>true</TwoDogRemoveDuplicateGodotAnalyzers>
     </PropertyGroup>
     <ItemGroup>
         <PackageReference Include="2dog.engine$(TwoDogPackageSuffix)" Version="$(TwoDogVersion)" />

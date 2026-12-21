@@ -23,7 +23,7 @@ dotnet run --project MyGame.repl -- --headless
 Set defaults in `MyGame.repl/MyGame.repl.csproj`. The project references
 your game, `2dog.repl` and the regular or double-precision engine package.
 Submissions use the bindings already loaded by the host. See
-[global settings](/configuration#properties) for imports, analyzers and
+[global settings](/configuration#properties) for imports and
 the [engine variant](/build-variants).
 
 ## Local connections

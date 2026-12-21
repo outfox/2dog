@@ -10,7 +10,6 @@
         <TwoDogVariant>debug</TwoDogVariant>
         <TwoDogAutoImport>false</TwoDogAutoImport>
         <TwoDogExportPack>false</TwoDogExportPack>
-        <TwoDogRemoveDuplicateGodotAnalyzers>true</TwoDogRemoveDuplicateGodotAnalyzers>
     </PropertyGroup>
     <ItemGroup>
         <PackageReference Include="2dog.engine$(TwoDogPackageSuffix)" Version="$(TwoDogVersion)" />

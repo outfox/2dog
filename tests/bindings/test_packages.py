@@ -289,6 +289,34 @@ Console.WriteLine("Shared integration binaries loaded with " + typeof(Vector2).G
                                if item["Filename"] + item["Extension"] == "GodotSharp.dll"}
                     self.assertEqual({package}, sources, kind)
 
+    def test_godot_generator_selection(self):
+        def check(project, count, *properties):
+            output = self.dotnet("msbuild", project, "-restore", "-t:Build", "-getItem:Analyzer", *properties)
+            items = json.loads(output[output.index("{"):])["Items"]["Analyzer"]
+            generators = [Path(item["FullPath"]) for item in items if item["Filename"] == "Godot.SourceGenerators"]
+            self.assertEqual(count, len(generators), (project, properties, generators))
+            for path in generators:
+                self.assertIn(CORE, path.parts)
+
+        game = self.project("Game", sdk=f"Godot.NET.Sdk/{GODOT}", source="public partial class Code : Godot.Node { }")
+        (game.parent / "project.godot").write_text("")
+        check(game, 1)
+
+        settings = ('<PropertyGroup><GodotProjectDir>../Game</GodotProjectDir>'
+                    '<TwoDogAutoImport>false</TwoDogAutoImport><TwoDogExportPack>false</TwoDogExportPack></PropertyGroup>')
+        host = self.project("Host", packages=[(ENGINE, VERSION)], extra=settings +
+                            '<ItemGroup><ProjectReference Include="../Game/Game.csproj"/></ItemGroup>')
+        check(host, 0)
+        editor = self.project("Editor", packages=[(ENGINE, VERSION), (EDITOR, VERSION)], extra=settings +
+                              '<PropertyGroup><TwoDogVariant>editor</TwoDogVariant></PropertyGroup>'
+                              '<ItemGroup><ProjectReference Include="../Game/Game.csproj" '
+                              'ReferenceOutputAssembly="false"/></ItemGroup>',
+                              source="public partial class Shortcuts : Godot.Node { }")
+        check(editor, 0)
+        enable = "-p:TwoDogEnableGodotSourceGenerators=true"
+        check(editor, 1, enable)
+        check(editor, 0, enable, "-p:TwoDogRemoveDuplicateGodotAnalyzers=true")
+
     def test_incompatible_stock_core_package_rejected(self):
         project = self.project(packages=[(CORE, VERSION), ("GodotSharp", "0.0.1-test")])
         self.dotnet("build", project, error="TDG001")

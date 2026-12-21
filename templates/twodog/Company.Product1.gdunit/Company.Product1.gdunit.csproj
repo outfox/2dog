@@ -6,7 +6,6 @@
         <Nullable>enable</Nullable>
         <RootNamespace>Company.Product1.GdUnit</RootNamespace>
         <GodotProjectDir>..</GodotProjectDir>
-        <TwoDogRemoveDuplicateGodotAnalyzers>true</TwoDogRemoveDuplicateGodotAnalyzers>
     </PropertyGroup>
     <ItemGroup>
         <PackageReference Include="2dog.gdunitTWODOG_PRECISION_SUFFIX" Version="$(TwoDogVersion)" />

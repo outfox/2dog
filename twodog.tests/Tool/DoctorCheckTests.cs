@@ -562,26 +562,17 @@ public class DoctorCheckTests : IDisposable
     }
 
     [Fact]
-    public void AnalyzersSetToFalse_Warns()
+    public void EditorWithItsOwnScripts_KeepsItsGeneratorSettings()
     {
-        var dir = Scaffold("--generic");
-        Edit(dir, "Game.2dog/Game.2dog.csproj", "<TwoDogRemoveDuplicateGodotAnalyzers>true</TwoDogRemoveDuplicateGodotAnalyzers>",
-            "<TwoDogRemoveDuplicateGodotAnalyzers>false</TwoDogRemoveDuplicateGodotAnalyzers>");
+        var dir = Scaffold("--editor");
+        var path = Path.Combine(dir, "Game.editor", "Game.editor.csproj");
+        Assert.DoesNotContain("TwoDogRemoveDuplicateGodotAnalyzers", File.ReadAllText(path));
+        HostChecks.AddProperties(path, ("TwoDogEnableGodotSourceGenerators", "true"),
+            ("TwoDogRemoveDuplicateGodotAnalyzers", "false"));
+        var before = File.ReadAllText(path);
 
-        var issue = Issue(Doctor(dir, "--json").Stdout, "host.duplicate-analyzers", "warn", fixable: false);
-        Assert.Contains("'false'", issue.GetProperty("title").GetString());
-    }
-
-    [Fact]
-    public void AnalyzersFalseForOneConfiguration_Warns()
-    {
-        var dir = Scaffold("--generic");
-        Edit(dir, "Game.2dog/Game.2dog.csproj", "<TwoDogRemoveDuplicateGodotAnalyzers>true</TwoDogRemoveDuplicateGodotAnalyzers>",
-            "<TwoDogRemoveDuplicateGodotAnalyzers>true</TwoDogRemoveDuplicateGodotAnalyzers>\n" +
-            "    <TwoDogRemoveDuplicateGodotAnalyzers Condition=\"'$(Configuration)' == 'Release'\">false</TwoDogRemoveDuplicateGodotAnalyzers>");
-
-        var issue = Issue(Doctor(dir, "--json").Stdout, "host.duplicate-analyzers", "warn", fixable: false);
-        Assert.Contains("'false'", issue.GetProperty("title").GetString());
+        Assert.Equal(ExitCodes.Ok, Doctor(dir, "--strict", "--fix").ExitCode);
+        Assert.Equal(before, File.ReadAllText(path));
     }
 
     [Fact]

@@ -24,7 +24,6 @@
     <PropertyGroup>
         <TwoDogVariant Condition="'$(Configuration)' == 'Debug'">debug</TwoDogVariant>
         <TwoDogVariant Condition="'$(Configuration)' == 'Editor'">editor</TwoDogVariant>
-        <TwoDogRemoveDuplicateGodotAnalyzers>true</TwoDogRemoveDuplicateGodotAnalyzers>
     </PropertyGroup>
 
     <!-- Qt Bridge ships one package per RID; win-x64 bundles Qt, the others build against QtDir. -->

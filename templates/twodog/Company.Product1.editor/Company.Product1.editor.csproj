@@ -33,6 +33,5 @@
         <GodotProjectDir>..</GodotProjectDir>
         <!-- The editor natives in every configuration -->
         <TwoDogVariant>editor</TwoDogVariant>
-        <TwoDogRemoveDuplicateGodotAnalyzers>true</TwoDogRemoveDuplicateGodotAnalyzers>
     </PropertyGroup>
 </Project>

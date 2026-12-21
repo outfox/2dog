@@ -6,8 +6,6 @@
         <Nullable>enable</Nullable>
         <IsPackable>false</IsPackable>
         <RootNamespace>ParallelCollectionsDemo</RootNamespace>
-        <!-- No Godot script classes and no Godot project of its own: the source generators have nothing to do here. -->
-        <TwoDogRemoveDuplicateGodotAnalyzers>true</TwoDogRemoveDuplicateGodotAnalyzers>
     </PropertyGroup>
 
     <ItemGroup>

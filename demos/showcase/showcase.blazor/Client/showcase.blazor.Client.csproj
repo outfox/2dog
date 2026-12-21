@@ -16,7 +16,6 @@
          editor by its .gdignore) -->
     <PropertyGroup>
         <GodotProjectDir>../..</GodotProjectDir>
-        <TwoDogRemoveDuplicateGodotAnalyzers>true</TwoDogRemoveDuplicateGodotAnalyzers>
     </PropertyGroup>
 
     <ItemGroup>

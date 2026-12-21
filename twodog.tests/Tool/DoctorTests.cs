@@ -147,7 +147,6 @@ public class DoctorTests : IDisposable
         ["preset.desktop", "warn", (Action<string>)(d => Edit(d, "export_presets.cfg", "name=\"Linux\"", "name=\"Linux-old\""))],
         ["preset.web", "fail", (Action<string>)(d => Edit(d, "export_presets.cfg", "name=\"Web\"", "name=\"Web-old\""))],
         ["host.buildtype-deprecated", "warn", (Action<string>)(d => Edit(d, "Game.2dog/Game.2dog.csproj", "<GodotProjectDir>..</GodotProjectDir>", "<GodotProjectDir>..</GodotProjectDir><TwoDogBuildType>debug</TwoDogBuildType>"))],
-        ["host.duplicate-analyzers", "warn", (Action<string>)(d => Edit(d, "Game.2dog/Game.2dog.csproj", "<TwoDogRemoveDuplicateGodotAnalyzers>true</TwoDogRemoveDuplicateGodotAnalyzers>", ""))],
         ["game.default-item-excludes", "warn", (Action<string>)(d => Edit(d, "Game.csproj", ";Game.xunit/**", ""))],
         ["layout.root-build-targets", "warn", (Action<string>)(d => File.Delete(Path.Combine(d, "Directory.Build.targets")))],
         ["layout.root-global-json", "warn", (Action<string>)(d => File.Delete(Path.Combine(d, "global.json")))],
@@ -674,22 +673,20 @@ public class DoctorTests : IDisposable
     }
 
     [Fact]
-    public void HostCsproj_MissingBothProperties_IsOneFix()
+    public void MissingGodotProjectDir_FixLeavesGeneratorSelectionAlone()
     {
         var dir = Scaffold("--generic");
         Edit(dir, "Game.2dog/Game.2dog.csproj", "<GodotProjectDir>..</GodotProjectDir>", "");
-        Edit(dir, "Game.2dog/Game.2dog.csproj", "<TwoDogRemoveDuplicateGodotAnalyzers>true</TwoDogRemoveDuplicateGodotAnalyzers>", "");
 
         var broken = Doctor(dir, null, "--json");
         Assert.NotNull(Issue(broken.Stdout, "host.godot-project-dir"));
-        Assert.NotNull(Issue(broken.Stdout, "host.duplicate-analyzers"));
 
         Assert.Equal(0, Doctor(dir, null, "--fix").ExitCode);
         var after = Doctor(dir, null, "--json");
         Assert.Null(Issue(after.Stdout, "host.godot-project-dir"));
-        Assert.Null(Issue(after.Stdout, "host.duplicate-analyzers"));
         var csproj = File.ReadAllText(Path.Combine(dir, "Game.2dog", "Game.2dog.csproj"));
-        Assert.Equal(2, csproj.Split("added by 2dog doctor").Length);
+        Assert.Contains("<GodotProjectDir>..</GodotProjectDir>", csproj);
+        Assert.DoesNotContain("TwoDogRemoveDuplicateGodotAnalyzers", csproj);
     }
 
     [Fact]

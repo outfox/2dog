@@ -40,6 +40,5 @@
         <GodotProjectDir>..</GodotProjectDir>
         <TwoDogVariant Condition="'$(Configuration)' == 'Debug'">debug</TwoDogVariant>
         <TwoDogVariant Condition="'$(Configuration)' == 'Editor'">editor</TwoDogVariant>
-        <TwoDogRemoveDuplicateGodotAnalyzers>true</TwoDogRemoveDuplicateGodotAnalyzers>
     </PropertyGroup>
 </Project>

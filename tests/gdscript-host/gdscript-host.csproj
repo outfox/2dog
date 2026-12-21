@@ -7,7 +7,6 @@
         <IsPackable>false</IsPackable>
         <TwoDogAutoImport>false</TwoDogAutoImport>
         <TwoDogExportPack>false</TwoDogExportPack>
-        <TwoDogRemoveDuplicateGodotAnalyzers>true</TwoDogRemoveDuplicateGodotAnalyzers>
         <DefaultItemExcludes>$(DefaultItemExcludes);fixtures/**</DefaultItemExcludes>
     </PropertyGroup>
     <ItemGroup>

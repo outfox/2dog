@@ -17,7 +17,6 @@
     </PropertyGroup>
     <PropertyGroup>
         <GodotProjectDir>..</GodotProjectDir>
-        <TwoDogRemoveDuplicateGodotAnalyzers>true</TwoDogRemoveDuplicateGodotAnalyzers>
         <!-- Exports with the 'threads' feature, which selects the GDExtension probe's -pthread side module -->
         <TwoDogWebExportPreset>Web (threads)</TwoDogWebExportPreset>
     </PropertyGroup>

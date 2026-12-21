@@ -16,7 +16,7 @@ dotnet publish MyGame.web -c Debug
 
 For a lasting change, set properties in `MyGame.web/MyGame.web.csproj`.
 The project targets `browser-wasm` and references `2dog.engine` and
-`2dog.browser-wasm`. For the game directory, analyzers and import controls,
+`2dog.browser-wasm`. For the game directory and import controls,
 see [global settings](/configuration#properties).
 
 ## Properties

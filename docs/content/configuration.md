@@ -15,26 +15,23 @@ across projects, put them in the root [`Directory.Build.props`](https://learn.mi
 
 ## Global properties {#properties}
 
-A typical host lives one level below `project.godot`. This example tells
-the host where to find the game and keeps the host from running a second
-copy of Godot's analyzers.
+A typical host lives one level below `project.godot`. Set the path to the
+game directory in the host's `.csproj`.
 
 ```xml
 <PropertyGroup>
   <GodotProjectDir>..</GodotProjectDir>
-  <TwoDogRemoveDuplicateGodotAnalyzers>true</TwoDogRemoveDuplicateGodotAnalyzers>
 </PropertyGroup>
 ```
 
-For a Blazor client, use `../..` because it sits one level deeper. Keep
-the source generator enabled in the game project.
+For a Blazor client, use `../..` because it sits one level deeper.
 
 | Property | Default | Purpose |
 | --- | --- | --- |
 | `GodotProjectDir` | Unset | Find `project.godot` and enable resource import |
 | `TwoDogVariant` | Follows the build configuration | Select the native engine |
 | `TwoDogGDScriptJIT` | `false` | Enable the experimental desktop [GDScript JIT](/configuration/new-tricks/gdscript-jit) |
-| `TwoDogRemoveDuplicateGodotAnalyzers` | `false` | Remove duplicate analyzers in the host |
+| `TwoDogEnableGodotSourceGenerators` | Unset | Enable Godot source generation in a `Microsoft.NET.Sdk` project |
 
 2dog embeds the absolute game path for `Engine.ResolveProjectDir()`.
 See [Resource Import](/import-tool#properties) to force an import or
@@ -43,6 +40,22 @@ choose a different editor.
 An explicit [build variant](/build-variants) overrides the default.
 Browser hosts use `TwoDogWebVariant`. Android and iOS support the debug
 and release engines.
+
+### Godot source generators
+
+2dog selects one matching generator for a `Godot.NET.Sdk` game. A host
+that just launches the game needs no generator settings.
+
+If a `Microsoft.NET.Sdk` host defines its own Godot scripts, such as a
+`Node` that handles editor shortcuts in `_Input`, add this property to the
+host's `.csproj` alongside `GodotProjectDir`.
+
+```xml
+<TwoDogEnableGodotSourceGenerators>true</TwoDogEnableGodotSourceGenerators>
+```
+
+In older hosts, remove `TwoDogRemoveDuplicateGodotAnalyzers` when you opt
+in. Setting it to `true` disables the generator even when explicitly enabled.
 
 ## Packages and versions
 

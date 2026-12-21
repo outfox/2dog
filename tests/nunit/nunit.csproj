@@ -8,7 +8,6 @@
         <IsPackable>false</IsPackable>
         <IsTestProject>true</IsTestProject>
         <GodotProjectDir>../../demos/showcase</GodotProjectDir>
-        <TwoDogRemoveDuplicateGodotAnalyzers>true</TwoDogRemoveDuplicateGodotAnalyzers>
         <TwoDogVariant Condition="'$(Configuration)' == 'Debug'">debug</TwoDogVariant>
         <TwoDogVariant Condition="'$(Configuration)' == 'Editor'">editor</TwoDogVariant>
     </PropertyGroup>

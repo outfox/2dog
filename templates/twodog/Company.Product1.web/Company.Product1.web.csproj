@@ -20,7 +20,6 @@
          the Godot project, hidden from the Godot editor by their .gdignore) -->
     <PropertyGroup>
         <GodotProjectDir>..</GodotProjectDir>
-        <TwoDogRemoveDuplicateGodotAnalyzers>true</TwoDogRemoveDuplicateGodotAnalyzers>
     </PropertyGroup>
 
     <ItemGroup>

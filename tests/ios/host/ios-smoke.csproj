@@ -14,7 +14,6 @@
         <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
         <TwoDogVariant Condition="'$(TwoDogVariant)' == '' And '$(Configuration)' == 'Debug'">debug</TwoDogVariant>
         <TwoDogVariant Condition="'$(TwoDogVariant)' == ''">release</TwoDogVariant>
-        <TwoDogRemoveDuplicateGodotAnalyzers>true</TwoDogRemoveDuplicateGodotAnalyzers>
         <!-- The build imports the game and exports its pck into the app bundle. -->
         <GodotProjectDir>../game</GodotProjectDir>
         <TwoDogIosGameAssembly>ios-smoke-game</TwoDogIosGameAssembly>

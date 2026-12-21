@@ -31,4 +31,4 @@ dotnet publish MyGame.winui -c Release -p:PublishAot=true
 
 See [desktop publishing](/configuration#desktop-publishing) for other
 packaging options. [Global settings](/configuration#properties) control
-the game directory, resource import, analyzers and engine variant.
+the game directory, resource import and engine variant.

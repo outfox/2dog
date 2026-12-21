@@ -20,7 +20,6 @@ internal static class HostChecks
         new("host.target-framework", Category.Hosts, "no host targets an older .NET than the game"),
         new("host.global-json-band", Category.Hosts, "a host's own global.json pins an SDK that builds the host"),
         new("host.blazor-sdk", Category.Hosts, "no global.json pin lets a .NET 11 SDK build a net10.0 Blazor host"),
-        new("host.duplicate-analyzers", Category.Hosts, "hosts referencing the game strip the duplicate Godot analyzers"),
         new("host.app-manifest", Category.Hosts, "the app.manifest a host declares exists"),
         new("host.web-props-shim", Category.Hosts, "browser hosts chain to the root Directory.Build.props"),
         new("host.web-global-json", Category.Hosts, "browser hosts carry their own global.json"),
@@ -138,26 +137,14 @@ internal static class HostChecks
                         p.BaseName is { } n ? $"the game project is ../{n}.csproj" : null, "fix the ProjectReference (a renamed game project leaves these behind)", csproj));
             }
 
-            // One fix per host csproj: every missing property lands in a single appended PropertyGroup.
-            var godotDir = host.Kind == HostKind.Blazor ? null : host.Property("GodotProjectDir");
-            var referencesGame = p.BaseName is { } baseName && host.Doc.Descendants()
-                .Where(e => e.Name.LocalName == "ProjectReference")
-                .Any(e => ((string?)e.Attribute("Include") ?? "").EndsWith($"{baseName}.csproj", StringComparison.OrdinalIgnoreCase));
-            var analyzers = host.Properties("TwoDogRemoveDuplicateGodotAnalyzers").Select(e => e.Value.Trim()).ToList();
-            var missingProperties = new List<(string Name, string Value)>();
-            if (host.Kind != HostKind.Blazor && godotDir == null) missingProperties.Add(("GodotProjectDir", ".."));
-            if (referencesGame && analyzers.Count == 0) missingProperties.Add(("TwoDogRemoveDuplicateGodotAnalyzers", "true"));
-            var propertiesFix = missingProperties.Count == 0
-                ? null
-                : new Fix($"csproj:{host.Folder}", FixClass.Safe,
-                    $"add {string.Join(" and ", missingProperties.Select(m => $"<{m.Name}>{m.Value}</{m.Name}>"))} to {csproj}",
-                    () => AddProperties(host.CsprojPath, missingProperties.ToArray()));
-
             if (host.Kind != HostKind.Blazor)
             {
+                var godotDir = host.Property("GodotProjectDir");
                 if (godotDir == null)
                     yield return Issue(new Finding("host.godot-project-dir", c, Severity.Fail, $"{csproj} has no GodotProjectDir",
-                        "the 2dog targets import and export the Godot project it names", null, csproj, propertiesFix));
+                        "the 2dog targets import and export the Godot project it names", null, csproj,
+                        new Fix($"csproj:{host.Folder}", FixClass.Safe, $"add <GodotProjectDir>..</GodotProjectDir> to {csproj}",
+                            () => AddProperties(host.CsprojPath, ("GodotProjectDir", "..")))));
                 else if (!godotDir.Contains("$(") && !SamePath(Path.Combine(dir, godotDir), p.Dir))
                     yield return Issue(new Finding("host.godot-project-dir", c, Severity.Fail, $"{csproj} GodotProjectDir '{godotDir}' does not point at this project",
                         null, "set <GodotProjectDir>..</GodotProjectDir>", csproj));
@@ -222,14 +209,6 @@ internal static class HostChecks
                     "the C# REPL compiles against assembly files on disk, which a single-file bundle does not have",
                     "remove PublishSingleFile and publish as a folder", csproj));
 
-            if (referencesGame && analyzers.Count == 0)
-                yield return Issue(new Finding("host.duplicate-analyzers", c, Severity.Warn, $"{csproj} lacks TwoDogRemoveDuplicateGodotAnalyzers",
-                    "the game's Godot source generators run twice otherwise (duplicate-type warnings)", null, csproj, propertiesFix));
-            // Every definition must be true: a per-configuration false lets the duplicates back into that configuration.
-            else if (referencesGame && analyzers.FirstOrDefault(v => !v.Contains("$(") && !v.Equals("true", StringComparison.OrdinalIgnoreCase)) is { } off)
-                yield return Issue(new Finding("host.duplicate-analyzers", c, Severity.Warn, $"{csproj} sets TwoDogRemoveDuplicateGodotAnalyzers to '{off}'",
-                    "the game's Godot source generators run twice unless it is true (duplicate-type warnings)", "set it to true", csproj));
-
             if (host.Property("ApplicationManifest") is { } manifest && !manifest.Contains("$(") && !File.Exists(Path.Combine(dir, manifest)))
                 yield return Issue(new Finding("host.app-manifest", c, Severity.Warn, $"{csproj} declares ApplicationManifest {manifest}, which does not exist",
                     host.Kind == HostKind.Avalonia ? "without the DPI declaration Avalonia renders oversized or clipped" : null,
@@ -291,7 +270,7 @@ internal static class HostChecks
         foreach (var (id, title) in new[]
                  {
                      ("host.gdignore", ".gdignore"), ("host.project-reference", "references"), ("host.godot-project-dir", "GodotProjectDir"),
-                     ("host.variant", "variants"), ("host.gdscript", "scripts"), ("host.duplicate-analyzers", "analyzers"), ("host.engine-reference", "engine references"),
+                     ("host.variant", "variants"), ("host.gdscript", "scripts"), ("host.engine-reference", "engine references"),
                      ("host.target-framework", gameMajor is { } g ? $"hosts reach the game's net{g}.0" : "target frameworks"),
                  })
             if (!issues.Contains(id))

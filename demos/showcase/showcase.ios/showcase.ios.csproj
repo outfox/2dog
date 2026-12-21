@@ -29,7 +29,6 @@
     <PropertyGroup>
         <TwoDogVariant Condition="'$(TwoDogVariant)' == '' And '$(Configuration)' == 'Debug'">debug</TwoDogVariant>
         <TwoDogVariant Condition="'$(TwoDogVariant)' == ''">release</TwoDogVariant>
-        <TwoDogRemoveDuplicateGodotAnalyzers>true</TwoDogRemoveDuplicateGodotAnalyzers>
         <TwoDogIosGameAssembly>showcase</TwoDogIosGameAssembly>
     </PropertyGroup>
 

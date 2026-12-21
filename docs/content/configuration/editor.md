@@ -42,5 +42,6 @@ Both should point to `.godot/mono/temp/bin/Debug` under the game folder.
 Keep `ReferenceOutputAssembly="false"` on the game reference. Otherwise
 the host can load a second copy that stays in use after the rebuild.
 
-See [Global settings](/configuration#properties) for the game directory,
-resource import and analyzers.
+If the editor host defines its own Godot scripts, enable
+[Godot source generators](/configuration#godot-source-generators) in
+`MyGame.editor.csproj`. Keep the game reference build-only.

@@ -73,8 +73,7 @@
         </AssemblyAttribute>
     </ItemGroup>
 
-    <!-- Hosts referencing both a Godot.NET.Sdk game project and 2dog.engine get Godot.SourceGenerators twice.
-         Opt-in: the game project itself must keep its generator. -->
+    <!-- Preserve the legacy opt-out. TwoDogSelectGodotGenerator already handles duplicates. -->
     <Target Name="TwoDogRemoveDuplicateGodotAnalyzers"
             BeforeTargets="CoreCompile"
             Condition="'$(TwoDogRemoveDuplicateGodotAnalyzers)' == 'true'">

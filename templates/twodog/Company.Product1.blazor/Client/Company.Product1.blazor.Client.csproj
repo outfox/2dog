@@ -17,7 +17,6 @@
          editor by its .gdignore) -->
     <PropertyGroup>
         <GodotProjectDir>../..</GodotProjectDir>
-        <TwoDogRemoveDuplicateGodotAnalyzers>true</TwoDogRemoveDuplicateGodotAnalyzers>
     </PropertyGroup>
 
     <!-- PrivateAssets=all keeps Godot, the engine and their build targets out of the server project, which only

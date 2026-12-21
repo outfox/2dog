@@ -49,7 +49,6 @@
     <PropertyGroup>
         <GodotProjectDir>..</GodotProjectDir>
         <TwoDogVariant Condition="'$(Configuration)' == 'Debug'">debug</TwoDogVariant>
-        <TwoDogRemoveDuplicateGodotAnalyzers>true</TwoDogRemoveDuplicateGodotAnalyzers>
         <TwoDogAndroidGameAssembly>TPLRAWNAME</TwoDogAndroidGameAssembly>
     </PropertyGroup>
 </Project>

@@ -156,7 +156,6 @@ To suppress a finding, pass its stable ID to `--ignore`. For example,
 | `host.target-framework` | No host targets an older .NET version than the game |
 | `host.global-json-band` | Host `global.json` pins an SDK that can build the host |
 | `host.blazor-sdk` | No `net10.0` Blazor host `global.json` rolls forward to a .NET 11 SDK |
-| `host.duplicate-analyzers` | Hosts referencing the game strip duplicate Godot analyzers |
 | `host.app-manifest` | Declared `app.manifest` exists |
 | `host.web-props-shim` | Browser hosts chain to root `Directory.Build.props` |
 | `host.web-global-json` | Browser hosts include their own `global.json` |

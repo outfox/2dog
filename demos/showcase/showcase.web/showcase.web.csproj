@@ -15,7 +15,6 @@
          the Godot project, hidden from the Godot editor by their .gdignore) -->
     <PropertyGroup>
         <GodotProjectDir>..</GodotProjectDir>
-        <TwoDogRemoveDuplicateGodotAnalyzers>true</TwoDogRemoveDuplicateGodotAnalyzers>
     </PropertyGroup>
 
     <!-- Engine from the source checkout by default; -p:Official=true consumes the published NuGet packages.

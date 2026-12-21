@@ -75,7 +75,6 @@ project file as a starting point.
     <Nullable>enable</Nullable>
     <RootNamespace>MyGame.GdUnit</RootNamespace>
     <GodotProjectDir>..</GodotProjectDir>
-    <TwoDogRemoveDuplicateGodotAnalyzers>true</TwoDogRemoveDuplicateGodotAnalyzers>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="2dog.gdunit" Version="$(TwoDogVersion)" />
