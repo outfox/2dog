@@ -321,7 +321,7 @@ async function copyTrick(trick: Trick, e: MouseEvent) {
                         <li><strong>{{ t.speed.position }}×</strong> Node2D.position</li>
                       </ul>
                       We timed <a href="https://github.com/outfox/2dog/tree/HEAD/tests/gdscript-compiler/game/bench.gd">individual loops</a>
-                      on Windows x64 in Release mode. The interpreter was faster at creating objects.
+                      on Windows x64 in Release mode.
                     </dd>
                   </template>
                   <dt>Turn it on</dt>
