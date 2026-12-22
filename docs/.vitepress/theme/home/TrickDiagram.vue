@@ -7,7 +7,6 @@ export type Diagram =
   | 'instances'
   | 'double'
   | 'gdscript-il'
-  | 'gdscript-jit'
   | 'agile-flushing'
   | 'wasm-threads'
   | 'zero-copy'
@@ -252,30 +251,6 @@ const dogIcon = computed(() => withBase(isDark.value ? '/icon.svg' : '/icon-ligh
         <rect class="f" x="58" y="104" width="170" height="28" rx="5" />
         <text x="71" y="122">C#</text>
         <text class="mono ink" x="101" y="122">player.Heal();</text>
-      </g>
-    </template>
-
-    <template v-else-if="name === 'gdscript-jit'">
-      <g text-anchor="middle">
-        <g class="c-godot">
-          <rect class="f" x="4" y="46" width="82" height="52" rx="7" />
-          <text x="45" y="68">GDScript</text>
-          <text class="regular ink" x="45" y="85">bytecode</text>
-        </g>
-        <g class="c-hot">
-          <path class="s flow" d="M86 64 H98 Q106 64 106 56 V40 Q106 32 114 32 H166" />
-          <path class="s" d="M161 27 l5 5 -5 5" />
-          <text x="137" y="23">JIT</text>
-          <rect class="f" x="174" y="11" width="110" height="42" rx="7" />
-          <text x="229" y="37">Native code</text>
-        </g>
-        <g class="c-scene">
-          <path class="s flow" d="M86 80 H98 Q106 80 106 88 V104 Q106 112 114 112 H166" />
-          <path class="s" d="M161 107 l5 5 -5 5" />
-          <text class="mono" x="137" y="103">await</text>
-          <rect class="f" x="174" y="91" width="110" height="42" rx="7" />
-          <text x="229" y="117">Interpreter</text>
-        </g>
       </g>
     </template>
 

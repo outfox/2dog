@@ -1,6 +1,6 @@
 <Project>
     <!-- 2dog.engine consumer targets: GodotPlugins copy, variant metadata, automatic import and desktop pck export.
-         Consumer knobs: TwoDogVariant (release|debug|editor), TwoDogGDScriptJIT (true|false), TwoDogExportPack,
+         Consumer knobs: TwoDogVariant (release|debug|editor), TwoDogExportPack,
          TwoDogDesktopExportPreset, TwoDogAndroidExportPreset, TwoDogIosExportPreset. -->
 
     <PropertyGroup>
@@ -53,23 +53,6 @@
         <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
             <_Parameter1>TwoDogVariant</_Parameter1>
             <_Parameter2>$(TwoDogVariant)</_Parameter2>
-        </AssemblyAttribute>
-    </ItemGroup>
-
-    <!-- ============================================ -->
-    <!-- GDScript JIT Configuration                   -->
-    <!-- ============================================ -->
-    <!-- Opt-in experimental GDScript MIR JIT on desktop hosts: Engine.Start() enables the JIT flag when true.
-         Only emitted when explicitly set so library assemblies without the property never shadow a test host. -->
-    <Target Name="TwoDogValidateGDScriptJIT" BeforeTargets="Build;Publish">
-        <Error Condition="'$(TwoDogGDScriptJIT)' != '' And '$(TwoDogGDScriptJIT)' != 'true' And '$(TwoDogGDScriptJIT)' != 'false'"
-               Text="TwoDog: invalid TwoDogGDScriptJIT '$(TwoDogGDScriptJIT)'. Allowed values: true, false."/>
-    </Target>
-
-    <ItemGroup Condition="'$(TwoDogGDScriptJIT)' != ''">
-        <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
-            <_Parameter1>TwoDogGDScriptJIT</_Parameter1>
-            <_Parameter2>$(TwoDogGDScriptJIT)</_Parameter2>
         </AssemblyAttribute>
     </ItemGroup>
 

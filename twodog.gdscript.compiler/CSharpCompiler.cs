@@ -2889,10 +2889,11 @@ public sealed class CSharpCompiler
 
         sb.AppendLine("    bool IGdDynamicDispatch.TryGdSet(StringName property, in GdValue value)");
         sb.AppendLine("    {");
+        // Only unknown names may fall through to GodotObject.Set. SetNamed reports rejected values as script errors.
         foreach (var member in allHierarchyMembers)
-            sb.AppendLine($"        if (property == \"{EscapeString(member.Name)}\") return __gd_set_{member.Name}(value);");
+            sb.AppendLine($"        if (property == \"{EscapeString(member.Name)}\") return __gd_set_{member.Name}(value) ? true : throw new global::System.InvalidCastException();");
         foreach (var (sv, svOwner) in allHierarchyStatics)
-            sb.AppendLine($"        if (property == \"{EscapeString(sv.Name)}\") return {svOwner.CsClassName}.__gd_set_{sv.Name}(value);");
+            sb.AppendLine($"        if (property == \"{EscapeString(sv.Name)}\") return {svOwner.CsClassName}.__gd_set_{sv.Name}(value) ? true : throw new global::System.InvalidCastException();");
         sb.AppendLine("        return false;");
         sb.AppendLine("    }");
     }

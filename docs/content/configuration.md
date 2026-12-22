@@ -30,7 +30,6 @@ For a Blazor client, use `../..` because it sits one level deeper.
 | --- | --- | --- |
 | `GodotProjectDir` | Unset | Find `project.godot` and enable resource import |
 | `TwoDogVariant` | Follows the build configuration | Select the native engine |
-| `TwoDogGDScriptJIT` | `false` | Enable the experimental desktop [GDScript JIT](/configuration/new-tricks/gdscript-jit) |
 | `TwoDogEnableGodotSourceGenerators` | Unset | Enable Godot source generation in a `Microsoft.NET.Sdk` project |
 
 2dog embeds the absolute game path for `Engine.ResolveProjectDir()`.

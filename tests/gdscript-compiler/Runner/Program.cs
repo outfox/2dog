@@ -67,7 +67,6 @@ internal static class Program
             return failures;
         }
         var mode = args.FirstOrDefault(a => !a.StartsWith("--", StringComparison.Ordinal)) ?? "all";
-        var enableJit = args.Contains("--jit", StringComparer.Ordinal);
         var gameDir = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "game"));
         if (!File.Exists(Path.Combine(gameDir, "project.godot")))
         {
@@ -75,9 +74,7 @@ internal static class Program
             gameDir = Path.GetFullPath(Path.Combine(Directory.GetCurrentDirectory(), "tests", "gdscript-compiler", "game"));
         }
 
-        string[] engineArgs = enableJit
-            ? ["--headless", "--audio-driver", "Dummy", "--jit"]
-            : ["--headless", "--audio-driver", "Dummy"];
+        string[] engineArgs = ["--headless", "--audio-driver", "Dummy"];
 
         int cycles = mode == "bench" ? 1 : 2;
         // Pack verification covers automatic discovery. Exercise explicit registration without scanning here.
@@ -98,7 +95,7 @@ internal static class Program
                 if (mode is "all" or "verify")
                     RunVerification(engine, gameDir);
                 if (cycle == 0 && mode is "all" or "bench")
-                    RunBenchmarks(engine, gameDir, enableJit);
+                    RunBenchmarks(engine, gameDir);
                 if (mode is "all" or "verify")
                 {
                     var root = engine.Tree.Root;
@@ -165,7 +162,7 @@ internal static class Program
             Check("M1 contract property Health matches", contractOnCompiled.Health == 0, contractOnCompiled.Health);
         }
 
-        // 2. M1 contract proxy on an INTERPRETED GDScript instance (proves M1 works with interpreter/JIT!).
+        // 2. M1 contract proxy on an interpreted GDScript instance.
         var interpPlayerScript = LoadInterpretedScript(Path.Combine(gameDir, "player.gd"));
         var interpNode = new Node2D();
         interpNode.SetScript(interpPlayerScript);
@@ -404,9 +401,9 @@ internal static class Program
         return (best, bytes);
     }
 
-    static void RunBenchmarks(Engine engine, string gameDir, bool enableJit)
+    static void RunBenchmarks(Engine engine, string gameDir)
     {
-        Console.WriteLine($"--- BENCHMARKS (gd_mode={(enableJit ? "mir-jit" : "interpreter")}) ---");
+        Console.WriteLine("--- BENCHMARKS (gd_mode=interpreter) ---");
 
         var interpBench = LoadInterpretedScript(Path.Combine(gameDir, "bench.gd")).New().AsGodotObject();
         var interpCallee = LoadInterpretedScript(Path.Combine(gameDir, "callee.gd")).New();

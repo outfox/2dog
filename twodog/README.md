@@ -60,7 +60,6 @@ Commit its project file and the host's reference to it.
 | `--include-addons true` | Include addons in `contracts` or `il` mode. |
 | `--fallback false` | Fail an IL build if any scripts need the interpreter. |
 | `--throw-errors true` | Propagate exceptions from compiled scripts to the caller. |
-| `--mir-jit true` | Enable the experimental desktop JIT for scripts running in Godot. |
 | `--variant <name>` | Select the `debug`, `release` or `editor` engine where available. |
 | `--auto-import`, `--require-import`, `--force-import` | Import assets on build, fail if the importer is missing, or rerun it on every build. |
 | `--export-pack true` | Export a game pack when publishing a desktop or web host. |
