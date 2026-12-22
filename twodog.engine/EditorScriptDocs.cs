@@ -124,6 +124,11 @@ internal sealed class EditorScriptDocs : IDisposable
             _cacheLoadPending = false;
             Send("update_docs_from_script", _byAssembly.Values.SelectMany(docs => docs).Select(doc => doc.Data));
         }
+        PublishPendingDocs();
+    }
+
+    private void PublishPendingDocs()
+    {
         while (_loaded.TryDequeue(out var loaded))
             Publish(loaded.Assembly, loaded.Docs);
     }
@@ -185,6 +190,9 @@ internal sealed class EditorScriptDocs : IDisposable
 
     private void RetargetNewProperties()
     {
+        // A reload can rebuild the Inspector before the next ProcessFrame publishes the new exports.
+        if (_ready)
+            PublishPendingDocs();
         _retargetQueued = false;
         foreach (var property in _newProperties)
         {

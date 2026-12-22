@@ -28,6 +28,26 @@ Leave `TwoDogVariant` set to `editor` in `MyGame.editor.csproj`. The host
 needs the [editor engine](/build-variants) in every configuration. It
 references the game, `2dog.engine` and `2dog.godotsharp.editor`.
 
+## Build on Save
+
+In **Editor Settings**, search for **Build on Save** and enable
+`dotnet/build/build_on_save`. It's off by default.
+Save a C# script in Godot or your IDE. The editor
+builds the game in `Debug` in the background. If you save again during
+the build, the editor queues one more build for the latest changes.
+
+Try changing a method on a `[Tool]` node or adding an `[Export]` property.
+The editor reloads the game assembly and restores compatible values on
+the existing nodes. Managed instances are recreated. Use
+`ISerializationListener` for state that needs custom handling.
+If compilation fails, the previous code stays active. Check the **MSBuild**
+panel, fix the error and save again.
+
+The watcher covers `.cs`, `.csproj`, `.props` and `.targets` files under the
+game folder, excluding `.godot`, `.git`, `bin` and `obj`. Use **Build** for
+changes outside that folder. Restart the editor for changes to the host
+itself. A game already running through **Play** runs in a separate process.
+
 ## Reload game scripts
 
 If **Build** succeeds but your script still behaves as it did before,
