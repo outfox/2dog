@@ -90,6 +90,10 @@ same time, see [`2dog update`](/cli/update).
 | `--gdscript contracts` | Runs scripts in Godot and generates C# interfaces for calling them. |
 | `--gdscript il` | Generates the same interfaces and compiles supported scripts into a .NET assembly. |
 
+If you used the experimental MIR JIT, remove `--jit` from your launch
+arguments and `TwoDogGDScriptJIT` from your project. Godot interprets
+your scripts by default. You can still opt into IL compilation at build time.
+
 In `contracts` and `il` modes, 2dog adds a project under `.2dog-scripts/`
 next to the host's project file. Commit the new `.csproj` and the updated
 host project together. MSBuild generates C# files under `obj/` when you
@@ -104,7 +108,6 @@ scripts in the interpreter.
 | `--include-addons true` | Include scripts under `addons/` in `contracts` or `il` mode. |
 | `--fallback false` | Fail an IL build if any group of scripts needs the interpreter. |
 | `--throw-errors true` | Let exceptions from compiled scripts reach the C# caller while debugging. |
-| `--mir-jit true` | Enable the experimental [GDScript JIT](/configuration/new-tricks/gdscript-jit) for scripts Godot runs on desktop. |
 
 By default, if the IL compiler can't compile a script, Godot interprets
 it and any scripts that must run with it. For example, a base class and
