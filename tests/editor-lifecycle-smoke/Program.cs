@@ -6,12 +6,53 @@ using Engine = twodog.Engine;
 internal static class Program
 {
     [STAThread]
-    private static void Main()
+    private static void Main(string[] args)
     {
-        using var engine = new Engine("EditorLifecycleSmoke", AppContext.BaseDirectory,
+        // Keep editor preferences and generated project files out of the user's profile and checkout.
+        File.WriteAllText(Path.Combine(AppContext.BaseDirectory, "._sc_"), "");
+        if (args is ["--watch", var projectDir] && File.Exists(Path.Combine(projectDir, ".watch-smoke")))
+        {
+            var data = Directory.CreateDirectory(Path.Combine(AppContext.BaseDirectory, "editor_data"));
+            File.WriteAllText(Path.Combine(data.FullName, "editor_settings-4.8.tres"), """
+                [gd_resource type="EditorSettings" format=3]
+
+                [resource]
+                dotnet/build/build_on_save = true
+                """);
+            Run(projectDir, watched: true);
+            return;
+        }
+        var project = Directory.CreateDirectory(Path.Combine(AppContext.BaseDirectory, Guid.NewGuid().ToString("N")));
+        try
+        {
+            Run(project.FullName);
+        }
+        finally
+        {
+            Directory.SetCurrentDirectory(AppContext.BaseDirectory);
+            project.Delete(recursive: true);
+        }
+    }
+
+    private static void Run(string project, bool watched = false)
+    {
+        var output = Directory.CreateDirectory(Path.Combine(project, ".godot/mono/temp/bin/Debug")).FullName;
+        var projectDll = Path.Combine(output, "ReloadProject.dll");
+        File.Copy(Path.Combine(AppContext.BaseDirectory, "project.godot"), Path.Combine(project, "project.godot"));
+        File.Copy(Path.Combine(AppContext.BaseDirectory, ".godot/global_script_class_cache.cfg"),
+            Path.Combine(project, ".godot/global_script_class_cache.cfg"));
+        if (!watched)
+        {
+            File.Copy(Path.Combine(AppContext.BaseDirectory, "ReloadProject.dll"), projectDll);
+            foreach (var script in Directory.GetFiles(Path.Combine(AppContext.BaseDirectory, "ReloadProject"), "*.cs"))
+                File.Copy(script, Path.Combine(project, Path.GetFileName(script)));
+            File.SetLastWriteTimeUtc(projectDll, DateTime.UnixEpoch.AddSeconds(1700000000));
+        }
+        using var engine = new Engine("EditorLifecycleSmoke", project,
             "--headless", "--editor", "--audio-driver", "Dummy")
         {
             CaptureErrors = true,
+            ProjectAssemblyDir = output,
         };
         engine.Start();
         Node? watcher = null;
@@ -22,6 +63,28 @@ internal static class Program
             Thread.Sleep(10);
         }
         if (watcher is null) throw new Exception("Editor did not create its hot-reload watcher.");
+        if (!watched)
+            CheckWatcherLifecycle(engine, watcher);
+
+        var filesystem = EditorInterface.Singleton.GetResourceFilesystem();
+        WaitUntil(engine, () => !filesystem.IsScanning(), "editor filesystem scan");
+        if (watched)
+            TestHotReload(engine, watcher, project);
+        else
+        {
+            TestReload(engine, watcher, projectDll);
+#if GODOT4_8_OR_GREATER
+            TestBuildOnSave(engine, watcher, project);
+#endif
+        }
+        engine.Dispose();
+        engine.Completion.GetAwaiter().GetResult();
+        RequireNoErrors(engine);
+        Console.WriteLine(watched ? "EDITOR_HOT_RELOAD_PASSED" : "NATIVE_EDITOR_LIFECYCLE_SMOKE_PASSED");
+    }
+
+    private static void CheckWatcherLifecycle(Engine engine, Node watcher)
+    {
         var timer = watcher.GetChildren().OfType<Godot.Timer>().Single();
         watcher.Call("RestartTimer");
         if (timer.IsStopped()) throw new Exception("The attached hot-reload timer did not start.");
@@ -48,26 +111,63 @@ internal static class Program
         finally { parent.AddChild(watcher); }
         watcher.Call("RestartTimer");
         if (timer.IsStopped()) throw new Exception("The reattached hot-reload timer did not resume.");
-
-        // Let the first editor scan finish before testing normal teardown.
-        var filesystem = EditorInterface.Singleton.GetResourceFilesystem();
-        for (int frame = 0; filesystem.IsScanning(); frame++)
-        {
-            if (frame == 1000) throw new Exception("Editor filesystem scan did not finish.");
-            if (!engine.Update()) throw new Exception("Editor quit during its filesystem scan.");
-            Thread.Sleep(10);
-        }
-        TestReload(engine, watcher);
-        engine.Dispose();
-        engine.Completion.GetAwaiter().GetResult();
-        RequireNoErrors(engine);
-        Console.WriteLine("NATIVE_EDITOR_LIFECYCLE_SMOKE_PASSED");
     }
 
-    private static void TestReload(Engine engine, Node watcher)
+    private static void TestHotReload(Engine engine, Node watcher, string project)
+    {
+        if (!System.Reflection.Metadata.MetadataUpdater.IsSupported)
+            throw new Exception("SDK hot reload is unavailable.");
+        var source = Path.Combine(project, "ReloadNode.cs");
+        var original = File.ReadAllText(source);
+        var settings = EditorInterface.Singleton.GetEditorSettings();
+        if (!settings.GetSetting("dotnet/build/build_on_save").AsBool())
+            throw new Exception("Build on Save was not enabled at startup.");
+        var root = new Node2D();
+        EditorInterface.Singleton.AddRootNode(root);
+        var (context, id) = WatchProjectUnload(root);
+        var panel = (Node)watcher.GetParent().Get("MSBuildPanel").AsGodotObject();
+        using var payload = new Resource();
+        SetUnsavedState(id, payload, watcher);
+        PumpFor(engine, 2000);
+        CheckInPlace(engine, id, source, original);
+        if (!context.IsAlive || panel.Get("LastBuildInfo").AsGodotObject() != null)
+            throw new Exception("Method changes unexpectedly triggered a rebuild.");
+        File.WriteAllText(source, original.Replace("Revision() => 1", "Revision() => MissingName"));
+        WaitUntil(engine, () => panel.GetType().GetProperty("BuildResult")!.GetValue(panel)?.ToString() == "Error",
+            "compiler diagnostics after a delta");
+        if (!context.IsAlive || !HasRevision(id, 3))
+            throw new Exception("A failed edit discarded the last in-place revision.");
+        File.WriteAllText(source, original.Replace("public int Revision() => 1;", """
+            [Export] public int Extra { get; set; } = 42;
+            public int Revision() => 4;
+            """));
+        WaitUntil(engine, () => !context.IsAlive, "full reload after export change");
+        CheckState(id, payload, watcher, 4);
+        GodotObject.InstanceFromId(id)?.Free();
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static bool HasRevision(ulong id, int revision) =>
+        ((Node)GodotObject.InstanceFromId(id)!).Call("Revision").AsInt32() == revision;
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static void CheckInPlace(Engine engine, ulong id, string source, string original)
+    {
+        var node = (Node2D)GodotObject.InstanceFromId(id)!;
+        foreach (int revision in new[] { 2, 3 })
+        {
+            File.WriteAllText(source, original.Replace("Revision() => 1", $"Revision() => {revision}"));
+            WaitUntil(engine, () => node.Get("LastDrawn").AsInt32() == revision,
+                $"in-place revision {revision} and redraw");
+            if (!ReferenceEquals(node, GodotObject.InstanceFromId(id)) || node.Get("Value").AsInt32() != 73)
+                throw new Exception("Hot reload replaced the managed node or lost unsaved state.");
+        }
+        PumpFor(engine, 3500);
+    }
+
+    private static void TestReload(Engine engine, Node watcher, string projectDll)
     {
         var (previous, nodeId) = WatchProjectUnload(engine.Tree.Root);
-        var projectDll = Path.Combine(AppContext.BaseDirectory, "ReloadProject.dll");
         var timestamp = File.GetLastWriteTimeUtc(projectDll);
         QueueFinalizer();
         try
@@ -78,7 +178,11 @@ internal static class Program
 
             var deadId = QueueProjectFinalizer();
             GC.Collect();
+#if GODOT4_8_OR_GREATER
+            File.SetLastWriteTimeUtc(projectDll, timestamp.AddMilliseconds(100));
+#else
             File.SetLastWriteTimeUtc(projectDll, timestamp.AddSeconds(2));
+#endif
             watcher.Notification((int)Node.NotificationWMWindowFocusIn);
             for (int i = 0; i < 10 && previous.IsAlive; i++)
                 if (!engine.Update()) throw new Exception("Editor quit during assembly reload.");
@@ -99,8 +203,215 @@ internal static class Program
         finally
         {
             FinalizingRef.Resume.Set();
-            File.SetLastWriteTimeUtc(projectDll, timestamp);
         }
+    }
+
+    private static void TestBuildOnSave(Engine engine, Node watcher, string project)
+    {
+        const string setting = "dotnet/build/build_on_save";
+        var settings = EditorInterface.Singleton.GetEditorSettings();
+        if (!settings.HasSetting(setting) || settings.GetSetting(setting).AsBool())
+            throw new Exception("Build on save should be available and off by default.");
+
+        var fixture = Path.Combine(AppContext.BaseDirectory, "ReloadProject");
+        var source = Path.Combine(project, "ReloadNode.cs");
+        var original = File.ReadAllText(source);
+        File.Copy(Path.Combine(fixture, "ReloadProject.csproj"), Path.Combine(project, "ReloadProject.csproj"));
+        var (previous, id) = WatchProjectUnload(engine.Tree.Root);
+        var plugin = AddPlugin(engine.Tree.Root);
+        using var payload = new Resource();
+        SetUnsavedState(id, payload, watcher);
+        var panel = (Node)watcher.GetParent().Get("MSBuildPanel").AsGodotObject();
+        bool Building() => panel.Get("IsBuildingOngoing").AsBool();
+
+        settings.SetSetting(setting, true);
+        try
+        {
+            settings.EmitSignal(EditorSettings.SignalName.SettingsChanged);
+            var updated = original.Replace("public int Revision() => 1;", """
+                /// <summary>Added during editor reload.</summary>
+                [Export] public int Extra { get; set; } = 42;
+                public int Revision() => 2;
+                """);
+            File.WriteAllText(source, updated);
+            WaitUntil(engine, Building, "automatic build");
+            WaitUntil(engine, () => !previous.IsAlive, "updated assembly");
+            CheckState(id, payload, watcher, 2);
+            CheckInspector(engine);
+            CheckPlugin(plugin);
+
+            var good = ProjectContext();
+            File.WriteAllText(source, "#error Intentional smoke test compiler error\n" + updated);
+            WaitUntil(engine, Building, "failing build");
+            WaitUntil(engine, () => !Building(), "compiler diagnostics");
+            if (!good.IsAlive || panel.GetType().GetProperty("BuildResult")!.GetValue(panel)?.ToString() != "Error")
+                throw new Exception("Compiler failure did not leave the working assembly loaded.");
+            CheckState(id, payload, watcher, 2);
+
+            // MSBuild can fail after copying a new DLL. Neither focus nor timer polling may load that output.
+            var targets = Path.Combine(project, "Directory.Build.targets");
+            File.WriteAllText(targets, """
+                <Project>
+                  <Target Name="FailAfterCopy" AfterTargets="Build">
+                    <Error Text="Intentional post-build failure" />
+                  </Target>
+                </Project>
+                """);
+            File.WriteAllText(source, updated.Replace("Revision() => 2", "Revision() => 99"));
+            WaitUntil(engine, Building, "post-build failure");
+            WaitUntil(engine, () => !Building(), "post-build diagnostics");
+            watcher.Notification((int)Node.NotificationWMWindowFocusIn);
+            PumpFor(engine, 1100);
+            if (!good.IsAlive)
+                throw new Exception("Loaded output from a failed build.");
+            CheckState(id, payload, watcher, 2);
+            File.Delete(targets);
+            File.WriteAllText(source, updated.Replace("Revision() => 2", "Revision() => 3"));
+            WaitUntil(engine, Building, "recovery build");
+            var firstBuild = panel.Get("LastBuildInfo").AsGodotObject();
+            File.WriteAllText(source, updated.Replace("Revision() => 2", "Revision() => 4"));
+            WaitUntil(engine, () => panel.Get("LastBuildInfo").AsGodotObject() != firstBuild, "queued build");
+            WaitUntil(engine, () => !good.IsAlive && !Building(), "queued edit");
+            CheckState(id, payload, watcher, 4);
+            RequireNoErrors(engine);
+
+            var beforeRemoval = ProjectContext();
+            File.WriteAllText(source, "using Godot; public partial class ReloadRef : RefCounted { }");
+            WaitUntil(engine, () => !beforeRemoval.IsAlive, "removed class");
+            CheckPlaceholder(id);
+            var beforeRestore = ProjectContext();
+            File.WriteAllText(source, updated);
+            WaitUntil(engine, () => !beforeRestore.IsAlive, "restored class");
+            CheckState(id, payload, watcher, 2);
+            RequireNoErrors(engine);
+
+            var beforeThrow = ProjectContext();
+            File.WriteAllText(source, updated.Replace("public int Revision()",
+                "public ReloadNode() => throw new System.Exception(\"Expected reload failure\"); public int Revision()"));
+            // Assert the intentional exception through the error callback without printing it as a CI failure.
+            Godot.Engine.PrintErrorMessages = false;
+            try
+            {
+                WaitUntil(engine, () => !beforeThrow.IsAlive, "failed constructor");
+                engine.Errors.Expect("Expected reload failure");
+            }
+            finally { Godot.Engine.PrintErrorMessages = true; }
+            CheckPlaceholder(id);
+            var beforeRepair = ProjectContext();
+            File.WriteAllText(source, updated);
+            WaitUntil(engine, () => !beforeRepair.IsAlive, "repaired constructor");
+            CheckState(id, payload, watcher, 2);
+            CheckPlugin(plugin);
+            settings.SetSetting(setting, false);
+            settings.EmitSignal(EditorSettings.SignalName.SettingsChanged);
+            var lastBuild = panel.Get("LastBuildInfo").AsGodotObject();
+            File.WriteAllText(source, updated.Replace("Revision() => 2", "Revision() => 5"));
+            PumpFor(engine, 1200);
+            if (panel.Get("LastBuildInfo").AsGodotObject() != lastBuild)
+                throw new Exception("The disabled watcher started a build.");
+            var beforeManual = ProjectContext();
+            panel.Call("BuildProject", false);
+            WaitUntil(engine, () => !beforeManual.IsAlive, "manual build");
+            CheckState(id, payload, watcher, 5);
+            RequireNoErrors(engine);
+
+            // Close the editor with a real build in flight. Its output handlers must leave with the editor.
+            settings.SetSetting(setting, true);
+            settings.EmitSignal(EditorSettings.SignalName.SettingsChanged);
+            File.WriteAllText(source, original);
+            WaitUntil(engine, Building, "build during shutdown");
+        }
+        finally
+        {
+            settings.SetSetting(setting, false);
+            settings.EmitSignal(EditorSettings.SignalName.SettingsChanged);
+            GodotObject.InstanceFromId(plugin)?.Free();
+            GodotObject.InstanceFromId(id)?.Free();
+        }
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static ulong AddPlugin(Node root)
+    {
+        var plugin = (EditorPlugin)ProjectAssembly().CreateInstance("ReloadPlugin")!;
+        root.AddChild(plugin);
+        return plugin.GetInstanceId();
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static void CheckPlugin(ulong id)
+    {
+        var plugin = (EditorPlugin)GodotObject.InstanceFromId(id)!;
+        var before = plugin.Get("Notifications").AsInt32();
+        EditorInterface.Singleton.GetSelection().EmitSignal(EditorSelection.SignalName.SelectionChanged);
+        if (plugin.Get("Notifications").AsInt32() != before + 1)
+            throw new Exception("Editor plugin registration was lost or duplicated.");
+    }
+
+    private static void CheckInspector(Engine engine)
+    {
+        var editor = EditorInterface.Singleton;
+        WaitUntil(engine, () => editor.GetInspector().FindChildren("*", "EditorProperty", true, false)
+            .OfType<EditorProperty>().Any(p => p.GetEditedProperty().ToString() == "Extra" &&
+                p.TooltipText == "property|\"ReloadNode.cs\"|Extra"), "new Inspector property and tooltip");
+        editor.GetScriptEditor().GotoHelp("class_name:\"ReloadNode.cs\"");
+        WaitUntil(engine, () => editor.GetScriptEditor().FindChildren("*", "RichTextLabel", true, false)
+            .OfType<RichTextLabel>().Any(p => p.GetParent().IsClass("EditorHelp") &&
+                p.GetParsedText().Contains("Added during editor reload.")), "updated script documentation");
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static void CheckPlaceholder(ulong id)
+    {
+        var node = (Node)GodotObject.InstanceFromId(id)!;
+        if (node.GetScript().AsGodotObject() is not Script || node.Get("Value").AsInt32() != 73)
+            throw new Exception("Placeholder lost the script or the unsaved export.");
+    }
+
+    private static void PumpFor(Engine engine, int milliseconds)
+    {
+        var until = System.Environment.TickCount64 + milliseconds;
+        WaitUntil(engine, () => System.Environment.TickCount64 >= until, "watcher timer");
+    }
+
+    private static void WaitUntil(Engine engine, Func<bool> ready, string step)
+    {
+        var deadline = System.Environment.TickCount64 + 90000;
+        while (!ready())
+        {
+            if (!engine.Update() || System.Environment.TickCount64 > deadline)
+                throw new Exception($"Editor quit or timed out waiting for {step}.");
+            Thread.Sleep(10);
+        }
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static WeakReference ProjectContext() =>
+        new(AssemblyLoadContext.GetLoadContext(ProjectAssembly()), trackResurrection: true);
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static void SetUnsavedState(ulong id, Resource payload, Node watcher)
+    {
+        var node = (Node)GodotObject.InstanceFromId(id)!;
+        node.Set("Value", 73);
+        node.Set("Payload", payload);
+        node.Set("Target", watcher);
+        node.Connect(Node.SignalName.ChildOrderChanged, new Callable(node, "Increment"));
+        EditorInterface.Singleton.InspectObject(node);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static void CheckState(ulong id, Resource payload, Node watcher, int revision)
+    {
+        var node = (Node)GodotObject.InstanceFromId(id)!;
+        if (node.Call("Revision").AsInt32() != revision || node.Get("Value").AsInt32() != 73 ||
+            node.Get("Extra").AsInt32() != 42 || node.Get("Payload").AsGodotObject() != payload ||
+            node.Get("Target").AsGodotObject() != watcher)
+            throw new Exception($"Wrong script or lost state after revision {revision}.");
+        node.EmitSignal(Node.SignalName.ChildOrderChanged);
+        if (node.Get("Value").AsInt32() != 74)
+            throw new Exception("Signal connection was lost or duplicated.");
+        node.Set("Value", 73);
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]

@@ -25,8 +25,10 @@ Start the editor from your IDE or run the host from the same directory.
 dotnet run --project MyGame.editor
 ```
 
-Click **Build** after editing a C# script. To check a tooltip, select
-the node that uses the script and hover over the exported property.
+Click **Build** after editing a C# script, or enable
+[Build on Save](/configuration/editor#build-on-save) to rebuild in the
+background. To check a tooltip, select the node that uses the script
+and hover over the exported property.
 
 When you click **Play**, the editor starts a second copy of the host.
 The `--editor-pid` argument tells that copy to run the game.
