@@ -29,6 +29,18 @@ class ReplPublishSettingsTests(unittest.TestCase):
                     result = self.run_target(target, f"-p:Configuration={configuration}")
                     self.assertEqual(0, result.returncode, result.stdout + result.stderr)
 
+    def test_only_development_executables_can_launch_the_watcher(self):
+        for config, output, test, enabled in (
+            ("Debug", "Exe", False, True), ("Editor", "Exe", False, True),
+            ("Release", "Exe", False, False), ("Editor", "Exe", True, False),
+            ("Editor", "Library", False, False),
+        ):
+            with self.subTest(configuration=config, output=output, test=test):
+                result = self.run_target("PrepareForBuild", f"-p:Configuration={config}", f"-p:OutputType={output}",
+                                         f"-p:IsTestProject={test}", "-getItem:AssemblyMetadata")
+                self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+                self.assertEqual(enabled, "TwoDogReplProject" in result.stdout)
+
     def test_incompatible_settings_fail_before_build_and_publish(self):
         for property_name in ("PublishAot", "PublishTrimmed", "PublishSingleFile"):
             for target in ("PrepareForBuild", "PrepareForPublish"):

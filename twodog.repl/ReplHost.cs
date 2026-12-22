@@ -1,4 +1,6 @@
+using System.Diagnostics;
 using System.Reflection;
+using System.Reflection.Metadata;
 using System.Runtime.CompilerServices;
 using System.Text;
 
@@ -21,12 +23,38 @@ public static class ReplHost
     {
         var options = ReplPipeOptions.Parse(args);
         if (options.Connect is { } connect) return ReplPipeClient.RunAsync(connect).GetAwaiter().GetResult();
-        var project = references.FirstOrDefault()?.GetName().Name ?? Assembly.GetEntryAssembly()?.GetName().Name;
-        var listen = ListenName(options.Listen, Console.IsInputRedirected, Console.IsOutputRedirected, project);
+        var host = Assembly.GetEntryAssembly();
+        var interactive = ReplConsole.IsInteractive;
+        if (host != null && options.ShouldWatch(interactive) && !Debugger.IsAttached && !MetadataUpdater.IsSupported &&
+            Environment.GetEnvironmentVariable("DOTNET_WATCH") != "1" &&
+            WatchProject(host.GetCustomAttribute<AssemblyConfigurationAttribute>()?.Configuration,
+                host.GetCustomAttributes<AssemblyMetadataAttribute>()) is { } launch)
+            return EditorHotReload.Watch(launch.Path, args, launch.Configuration, repl: true,
+                forwardKeys: interactive ? ReplConsole.ForwardKeysAsync : null);
+
+        var project = references.FirstOrDefault()?.GetName().Name ?? host?.GetName().Name;
+        return EditorHotReload.RunHost(input => RunLocal(options, createEngine, references, project, input));
+    }
+
+    // A published or copied host must never rebuild and run the original checkout.
+    internal static (string Path, string Configuration)? WatchProject(string? configuration, IEnumerable<AssemblyMetadataAttribute> attributes)
+    {
+        string? Metadata(string key) => attributes.FirstOrDefault(a => a.Key == key)?.Value;
+        if (configuration is "Debug" or "Editor" && Metadata("TwoDogReplProject") is { } path &&
+            File.Exists(path) && Metadata("TwoDogReplOutput") == AppContext.BaseDirectory)
+            return (path, configuration);
+        return null;
+    }
+
+    private static int RunLocal(ReplPipeOptions options, Func<string[], Engine> createEngine, Assembly[] references,
+        string? project, Stream? input)
+    {
+        using var keys = input == null ? null : new StreamReader(input, Encoding.UTF8, leaveOpen: true);
+        var listen = ListenName(options.Listen, keys == null && Console.IsInputRedirected, Console.IsOutputRedirected, project);
         while (true)
         {
             var restart = false;
-            var exit = RunCore(createEngine(options.EngineArgs), token => new ReplConsole(token), listen, references,
+            var exit = RunCore(createEngine(options.EngineArgs), token => new ReplConsole(token, keys), listen, references,
                 options.Empty, () => restart = true);
             if (!restart) return exit;
         }

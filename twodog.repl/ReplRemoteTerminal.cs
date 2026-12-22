@@ -5,7 +5,23 @@ namespace twodog.Repl;
 
 /// <summary>Client to host: "key", "text" (a paste), "size" and "cancel" (an interrupt signal).
 /// Host to client: "write" (terminal output) and "end".</summary>
-internal sealed record ReplTerminalMessage(string Method, string? Text = null, ReplTerminalKey? Key = null, int Width = 0, int Height = 0);
+internal sealed record ReplTerminalMessage(string Method, string? Text = null, ReplTerminalKey? Key = null, int Width = 0, int Height = 0)
+{
+    internal static ReplTerminalMessage FromInput(TerminalInput input) => input switch
+    {
+        KeyInput key => new("key", Key: new(key.Key.KeyChar, key.Key.Key, key.Key.Modifiers)),
+        TextInput text => new("text", text.Text),
+        _ => throw new InvalidOperationException(),
+    };
+
+    internal TerminalInput ToInput() => Method switch
+    {
+        "key" when Key is { } key => new KeyInput(new ConsoleKeyInfo(key.Character, key.Key, key.Modifiers.HasFlag(ConsoleModifiers.Shift),
+            key.Modifiers.HasFlag(ConsoleModifiers.Alt), key.Modifiers.HasFlag(ConsoleModifiers.Control))),
+        "text" => new TextInput(Text ?? ""),
+        _ => throw new IOException("Unknown terminal input."),
+    };
+}
 internal sealed record ReplTerminalKey(char Character, ConsoleKey Key, ConsoleModifiers Modifiers);
 
 // Interactive clients forward keys and draw what the host renders, so the session on the host supplies
@@ -45,12 +61,9 @@ internal sealed class ReplRemoteTerminal : IReplTerminal, IAsyncDisposable
                 var message = JsonSerializer.Deserialize<ReplTerminalMessage>(line) ?? throw new IOException("Empty terminal message.");
                 switch (message.Method)
                 {
-                    case "key" when message.Key is { } key:
-                        inputs.Writer.TryWrite(new KeyInput(new ConsoleKeyInfo(key.Character, key.Key, key.Modifiers.HasFlag(ConsoleModifiers.Shift),
-                            key.Modifiers.HasFlag(ConsoleModifiers.Alt), key.Modifiers.HasFlag(ConsoleModifiers.Control))));
-                        break;
+                    case "key":
                     case "text":
-                        inputs.Writer.TryWrite(new TextInput(message.Text ?? ""));
+                        inputs.Writer.TryWrite(message.ToInput());
                         break;
                     case "size":
                         device.Resize(message.Width, message.Height);
@@ -198,12 +211,7 @@ internal static class ReplRemoteTerminalClient
                                 await SendAsync(new ReplTerminalMessage("size", Width: size.Width, Height: size.Height)).ConfigureAwait(false);
                             }
                         }
-                        await SendAsync(await read.ConfigureAwait(false) switch
-                        {
-                            KeyInput key => new ReplTerminalMessage("key", Key: new(key.Key.KeyChar, key.Key.Key, key.Key.Modifiers)),
-                            TextInput text => new ReplTerminalMessage("text", text.Text),
-                            _ => throw new InvalidOperationException(),
-                        }).ConfigureAwait(false);
+                        await SendAsync(ReplTerminalMessage.FromInput(await read.ConfigureAwait(false))).ConfigureAwait(false);
                     }
                 }
                 catch (OperationCanceledException) when (token.IsCancellationRequested) { }

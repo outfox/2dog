@@ -16,7 +16,7 @@ To debug the host for one session, run this from your game directory.
 It still opens the Godot editor.
 
 ```bash
-dotnet run -c Debug --project MyGame.editor
+dotnet run -c Debug --project MyGame.editor -- --no-hot-reload
 ```
 
 To change the default, set `Configuration` in
@@ -28,10 +28,68 @@ Leave `TwoDogVariant` set to `editor` in `MyGame.editor.csproj`. The host
 needs the [editor engine](/build-variants) in every configuration. It
 references the game, `2dog.engine` and `2dog.godotsharp.editor`.
 
+## Reload options
+
+The current editor template starts `dotnet watch` for a plain launch
+or an explicit `--editor` or `-e`. It runs the watched host in `Debug`,
+enables Build on Save for that session and stops the watcher when the
+editor closes. The original host acts as the launcher.
+
+| Command | What happens when you save C# |
+| --- | --- |
+| `dotnet run --project MyGame.editor` | Try an in-place update, then fall back to a build. |
+| `dotnet run --project MyGame.editor -- --build-on-save` | Build and reload the game assembly in the editor. |
+| `dotnet run --project MyGame.editor -- --no-hot-reload` | Wait for you to click **Build**. |
+| `dotnet run --project MyGame.editor -- --hot-reload --verbose` | Start the watcher even with extra Godot options. |
+
+These switches leave your editor preferences alone. Put them before
+Godot's own `--` separator. Extra Godot options such as `--headless` skip
+automatic watch and respect your Build on Save preference.
+Play and the project manager never start another
+watcher. The host also recognizes an existing `dotnet watch` session.
+
+Set `watchByDefault: false` in the host's `Program.cs` to make
+`--hot-reload` opt-in. Existing hosts keep their startup code when you
+update packages. To adopt the switches, rename your existing `Main` to
+`RunEditor` and add this entry point, substituting your host's directory.
+Keep `[STAThread]` on the entry point.
+
+```csharp
+[STAThread]
+private static int Main(string[] args)
+{
+    var project = Path.Combine(twodog.Engine.ResolveProjectDir(), "MyGame.editor");
+    return twodog.EditorHotReload.Run(args, project, RunEditor, watchByDefault: true);
+}
+```
+
+## Rider
+
+Select the **.NET Project** configuration for `MyGame.editor` in Rider.
+Opening the solution or editing a script in Rider leaves an already
+running editor in charge of its own reload session.
+
+- **Debug** keeps the debugger attached to the original editor process.
+- **Run** with Rider Hot Reload enabled uses Rider's update agent. Apply
+  changes in Rider. Rider may rebuild a game loaded by Godot. This keeps
+  the native node and compatible exported values but recreates the C#
+  object. In both modes the host skips automatic builds and `dotnet watch`,
+  even if you pass `--hot-reload`.
+- **Run** with Rider Hot Reload disabled starts the SDK watcher on a plain
+  launch. The watched host builds under `bin/watch` so Windows can keep
+  the launcher's executable open. The game still builds in `Debug`.
+
+To use automatic assembly rebuilds with the debugger, pass
+`--build-on-save` in **Program arguments**. The host switches only control
+2dog. Rider's own Hot Reload settings are under **Build, Execution,
+Deployment → Hot Reload**. For in-place updates in a game launched
+with **Play**, use the SDK watcher.
+
 ## Build on Save
 
-In **Editor Settings**, search for **Build on Save** and enable
-`dotnet/build/build_on_save`. It's off by default.
+For one session use `--build-on-save`. For a persistent preference in hosts
+without a session override, search **Editor Settings** for **Build on Save**
+and enable `dotnet/build/build_on_save`. This setting defaults to off.
 Save a C# script in Godot or your IDE. The editor
 builds the game in `Debug` in the background. If you save again during
 the build, the editor queues one more build for the latest changes.
@@ -50,8 +108,10 @@ itself. A game already running through **Play** runs in a separate process.
 
 ## In-place C# updates (experimental)
 
-Enable **Build on Save**, then start the editor from an interactive terminal
-with the .NET 11 SDK.
+The launcher answers **Never** when the SDK offers to restart after an
+unsupported edit. Save your scenes before changing project files or the
+editor host. If you start the watcher yourself, use an interactive terminal
+and enable **Build on Save** in older hosts.
 
 ```bash
 dotnet watch --project MyGame.editor -c Debug run
@@ -71,6 +131,32 @@ method bodies, multiple files in one save, and missing updates fall back
 to the normal Debug build. Compiler errors leave the last working code
 active. Once fallback starts, Build on Save continues with full assembly
 reloads. Restart the watch session when you want in-place updates again.
+
+## Update a game launched with Play (experimental)
+
+The automatic watcher enables Play updates by default. Set
+`TWODOG_PLAY_HOT_RELOAD=0` to keep updates in the editor. For a manually
+started watcher, opt in explicitly. This example uses Nushell.
+
+```nu
+with-env { TWODOG_PLAY_HOT_RELOAD: "1" } {
+    dotnet watch --project MyGame.editor -c Debug run
+}
+```
+
+Press **Play**, change a method body on a C# node and save. The game
+applies the update between frames and queues a redraw. Existing nodes and
+their fields stay alive. Choose **Never (v)** if the SDK offers to restart.
+
+The editor forwards updates to local Play processes over a same-user pipe.
+Both processes must have loaded the same build of the game assembly.
+This prototype reads the .NET SDK's internal update cache, so it can stop
+working with a different SDK. It doesn't update separately launched games.
+
+Compiler errors leave the last working code active. If you change the
+script structure or the editor rebuilds, the game keeps running its current
+code. Stop and play again to load the new build. Restart the watch session
+to resume in-place updates.
 
 ## Reload game scripts
 

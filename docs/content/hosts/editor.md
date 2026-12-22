@@ -25,10 +25,23 @@ Start the editor from your IDE or run the host from the same directory.
 dotnet run --project MyGame.editor
 ```
 
-Click **Build** after editing a C# script, or enable
-[Build on Save](/configuration/editor#build-on-save) to rebuild in the
-background. To check a tooltip, select the node that uses the script
-and hover over the exported property.
+The current template starts `dotnet watch` automatically on a plain launch.
+Save a C# method change to try it in the editor or a game started with
+**Play**. [Build on Save](/configuration/editor#build-on-save) handles
+changes that require a full assembly reload in the editor.
+
+For background builds alone, run the following command. Use
+`--no-hot-reload` instead if you prefer the **Build** button.
+
+```bash
+dotnet run --project MyGame.editor -- --build-on-save
+```
+
+In [Rider](/configuration/editor#rider), select the **.NET Project**
+configuration for `MyGame.editor`. The host defers to the debugger or
+Rider's active Hot Reload agent. See [reload options](/configuration/editor#reload-options)
+to update an existing host. To check a tooltip, select the node that
+uses the script and hover over the exported property.
 
 When you click **Play**, the editor starts a second copy of the host.
 The `--editor-pid` argument tells that copy to run the game.
