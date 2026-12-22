@@ -15,7 +15,6 @@ internal static class ConfigureView
         "test-thread" => "Godot test thread",
         "fail-on-errors" => "Fail on Godot errors",
         "fallback" => "Interpreter fallback",
-        "mir-jit" => "MIR JIT",
         "native-aot" => "NativeAOT",
         "wasm-aot" => "WebAssembly AOT",
         "ready-to-run" => "ReadyToRun",

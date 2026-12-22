@@ -3,7 +3,7 @@ using System.Text;
 namespace twodog.GdScript.Compiler;
 
 /// <summary>
-/// Emits M1 C# contract interfaces (IPlayer), proxies over interpreted/JIT GDScript objects,
+/// Emits M1 C# contract interfaces (IPlayer), proxies over interpreted GDScript objects,
 /// typed signal events, constants/enums, optional-parameter overloads, and registration glue.
 /// </summary>
 public static class ContractEmitter

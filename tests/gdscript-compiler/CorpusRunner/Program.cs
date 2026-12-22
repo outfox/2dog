@@ -83,24 +83,24 @@ internal static class Program
     {
         string? filter = null;
         bool forceExtract = false;
-        bool includeMirJit = true;
+        bool includeTypedOperations = true;
         bool verbose = false;
         for (int i = 0; i < args.Length; i++)
         {
             if (args[i] == "--filter" && i + 1 < args.Length) filter = args[++i];
             else if (args[i] == "--extract") forceExtract = true;
-            else if (args[i] == "--features-only") includeMirJit = false;
+            else if (args[i] == "--features-only") includeTypedOperations = false;
             else if (args[i] == "--verbose") verbose = true;
         }
 
         var repoRoot = FindRepoRoot();
         var featuresDir = Path.Combine(repoRoot, "godot", "modules", "gdscript", "tests", "scripts", "runtime", "features");
-        var mirJitDir = Path.Combine(repoRoot, "godot", "modules", "gdscript", "tests", "scripts", "runtime", "mir_jit");
+        var typedOperationsDir = Path.Combine(repoRoot, "godot", "modules", "gdscript", "tests", "scripts", "runtime", "typed_operations");
 
-        var workDir = Path.Combine(repoRoot, "tests", "gdscript-compiler", "CorpusRunner", "obj", includeMirJit ? "runtime-all" : "runtime-features");
+        var workDir = Path.Combine(repoRoot, "tests", "gdscript-compiler", "CorpusRunner", "obj", includeTypedOperations ? "runtime-all" : "runtime-features");
         var gdirPath = Path.Combine(workDir, "corpus.gdir.json");
 
-        var changed = StageCorpusProject(workDir, featuresDir, includeMirJit ? mirJitDir : null);
+        var changed = StageCorpusProject(workDir, featuresDir, includeTypedOperations ? typedOperationsDir : null);
         var editor = Path.Combine(repoRoot, "godot/bin/godot.windows.editor.x86_64.shared_library.dll");
         var helper = Path.Combine(repoRoot, "twodog.import/bin/Release/net10.0/2dog.import.dll");
 
@@ -388,7 +388,7 @@ internal static class Program
         return result;
     }
 
-    private static bool StageCorpusProject(string workDir, string featuresDir, string? mirJitDir)
+    private static bool StageCorpusProject(string workDir, string featuresDir, string? typedOperationsDir)
     {
         Directory.CreateDirectory(workDir);
         var source = Directory.GetParent(featuresDir)!.Parent!.FullName;
@@ -417,7 +417,7 @@ internal static class Program
             """u8.ToArray());
         Stage("boot.tscn", "[gd_scene format=3]\n[node name=\"Boot\" type=\"Node\"]\n"u8.ToArray());
         Stage("utils.notest.gd", File.ReadAllBytes(Path.Combine(source, "utils.notest.gd")));
-        foreach (var dir in new[] { featuresDir, mirJitDir, Path.Combine(source, "runtime", "errors") })
+        foreach (var dir in new[] { featuresDir, typedOperationsDir, Path.Combine(source, "runtime", "errors") })
         {
             if (dir == null) continue;
             foreach (var file in Directory.EnumerateFiles(dir, "*", SearchOption.AllDirectories))

@@ -26,7 +26,7 @@ public class ConfigureTests
         var web = Path.Combine(game, "Game.web", "Game.web.csproj");
         var original = File.ReadAllText(path);
         var untouched = File.ReadAllText(web);
-        string[] command = ["configure", host, "--gdscript", "il", "--fallback", "false", "--mir-jit", "--variant", "release"];
+        string[] command = ["configure", host, "--gdscript", "il", "--fallback", "false", "--variant", "release"];
         var preview = CliConsole.Run([.. command, "--dry-run", "--json"]);
         Assert.Equal(0, preview.ExitCode);
         Assert.True(JsonDocument.Parse(preview.Stdout).RootElement.GetProperty("dryRun").GetBoolean());
@@ -42,7 +42,7 @@ public class ConfigureTests
         var scripts = File.ReadAllText(library);
         Assert.Contains("<TwoDogCompileGDScript>true", scripts);
         Assert.Contains("<TwoDogCompileGDScriptStrict>true", scripts);
-        Assert.Contains("<TwoDogGDScriptJIT>true", configured);
+        Assert.DoesNotContain("TwoDogGDScriptJIT", configured);
         Assert.Equal(0, CliConsole.Run(command).ExitCode);
         Assert.Equal(configured, File.ReadAllText(path));
         Assert.Equal(scripts, File.ReadAllText(library));
@@ -293,7 +293,8 @@ public class ConfigureTests
             Assert.Contains("--variant release", result.Stderr);
         }
         Assert.NotEqual(0, CliConsole.Run("configure", desktop, "--gdscript", "bad").ExitCode);
-        Assert.NotEqual(0, CliConsole.Run("configure", desktop, "--show", "--mir-jit").ExitCode);
+        Assert.NotEqual(0, CliConsole.Run("configure", desktop, "--mir-jit").ExitCode);
+        Assert.NotEqual(0, CliConsole.Run("configure", desktop, "--show", "--auto-import").ExitCode);
         Assert.Equal(0, CliConsole.Run("configure", web, "--wasm-aot", "--web-threads", "--double-precision").ExitCode);
         Assert.True(BuildSettings.IsDouble(path));
         var xml = XDocument.Load(Path.Combine(web, "Game.web.csproj"));

@@ -37,7 +37,7 @@ internal static class HostSettings
     internal static string Section(string key) => key switch
     {
         "dotnet" or "double-precision" => "project",
-        "gdscript" or "fallback" or "throw-errors" or "include-addons" or "mir-jit" => "scripts",
+        "gdscript" or "fallback" or "throw-errors" or "include-addons" => "scripts",
         "variant" or "auto-import" or "require-import" or "force-import" => "engine and imports",
         "export-pack" or "export-preset" or "bake-shaders" or "embed-pack" or "export-compiled" => "game pack",
         "gdextensions" or "android-signing" => "platform",
@@ -70,7 +70,6 @@ internal static class HostSettings
         Toggle("fallback", "Allow unsupported IL groups to use the interpreter", "TwoDogCompileGDScriptStrict", Runtime, true),
         Toggle("throw-errors", "Propagate compiled script exceptions", "TwoDogGDScriptErrors", Runtime, true),
         Toggle("include-addons", "Include addons in script processing", "TwoDogGdScriptIncludeAddons", Runtime, true),
-        Toggle("mir-jit", "Experimental MIR JIT for native scripts on supported engines", "TwoDogGDScriptJIT", Desktop),
         Toggle("auto-import", "Import Godot resources when building the host", "TwoDogAutoImport", _ => true),
         Toggle("require-import", "Fail the build if no importer is available", "TwoDogRequireImport", _ => true),
         Toggle("force-import", "Run the importer even when inputs are unchanged", "TwoDogForceImport", _ => true),

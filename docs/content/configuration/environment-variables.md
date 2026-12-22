@@ -39,15 +39,6 @@ Set `TWODOG_AVALONIA_DIAG` to exactly `1`. Look for `2DOG_GPU:` in standard
 output and, on Linux, `2DOG_EGL:`. On Windows set `OutputType` to `Exe`
 so you can see the console.
 
-### GDScript JIT
-
-Set `GODOT_GDSCRIPT_MIR_JIT=0` to disable the [desktop GDScript JIT](./new-tricks/gdscript-jit)
-even if the host passes `--jit`. Scripts compiled into a .NET assembly
-still run in .NET.
-
-To find out why a function stayed in the interpreter, enable the JIT and
-set `GODOT_GDSCRIPT_MIR_JIT_TRACE=1`. Remove the variable to stop logging.
-
 ### Select the editor for VS Code
 
 Set `GODOT4` to the Godot .NET executable used by the generated C# launch
