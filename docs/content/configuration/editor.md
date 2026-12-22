@@ -65,7 +65,8 @@ for canvas items in open scenes. Constructors and `_Ready` do not run again.
 unsaved work. Avoid `--non-interactive` and automatic restarts. Save your
 scenes before editing project files or the editor host.
 
-Godot waits up to three seconds for a matching SDK update. Changes outside
+Godot allows up to ten seconds for the first SDK update while the compiler
+loads the game, then three seconds for later edits. Changes outside
 method bodies, multiple files in one save, and missing updates fall back
 to the normal Debug build. Compiler errors leave the last working code
 active. Once fallback starts, Build on Save continues with full assembly
