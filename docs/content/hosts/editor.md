@@ -37,8 +37,10 @@ For background builds alone, run the following command. Use
 dotnet run --project MyGame.editor -- --build-on-save
 ```
 
-See [reload options](/configuration/editor#reload-options) for debugger
-launches and existing hosts. To check a tooltip, select the node that
+In [Rider](/configuration/editor#rider), select the **.NET Project**
+configuration for `MyGame.editor`. The host defers to the debugger or
+Rider's active Hot Reload agent. See [reload options](/configuration/editor#reload-options)
+to update an existing host. To check a tooltip, select the node that
 uses the script and hover over the exported property.
 
 When you click **Play**, the editor starts a second copy of the host.

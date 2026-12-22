@@ -15,6 +15,16 @@ internal static class Program
 
     private static void RunEditor(string[] args)
     {
+        if (System.Environment.GetEnvironmentVariable("TWODOG_TEST_IDE") == "1")
+        {
+            if (!System.Reflection.Metadata.MetadataUpdater.IsSupported ||
+                System.Environment.GetEnvironmentVariable("DOTNET_WATCH") == "1" ||
+                !AppContext.TryGetSwitch("Godot.Editor.BuildOnSave", out bool build) || build)
+                throw new Exception("The editor did not defer to the active IDE hot reload session.");
+            Console.WriteLine("EDITOR_IDE_HANDOFF_PASSED");
+            return;
+        }
+
         int path = Array.IndexOf(args, "--path");
         if (args.Contains("--editor-pid") && path >= 0)
         {
@@ -156,6 +166,7 @@ internal static class Program
     {
         if (!System.Reflection.Metadata.MetadataUpdater.IsSupported)
             throw new Exception("SDK hot reload is unavailable.");
+        CheckRiderLaunch(watcher);
         var source = Path.Combine(project, "ReloadNode.cs");
         var original = File.ReadAllText(source);
         var settings = EditorInterface.Singleton.GetEditorSettings();
@@ -198,6 +209,21 @@ internal static class Program
             WaitUntil(engine, () => !EditorInterface.Singleton.IsPlayingScene(), "Play to stop");
         }
         GodotObject.InstanceFromId(id)?.Free();
+    }
+
+    private static void CheckRiderLaunch(Node watcher)
+    {
+        var manager = watcher.GetType().Assembly.GetType("GodotTools.Ides.Rider.RiderPathManager", throwOnError: true)!;
+        var create = manager.GetMethod("RiderStartInfo", System.Reflection.BindingFlags.NonPublic |
+            System.Reflection.BindingFlags.Static)!;
+        var start = (System.Diagnostics.ProcessStartInfo)create.Invoke(null,
+            ["rider", "My Game.slnx", "My Script.cs", 12, 4])!;
+        if (!start.ArgumentList.TakeLast(6).SequenceEqual(["My Game.slnx", "--line", "12", "--column", "4", "My Script.cs"]))
+            throw new Exception("Opening Rider lost the solution or script location.");
+        if (start.Environment.Keys.Any(k => k.StartsWith("DOTNET_WATCH") || k.StartsWith("TWODOG_PLAY_") ||
+                k is "DOTNET_MODIFIABLE_ASSEMBLIES" or "TWODOG_WATCH_STARTUP" or "TWODOG_WATCH_PROJECT") ||
+            System.Environment.GetEnvironmentVariable("DOTNET_WATCH") != "1")
+            throw new Exception("Rider inherited watch state or launching it changed the editor environment.");
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]

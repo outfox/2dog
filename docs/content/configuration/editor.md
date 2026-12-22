@@ -43,9 +43,9 @@ editor closes. The original host acts as the launcher.
 | `dotnet run --project MyGame.editor -- --hot-reload --verbose` | Start the watcher even with extra Godot options. |
 
 These switches leave your editor preferences alone. Put them before
-Godot's own `--` separator. A debugger attached at startup or other
-Godot options such as `--headless` skip automatic watch and respect your
-Build on Save preference. Play and the project manager never start another
+Godot's own `--` separator. Extra Godot options such as `--headless` skip
+automatic watch and respect your Build on Save preference.
+Play and the project manager never start another
 watcher. The host also recognizes an existing `dotnet watch` session.
 
 Set `watchByDefault: false` in the host's `Program.cs` to make
@@ -62,6 +62,28 @@ private static int Main(string[] args)
     return twodog.EditorHotReload.Run(args, project, RunEditor, watchByDefault: true);
 }
 ```
+
+## Rider
+
+Select the **.NET Project** configuration for `MyGame.editor` in Rider.
+Opening the solution or editing a script in Rider leaves an already
+running editor in charge of its own reload session.
+
+- **Debug** keeps the debugger attached to the original editor process.
+- **Run** with Rider Hot Reload enabled uses Rider's update agent. Apply
+  changes in Rider. Rider may rebuild a game loaded by Godot. This keeps
+  the native node and compatible exported values but recreates the C#
+  object. In both modes the host skips automatic builds and `dotnet watch`,
+  even if you pass `--hot-reload`.
+- **Run** with Rider Hot Reload disabled starts the SDK watcher on a plain
+  launch. The watched host builds under `bin/watch` so Windows can keep
+  the launcher's executable open. The game still builds in `Debug`.
+
+To use automatic assembly rebuilds with the debugger, pass
+`--build-on-save` in **Program arguments**. The host switches only control
+2dog. Rider's own Hot Reload settings are under **Build, Execution,
+Deployment → Hot Reload**. For in-place updates in a game launched
+with **Play**, use the SDK watcher.
 
 ## Build on Save
 

@@ -32,11 +32,17 @@ with tempfile.TemporaryDirectory(dir=here.parent) as tmp:
 script = ExtResource("1")
 """)
     # Exercise both a plain launch and explicit opt-in with a lookalike argument after Godot's separator.
-    args = [] if "--template-sdk" in sys.argv else ["--", "--hot-reload", "--", "--no-hot-reload"]
+    # Rider can run the Debug apphost, which stays locked for the whole watch session on Windows.
+    args = ["-c", "Debug"] if "--template-sdk" in sys.argv else [
+        "-c", "Editor", "--", "--hot-reload", "--", "--no-hot-reload"]
     env = dict(os.environ, TwoDogVariant="editor", DOTNET_CLI_UI_LANGUAGE="en", MSBUILDDISABLENODEREUSE="1")
     env.pop("TWODOG_PLAY_HOT_RELOAD", None)
+    if "--template-sdk" in sys.argv:
+        # Match Rider Run with runtime updates enabled but no attached debugger.
+        subprocess.run(["dotnet", "run", *args], cwd=host, check=True, timeout=120,
+                       env=dict(env, DOTNET_MODIFIABLE_ASSEMBLIES="debug", TWODOG_TEST_IDE="1"))
     with subprocess.Popen(
-        ["dotnet", "run", "-c", "Editor", *args],
+        ["dotnet", "run", *args],
         cwd=host, env=env,
         stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace",
     ) as watch:
