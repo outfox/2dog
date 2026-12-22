@@ -21,7 +21,7 @@ public interface IGdScriptContract
 }
 
 /// <summary>
-/// Base class for generated M1 contract proxies wrapping interpreted or MIR-JIT GDScript instances.
+/// Base class for generated M1 contract proxies wrapping interpreted GDScript instances.
 /// </summary>
 public abstract class GdContractProxy : IGdScriptContract
 {
@@ -119,7 +119,7 @@ public static class GdContractExtensions
 {
     /// <summary>
     /// Returns a typed contract view over a GodotObject backed by either a compiled GDScript class
-    /// (zero-wrapper direct cast) or an interpreted/JIT GDScript instance (generated proxy).
+    /// (zero-wrapper direct cast) or an interpreted GDScript instance (generated proxy).
     /// </summary>
     public static TContract As<TContract>(this GodotObject obj) where TContract : class, IGdScriptContract
     {

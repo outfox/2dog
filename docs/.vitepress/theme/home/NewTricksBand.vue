@@ -19,7 +19,7 @@ type Trick = {
   title: string
   summary: string
   text: string
-  // Rounded median speed ratios from three Windows x64 Release runs of Runner bench with and without --jit.
+  // Rounded median speed ratios from three Windows x64 Release runs of Runner bench.
   speed?: { math: number; vector: number; position: number }
   tag?: string
   file?: string
@@ -155,21 +155,6 @@ const groups: { label: string; icon: string; hue: string; tricks: Trick[] }[] = 
         note: 'Run the command again with <code>--gdscript native</code> and rebuild. This also removes access to the generated C# interfaces.',
         more: 'Choose how to run GDScript',
         href: '/cli/configure#choose-how-to-run-gdscript',
-      },
-      {
-        id: 'gdscript-jit',
-        title: 'GDScript JIT',
-        summary: 'Compile GDScript to native code at runtime.',
-        speed: { math: 6, vector: 7, position: 1.3 },
-        text: 'On x86_64 and ARM64 desktops, the MIR just-in-time compiler (JIT) turns GDScript bytecode into native code. Godot still interprets functions that use <code>await</code>. The JIT is off by default. Enable it per host and rebuild.',
-        tag: 'Experimental',
-        file: 'Terminal',
-        code: '<span class="f">dnx</span> 2dog configure MyGame.2dog <span class="t">--mir-jit</span> true',
-        on: ['Windows', 'Linux', 'macOS'],
-        noteLabel: 'Turn it off',
-        note: 'Run the command again with <code>--mir-jit false</code> and rebuild.',
-        more: 'Compare the JIT with the interpreter',
-        href: '/configuration/new-tricks/gdscript-jit',
       },
       {
         id: 'instances',
