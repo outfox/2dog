@@ -28,6 +28,50 @@ Leave `TwoDogVariant` set to `editor` in `MyGame.editor.csproj`. The host
 needs the [editor engine](/build-variants) in every configuration. It
 references the game, `2dog.engine` and `2dog.godotsharp.editor`.
 
+## Build on Save
+
+In **Editor Settings**, search for **Build on Save** and enable
+`dotnet/build/build_on_save`. It's off by default.
+Save a C# script in Godot or your IDE. The editor
+builds the game in `Debug` in the background. If you save again during
+the build, the editor queues one more build for the latest changes.
+
+Try changing a method on a `[Tool]` node or adding an `[Export]` property.
+The editor reloads the game assembly and restores compatible values on
+the existing nodes. Managed instances are recreated. Use
+`ISerializationListener` for state that needs custom handling.
+If compilation fails, the previous code stays active. Check the **MSBuild**
+panel, fix the error and save again.
+
+The watcher covers `.cs`, `.csproj`, `.props` and `.targets` files under the
+game folder, excluding `.godot`, `.git`, `bin` and `obj`. Use **Build** for
+changes outside that folder. Restart the editor for changes to the host
+itself. A game already running through **Play** runs in a separate process.
+
+## In-place C# updates (experimental)
+
+Enable **Build on Save**, then start the editor from an interactive terminal
+with the .NET 11 SDK.
+
+```bash
+dotnet watch --project MyGame.editor -c Debug run
+```
+
+Change a method body on a single `[Tool]` script and save. The SDK can
+update the method on the existing managed instance. Godot queues a redraw
+for canvas items in open scenes. Constructors and `_Ready` do not run again.
+
+**Choose Never (v) if the SDK asks to restart.** A process restart can lose
+unsaved work. Avoid `--non-interactive` and automatic restarts. Save your
+scenes before editing project files or the editor host.
+
+Godot allows up to ten seconds for the first SDK update while the compiler
+loads the game, then three seconds for later edits. Changes outside
+method bodies, multiple files in one save, and missing updates fall back
+to the normal Debug build. Compiler errors leave the last working code
+active. Once fallback starts, Build on Save continues with full assembly
+reloads. Restart the watch session when you want in-place updates again.
+
 ## Reload game scripts
 
 If **Build** succeeds but your script still behaves as it did before,

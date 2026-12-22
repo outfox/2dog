@@ -10,7 +10,10 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Remove="ReloadProject/**/*.cs" />
-    <ProjectReference Include="ReloadProject/ReloadProject.csproj" />
+    <ProjectReference Include="ReloadProject/ReloadProject.csproj">
+      <ReferenceOutputAssembly Condition="Exists('ReloadProject/.watch-smoke')">false</ReferenceOutputAssembly>
+    </ProjectReference>
+    <None Include="ReloadProject/*.cs;ReloadProject/ReloadProject.csproj" CopyToOutputDirectory="PreserveNewest" />
     <PackageReference Include="2dog.engine$(TwoDogPackageSuffix)" Version="$(TwoDogVersion)" />
     <PackageReference Include="2dog.godotsharp.editor$(TwoDogPackageSuffix)" Version="$(TwoDogVersion)" />
     <None Update="project.godot" CopyToOutputDirectory="PreserveNewest" />
