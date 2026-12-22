@@ -273,6 +273,9 @@ jobs:
             arch: x86_64
             rid: win-x64
             lib_ext: dll
+          - platform: windows
+            target: template_release
+            build_args: --windows-release-clang
           - platform: macos
             runner: blacksmith-12vcpu-macos-latest
             arch: arm64
@@ -437,6 +440,24 @@ jobs:
             $installer = Start-Process $bootstrapper -ArgumentList '--quiet', '--wait', '--norestart', '--nocache', '--add', 'Microsoft.VisualStudio.Component.VC.Tools.x86.x64' -WindowStyle Hidden -PassThru -Wait
             if ($installer.ExitCode -notin 0, 3010) { throw "Build Tools install failed: $($installer.ExitCode)" }
           }
+
+      # Extract the pinned compiler privately so runner upgrades cannot change the release toolchain.
+      - name: Set up clang-cl for Windows release templates
+        if: matrix.build_args == '--windows-release-clang'
+        shell: pwsh
+        run: |
+          $version = '23.1.7'
+          $sha256 = 'cd0b22824b56c238f1049d87d62e849469b1cc8e8101b594e1d96d66d12ddbac'
+          $msi = Join-Path $env:RUNNER_TEMP "LLVM-$version-win64.msi"
+          $root = Join-Path $env:RUNNER_TEMP "llvm-$version"
+          Invoke-WebRequest "https://github.com/llvm/llvm-project/releases/download/llvmorg-$version/LLVM-$version-win64.msi" -OutFile $msi -MaximumRetryCount 3
+          if ((Get-FileHash $msi -Algorithm SHA256).Hash -ne $sha256) { throw 'LLVM installer checksum mismatch' }
+          $install = Start-Process msiexec.exe -ArgumentList "/a `"$msi`" /qn TARGETDIR=`"$root`"" -WindowStyle Hidden -PassThru -Wait
+          if ($install.ExitCode) { throw "LLVM extraction failed: $($install.ExitCode)" }
+          $bin = Join-Path $root 'LLVM/bin'
+          & "$bin/clang-cl.exe" --version
+          & "$bin/lld-link.exe" --version
+          $bin >> $env:GITHUB_PATH
 
       # Linux-specific dependencies
       - name: Install Linux dependencies

@@ -3,6 +3,7 @@
 Run with: uv run python -m unittest discover -s tests/precision -v
 """
 import argparse
+from contextlib import chdir
 import importlib.util
 import io
 import json
@@ -71,6 +72,39 @@ class NativePrecisionTests(unittest.TestCase):
 
 
 class BuildOutputTests(unittest.TestCase):
+    def test_windows_clang_release_stages_the_packaged_dll_for_both_precisions(self):
+        for precision, suffix in (("single", ""), ("double", ".double")):
+            with self.subTest(precision=precision), tempfile.TemporaryDirectory() as scratch, chdir(scratch):
+                output = Path("godot/bin")
+                output.mkdir(parents=True)
+                stem = f"godot.windows.template_release{suffix}.x86_64"
+                name = f"{stem}.shared_library.dll"
+                (output / name).write_bytes(b"old MSVC output")
+                (output / f"{stem}.llvm.shared_library.dll").write_bytes(b"clang")
+                args = build.parse_arguments(["--target", "template_release", "--precision", precision,
+                                              "--windows-release-clang", "--no-d3d12", "--webgpu", "no"])
+                with patch.object(build, "run_with_live_output") as run:
+                    build.build_libgodot(args, build.get_platform_config("windows", "x86_64", precision))
+                command = run.call_args.args[0]
+                for flag in ("use_mingw=no", "use_llvm=yes", "optimize=size", "lto=thin"):
+                    self.assertIn(flag, command)
+                destination = output / "double" if suffix else output
+                self.assertEqual(b"clang", (destination / name).read_bytes())
+
+    def test_clang_only_affects_opted_in_windows_x64_release_templates(self):
+        for platform, arch, target, enabled in (
+            ("windows", "x86_64", "template_release", False),
+            ("windows", "x86_64", "template_debug", True),
+            ("windows", "x86_64", "editor", True),
+            ("windows", "arm64", "template_release", True),
+            ("linuxbsd", "x86_64", "template_release", True),
+        ):
+            with self.subTest(platform=platform, arch=arch, target=target), patch.object(build, "run_with_live_output") as run:
+                args = build.parse_arguments(["--target", target, "--no-d3d12", "--webgpu", "no"])
+                args.windows_release_clang = enabled
+                build.build_libgodot(args, build.get_platform_config(platform, arch))
+                self.assertFalse({"use_llvm=yes", "optimize=size", "lto=thin"}.intersection(run.call_args.args[0]))
+
     def test_windows_editor_and_library_enable_d3d12(self):
         def download(url, archive, digest):
             archive.parent.mkdir(parents=True, exist_ok=True)
