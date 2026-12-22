@@ -6,7 +6,14 @@ using Engine = twodog.Engine;
 internal static class Program
 {
     [STAThread]
-    private static void Main(string[] args)
+    private static int Main(string[] args)
+    {
+        var host = Directory.GetCurrentDirectory();
+        bool disposable = File.Exists(Path.Combine(host, "ReloadProject", ".watch-smoke"));
+        return twodog.EditorHotReload.Run(args, host, RunEditor, watchByDefault: disposable);
+    }
+
+    private static void RunEditor(string[] args)
     {
         int path = Array.IndexOf(args, "--path");
         if (args.Contains("--editor-pid") && path >= 0)
@@ -16,15 +23,11 @@ internal static class Program
         }
         // Keep editor preferences and generated project files out of the user's profile and checkout.
         File.WriteAllText(Path.Combine(AppContext.BaseDirectory, "._sc_"), "");
-        if (args is ["--watch", var projectDir] && File.Exists(Path.Combine(projectDir, ".watch-smoke")))
+        var projectDir = Path.GetFullPath("ReloadProject");
+        if (File.Exists(Path.Combine(projectDir, ".watch-smoke")))
         {
-            var data = Directory.CreateDirectory(Path.Combine(AppContext.BaseDirectory, "editor_data"));
-            File.WriteAllText(Path.Combine(data.FullName, "editor_settings-4.8.tres"), """
-                [gd_resource type="EditorSettings" format=3]
-
-                [resource]
-                dotnet/build/build_on_save = true
-                """);
+            if (args is not ([] or ["--", "--no-hot-reload"]))
+                throw new Exception("The host changed the arguments after the Godot separator.");
             Run(projectDir, watched: true);
             return;
         }
@@ -156,8 +159,8 @@ internal static class Program
         var source = Path.Combine(project, "ReloadNode.cs");
         var original = File.ReadAllText(source);
         var settings = EditorInterface.Singleton.GetEditorSettings();
-        if (!settings.GetSetting("dotnet/build/build_on_save").AsBool())
-            throw new Exception("Build on Save was not enabled at startup.");
+        if (settings.GetSetting("dotnet/build/build_on_save").AsBool())
+            throw new Exception("The host changed the user's Build on Save preference.");
         bool play = File.Exists(Path.Combine(project, "Play.tscn"));
         if (play)
         {

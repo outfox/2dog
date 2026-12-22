@@ -12,6 +12,8 @@ import threading
 here = Path(__file__).resolve().parent
 with tempfile.TemporaryDirectory(dir=here.parent) as tmp:
     host = Path(tmp)
+    if "--template-sdk" in sys.argv:
+        shutil.copy(here.parents[1] / "templates/twodog/global.json", host)
     project = host / "ReloadProject"
     project.mkdir()
     for name in ("Program.cs", "NativeEditorLifecycleSmoke.csproj", "project.godot"):
@@ -29,30 +31,24 @@ with tempfile.TemporaryDirectory(dir=here.parent) as tmp:
 [node name="Game" type="Node2D"]
 script = ExtResource("1")
 """)
+    # Exercise both a plain launch and explicit opt-in with a lookalike argument after Godot's separator.
+    args = [] if "--template-sdk" in sys.argv else ["--", "--hot-reload", "--", "--no-hot-reload"]
+    env = dict(os.environ, TwoDogVariant="editor", DOTNET_CLI_UI_LANGUAGE="en", MSBUILDDISABLENODEREUSE="1")
+    env.pop("TWODOG_PLAY_HOT_RELOAD", None)
     with subprocess.Popen(
-        ["dotnet", "watch", "run", "--", "--watch", str(project)],
-        cwd=host,
-        env=dict(os.environ, TwoDogVariant="editor", DOTNET_CLI_UI_LANGUAGE="en",
-                 TWODOG_PLAY_HOT_RELOAD="1" if play else "0",
-                 DOTNET_WATCH_RESTART_ON_RUDE_EDIT="false", MSBUILDDISABLENODEREUSE="1"),
-        stdin=subprocess.PIPE,
+        ["dotnet", "run", "-c", "Editor", *args],
+        cwd=host, env=env,
         stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace",
     ) as watch:
         timeout = threading.Timer(180 if play else 120, watch.kill)
         timeout.start()
         try:
-            # Decline SDK restarts so Godot can restore state on a full assembly reload.
-            watch.stdin.write("v\n")
-            watch.stdin.flush()
             passed = False
             for line in watch.stdout:
                 print(line, end="", flush=True)
                 if "EDITOR_HOT_RELOAD_PASSED" in line:
                     passed = True
-                if "Exited" in line or "Waiting for a file to change" in line or "Fix the error" in line:
-                    break
-            if not passed:
+            if watch.wait() != 0 or not passed:
                 raise SystemExit(1)
         finally:
             timeout.cancel()
-            watch.terminate()
