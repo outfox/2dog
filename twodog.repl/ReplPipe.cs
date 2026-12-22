@@ -5,15 +5,21 @@ using System.Text;
 
 namespace twodog.Repl;
 
-internal sealed record ReplPipeOptions(string? Listen, string? Connect, string[] EngineArgs, bool Empty)
+internal sealed record ReplPipeOptions(string? Listen, string? Connect, string[] EngineArgs, bool Empty, bool? HotReload)
 {
+    internal bool ShouldWatch(bool interactive) =>
+        (HotReload ?? (interactive || Listen != null)) && !EngineArgs.TakeWhile(a => a != "--").Contains("--editor-pid");
+
     internal static ReplPipeOptions Parse(string[] args)
     {
         string? listen = null, connect = null;
         var empty = false;
+        bool? hotReload = null;
         var engineArgs = new List<string>();
         for (var i = 0; i < args.Length; i++)
         {
+            if (args[i] == "--") { engineArgs.AddRange(args[i..]); break; }
+            if (args[i] is "--hot-reload" or "--no-hot-reload") { hotReload = args[i] == "--hot-reload"; continue; }
             if (args[i] == "--repl-empty") { empty = true; continue; }
             if (args[i] is not ("--repl-listen" or "--repl-connect")) { engineArgs.Add(args[i]); continue; }
             var option = args[i];
@@ -33,8 +39,8 @@ internal sealed record ReplPipeOptions(string? Listen, string? Connect, string[]
             }
         }
         if (listen is not null && connect is not null) throw new ArgumentException("Choose --repl-listen or --repl-connect.");
-        if (connect is not null && (empty || engineArgs.Count > 0)) throw new ArgumentException("A pipe client does not accept host arguments.");
-        return new(listen, connect, engineArgs.ToArray(), empty);
+        if (connect is not null && (empty || hotReload != null || engineArgs.Count > 0)) throw new ArgumentException("A pipe client does not accept host arguments.");
+        return new(listen, connect, engineArgs.ToArray(), empty, hotReload);
     }
 }
 
@@ -197,7 +203,7 @@ internal sealed class ReplPipeServer : IDisposable
 internal static class ReplPipeClient
 {
     internal static Task<int> RunAsync(string name) => RunAsync(name, Console.In, Console.Out,
-        createTerminal: !Console.IsInputRedirected && !Console.IsOutputRedirected ? () => new ConsoleClientTerminal() : null);
+        createTerminal: ReplConsole.IsInteractive ? () => new ConsoleClientTerminal() : null);
 
     internal static async Task<int> RunAsync(string name, TextReader input, TextWriter destination, CancellationToken cancellationToken = default,
         Func<IReplClientTerminal>? createTerminal = null)

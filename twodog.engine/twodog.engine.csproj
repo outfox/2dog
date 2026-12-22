@@ -11,6 +11,7 @@
     <!-- Programming & Linkage Characteristics -->
     <ItemGroup>
         <InternalsVisibleTo Include="twodog.ios" />
+        <InternalsVisibleTo Include="twodog.repl" />
         <EmbeddedResource Include="TestingControls.manifest" LogicalName="twodog.Testing.Controls.manifest" />
         <!-- Engine.ResolveContent() finds packs that twodog.import embeds in executables. -->
         <Compile Include="../twodog.import/EmbeddedPack.cs" Link="EmbeddedPack.cs" />

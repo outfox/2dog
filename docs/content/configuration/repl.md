@@ -26,6 +26,28 @@ Submissions use the bindings already loaded by the host. See
 [global settings](/configuration#properties) for imports and
 the [engine variant](/build-variants).
 
+## C# hot reload {#hot-reload}
+
+When you run a local `Editor` or `Debug` build, the REPL starts
+`dotnet watch` in the same configuration for an interactive prompt or
+`--repl-listen`. This also works with `--editor`. Check `hotReload` in
+`2dog repl hosts --json` for runtime support. Quitting the host stops
+the watcher it started.
+
+Use `--no-hot-reload` to skip automatic startup. A one-shot script with
+redirected input skips it by default. Pass `--hot-reload` to opt in.
+Place these flags before Godot's own `--` separator.
+
+```bash
+dotnet run --project MyGame.repl -c Editor -- --no-hot-reload
+```
+
+An attached debugger, an IDE providing hot reload or an existing
+`dotnet watch` session keeps control of updates. Pipe clients, published
+hosts and optimized Release builds never start a watcher.
+Custom hosts use the `ReplHost.Run(args, createEngine, references)` overload
+so the launcher can start the watcher before creating the engine.
+
 ## Local connections
 
 A connected client can run arbitrary code in your game. Pipes are

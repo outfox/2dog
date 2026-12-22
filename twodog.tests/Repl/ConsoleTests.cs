@@ -91,6 +91,29 @@ public class ConsoleTests
     }
 
     [Fact]
+    public async Task WatchLauncherForwardsTheFirstKeyAndModifiersAndStopsOnCancellation()
+    {
+        using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        using var pipe = new MemoryStream();
+        ConsoleKeyInfo[] input = [new('h', ConsoleKey.H, false, false, false), new('\r', ConsoleKey.Enter, true, false, false)];
+        var buffer = new Queue<ConsoleKeyInfo>(input);
+        var keys = new ReplKeyReader(() => buffer.Count > 0, buffer.Dequeue, windows: false);
+        var forwarding = ReplConsole.ForwardKeysAsync(pipe, keys, stop.Token);
+        await stop.CancelAsync();
+        await forwarding;
+        pipe.Position = 0;
+        using var reader = new StreamReader(pipe);
+        var console = new ReplConsole(true, () => new VirtualTerminal(60, 10), keys, captureOutput: false, reader);
+        try
+        {
+            foreach (var key in input)
+                Assert.Equal(key, Assert.IsType<KeyInput>(await console.ReadAsync(TestContext.Current.CancellationToken)).Key);
+            await Assert.ThrowsAsync<EndOfStreamException>(() => console.ReadAsync(TestContext.Current.CancellationToken));
+        }
+        finally { console.Restore(); }
+    }
+
+    [Fact]
     public async Task AnInteractiveConsoleCapturesProcessOutputIntoItsScreenAndRestoresIt()
     {
         var device = new VirtualTerminal(60, 10);
