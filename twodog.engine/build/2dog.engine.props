@@ -1,0 +1,7 @@
+<Project>
+    <!-- A Debug launcher can still be running when dotnet watch rebuilds the host. Keep the game output unchanged. -->
+    <PropertyGroup Condition="'$(TWODOG_WATCH_PROJECT)' == '$(MSBuildProjectDirectory)'">
+        <BaseOutputPath Condition="'$(BaseOutputPath)' == ''">bin/</BaseOutputPath>
+        <BaseOutputPath>$([MSBuild]::EnsureTrailingSlash('$(BaseOutputPath)'))watch/</BaseOutputPath>
+    </PropertyGroup>
+</Project>

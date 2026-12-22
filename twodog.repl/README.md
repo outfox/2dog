@@ -258,6 +258,10 @@ dotnet run --project MyGame.repl -- --repl-connect mygame
 
 For an empty game window add `--repl-empty`. To share the editor, launch
 with `dotnet run --project MyGame.repl -c Editor -- --editor --repl-listen mygame-editor`.
+Local Editor and Debug builds start `dotnet watch` for interactive and
+listening hosts. Save a C# method body and call it on the same node.
+Use `--no-hot-reload` to opt out or `--hot-reload` to watch a redirected
+script. Quitting the host stops its automatic watcher.
 Use `worlds.Compare("res://main.tscn");` for side-by-side windows and
 `cd worlds["right"].Scene` to work on one copy. See the
 [live REPL guide](https://2dog.dev/hosts/repl) for input, capture and hot reload.

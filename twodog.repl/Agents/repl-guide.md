@@ -45,7 +45,7 @@ To open an empty game window and watch for C# changes, run this instead.
 Omit `--repl-empty` to load the project's main scene at startup.
 
 ```bash
-dotnet watch --project MyGame.repl run -- --repl-empty --repl-listen mygame-lab
+dotnet run --project MyGame.repl -c Editor -- --repl-empty --repl-listen mygame-lab
 ```
 
 Leave the host running. In a second terminal, check `2dog repl hosts --json`
@@ -154,7 +154,8 @@ ffmpeg -framerate 30 -i "TAKE/%06d.png" -pix_fmt yuv420p take01.mp4
   it in the editor first.
 - To reload GDScript and keep the state of existing instances, run
   `reload("res://player.gd");`.
-- For C#, start the Debug host with `dotnet watch` as shown above. Check
+- Local Editor and Debug hosts start watching C# automatically when
+  interactive or listening. Use `--no-hot-reload` to opt out. Check
   `hotReload` in the host listing for runtime support. After editing a method
   body, wait for the watcher to confirm the update and try the method on a
   running node. If the edit requires a process restart, check the pipe, PID,
@@ -242,5 +243,5 @@ Both commands discard all sessions and any unsaved changes.
 - `2dog repl restart --pipe mygame-lab` restarts Godot in the same .NET
   process. Wait for `listeningSince` to change in the host listing before
   reconnecting. Loaded assemblies and .NET static state survive.
-- `2dog repl quit --pipe mygame-lab` stops the host. If `dotnet watch` is
-  running, the next edit can start it again.
+- `2dog repl quit --pipe mygame-lab` stops the host and its automatic
+  watcher. A separately launched `dotnet watch` can start it again on the next edit.

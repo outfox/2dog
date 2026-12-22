@@ -563,6 +563,35 @@ public class ReplPipeOptionTests
     public void RejectsMalformedOptions(params string[] args) => Assert.Throws<ArgumentException>(() => ReplPipeOptions.Parse(args));
 
     [Fact]
+    public void OnlyTheOriginalBuildOutputCanStartItsOwnProject()
+    {
+        var path = typeof(ReplHost).Assembly.Location;
+        System.Reflection.AssemblyMetadataAttribute[] local =
+            [new("TwoDogReplProject", path), new("TwoDogReplOutput", AppContext.BaseDirectory)];
+        Assert.Equal((path, "Debug"), ReplHost.WatchProject("Debug", local));
+        Assert.Equal((path, "Editor"), ReplHost.WatchProject("Editor", local));
+        Assert.Null(ReplHost.WatchProject("Release", local));
+        Assert.Null(ReplHost.WatchProject("Editor", []));
+        Assert.Null(ReplHost.WatchProject("Editor", [new("TwoDogReplProject", path + ".missing"), local[1]]));
+        Assert.Null(ReplHost.WatchProject("Editor", [local[0], new("TwoDogReplOutput", "other")]));
+    }
+
+    [Fact]
+    public void WatchTargetsInteractiveAndListeningHostsAndPreservesGameArguments()
+    {
+        var plain = ReplPipeOptions.Parse([]);
+        Assert.True(plain.ShouldWatch(interactive: true));
+        Assert.False(plain.ShouldWatch(interactive: false));
+        Assert.True(ReplPipeOptions.Parse(["--repl-listen", "lab"]).ShouldWatch(false));
+        Assert.False(ReplPipeOptions.Parse(["--editor-pid", "42"]).ShouldWatch(true));
+        Assert.False(ReplPipeOptions.Parse(["--hot-reload", "--no-hot-reload"]).ShouldWatch(true));
+        var scripted = ReplPipeOptions.Parse(["--hot-reload", "--headless", "--", "--no-hot-reload"]);
+        Assert.True(scripted.ShouldWatch(false));
+        Assert.Equal(["--headless", "--", "--no-hot-reload"], scripted.EngineArgs);
+        Assert.Throws<ArgumentException>(() => ReplPipeOptions.Parse(["--repl-connect", "lab", "--hot-reload"]));
+    }
+
+    [Fact]
     public void TerminalHostsListenUnderTheirProcessAndPublishTheirOwnClient()
     {
         Assert.Equal("chosen", ReplHost.ListenName("chosen", inputRedirected: true, outputRedirected: true));

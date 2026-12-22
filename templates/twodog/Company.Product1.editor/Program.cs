@@ -6,7 +6,14 @@ internal static class Program
     // IME, native dialogs) fails to initialize on the MTA thread .NET uses by default.
     // No effect on Linux/macOS.
     [STAThread]
-    private static void Main(string[] args)
+    private static int Main(string[] args)
+    {
+        // Use --build-on-save for assembly reloads only, or --no-hot-reload for manual builds.
+        var project = Path.Combine(Engine.ResolveProjectDir(), "TPLRAWNAME.editor");
+        return twodog.EditorHotReload.Run(args, project, RunEditor, watchByDefault: true);
+    }
+
+    private static void RunEditor(string[] args)
     {
         // Always the editor, unless Godot's arguments (those before "--") pick a mode themselves.
         // --editor-pid marks the relaunch behind the editor's Play button, which runs the game.

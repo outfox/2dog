@@ -11,6 +11,7 @@
     <!-- Programming & Linkage Characteristics -->
     <ItemGroup>
         <InternalsVisibleTo Include="twodog.ios" />
+        <InternalsVisibleTo Include="twodog.repl" />
         <EmbeddedResource Include="TestingControls.manifest" LogicalName="twodog.Testing.Controls.manifest" />
         <!-- Engine.ResolveContent() finds packs that twodog.import embeds in executables. -->
         <Compile Include="../twodog.import/EmbeddedPack.cs" Link="EmbeddedPack.cs" />
@@ -60,6 +61,8 @@
 
     <!-- Include MSBuild targets in the package -->
     <ItemGroup>
+        <None Include="build\2dog.engine.props" Pack="true" PackagePath="build\"/>
+        <None Include="buildTransitive\2dog.engine.props" Pack="true" PackagePath="buildTransitive\"/>
         <None Include="build\2dog.engine.targets" Pack="true" PackagePath="build\"/>
         <None Include="buildTransitive\2dog.engine.targets" Pack="true" PackagePath="buildTransitive\"/>
     </ItemGroup>

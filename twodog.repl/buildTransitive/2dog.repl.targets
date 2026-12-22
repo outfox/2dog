@@ -1,4 +1,9 @@
 <Project>
+    <ItemGroup Condition="'$(OutputType)' == 'Exe' And '$(IsTestProject)' != 'true' And
+                          ('$(Configuration)' == 'Editor' Or '$(Configuration)' == 'Debug')">
+        <AssemblyMetadata Include="TwoDogReplProject" Value="$(MSBuildProjectFullPath)" />
+        <AssemblyMetadata Include="TwoDogReplOutput" Value="$(TargetDir)" />
+    </ItemGroup>
     <ItemGroup>
         <None Include="$(MSBuildThisFileDirectory)../THIRD-PARTY-NOTICES.txt"
               Link="2dog.repl/THIRD-PARTY-NOTICES.txt" Visible="false"

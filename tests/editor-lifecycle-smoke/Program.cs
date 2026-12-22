@@ -6,19 +6,38 @@ using Engine = twodog.Engine;
 internal static class Program
 {
     [STAThread]
-    private static void Main(string[] args)
+    private static int Main(string[] args)
     {
+        var host = Directory.GetCurrentDirectory();
+        bool disposable = File.Exists(Path.Combine(host, "ReloadProject", ".watch-smoke"));
+        return twodog.EditorHotReload.Run(args, host, RunEditor, watchByDefault: disposable);
+    }
+
+    private static void RunEditor(string[] args)
+    {
+        if (System.Environment.GetEnvironmentVariable("TWODOG_TEST_IDE") == "1")
+        {
+            if (!System.Reflection.Metadata.MetadataUpdater.IsSupported ||
+                System.Environment.GetEnvironmentVariable("DOTNET_WATCH") == "1" ||
+                !AppContext.TryGetSwitch("Godot.Editor.BuildOnSave", out bool build) || build)
+                throw new Exception("The editor did not defer to the active IDE hot reload session.");
+            Console.WriteLine("EDITOR_IDE_HANDOFF_PASSED");
+            return;
+        }
+
+        int path = Array.IndexOf(args, "--path");
+        if (args.Contains("--editor-pid") && path >= 0)
+        {
+            RunPlayer(args[path + 1].Replace("%20", " "), args);
+            return;
+        }
         // Keep editor preferences and generated project files out of the user's profile and checkout.
         File.WriteAllText(Path.Combine(AppContext.BaseDirectory, "._sc_"), "");
-        if (args is ["--watch", var projectDir] && File.Exists(Path.Combine(projectDir, ".watch-smoke")))
+        var projectDir = Path.GetFullPath("ReloadProject");
+        if (File.Exists(Path.Combine(projectDir, ".watch-smoke")))
         {
-            var data = Directory.CreateDirectory(Path.Combine(AppContext.BaseDirectory, "editor_data"));
-            File.WriteAllText(Path.Combine(data.FullName, "editor_settings-4.8.tres"), """
-                [gd_resource type="EditorSettings" format=3]
-
-                [resource]
-                dotnet/build/build_on_save = true
-                """);
+            if (args is not ([] or ["--", "--no-hot-reload"]))
+                throw new Exception("The host changed the arguments after the Godot separator.");
             Run(projectDir, watched: true);
             return;
         }
@@ -31,6 +50,36 @@ internal static class Program
         {
             Directory.SetCurrentDirectory(AppContext.BaseDirectory);
             project.Delete(recursive: true);
+        }
+    }
+
+    private static void RunPlayer(string project, string[] args)
+    {
+        if (!File.Exists(Path.Combine(project, ".watch-smoke"))) throw new Exception("Expected a disposable game.");
+        using var engine = new Engine("EditorLifecycleSmoke", project, [.. args, "--headless", "--audio-driver", "Dummy"])
+        {
+            ProjectAssemblyDir = Path.Combine(project, ".godot/mono/temp/bin/Debug"),
+        };
+        engine.Start();
+        var node = engine.Tree.CurrentScene;
+        node.Set("Value", 73);
+        int previous = 0;
+        var deadline = System.Environment.TickCount64 + 90000;
+        while (engine.Update() && System.Environment.TickCount64 < deadline)
+        {
+            if (!ReferenceEquals(node, engine.Tree.CurrentScene) || node.Get("Value").AsInt32() != 73)
+                throw new Exception("Play replaced the managed scene or lost its state.");
+            int revision = node.Call("Revision").AsInt32();
+            if (revision != previous && node.Get("LastDrawn").AsInt32() == revision)
+            {
+                if (revision != previous + 1) throw new Exception("Skipped a Play revision.");
+                File.WriteAllText(Path.Combine(project, $".godot/played-{revision}"), "");
+                previous = revision;
+            }
+            if (revision == 3 && File.Exists(Path.Combine(project, ".godot/check-after-rebuild")) &&
+                !File.Exists(Path.Combine(project, ".godot/still-playing")))
+                File.WriteAllText(Path.Combine(project, ".godot/still-playing"), "");
+            Thread.Sleep(10);
         }
     }
 
@@ -117,11 +166,18 @@ internal static class Program
     {
         if (!System.Reflection.Metadata.MetadataUpdater.IsSupported)
             throw new Exception("SDK hot reload is unavailable.");
+        CheckRiderLaunch(watcher);
         var source = Path.Combine(project, "ReloadNode.cs");
         var original = File.ReadAllText(source);
         var settings = EditorInterface.Singleton.GetEditorSettings();
-        if (!settings.GetSetting("dotnet/build/build_on_save").AsBool())
-            throw new Exception("Build on Save was not enabled at startup.");
+        if (settings.GetSetting("dotnet/build/build_on_save").AsBool())
+            throw new Exception("The host changed the user's Build on Save preference.");
+        bool play = File.Exists(Path.Combine(project, "Play.tscn"));
+        if (play)
+        {
+            EditorInterface.Singleton.PlayCustomScene("res://Play.tscn");
+            WaitUntil(engine, () => File.Exists(Path.Combine(project, ".godot/played-1")), "first Play frame");
+        }
         var root = new Node2D();
         EditorInterface.Singleton.AddRootNode(root);
         var (context, id) = WatchProjectUnload(root);
@@ -129,8 +185,9 @@ internal static class Program
         using var payload = new Resource();
         SetUnsavedState(id, payload, watcher);
         PumpFor(engine, 2000);
-        CheckInPlace(engine, id, source, original);
-        if (!context.IsAlive || panel.Get("LastBuildInfo").AsGodotObject() != null)
+        var lastBuild = panel.Get("LastBuildInfo").AsGodotObject();
+        CheckInPlace(engine, id, project, original, play);
+        if (!context.IsAlive || panel.Get("LastBuildInfo").AsGodotObject() != lastBuild)
             throw new Exception("Method changes unexpectedly triggered a rebuild.");
         File.WriteAllText(source, original.Replace("Revision() => 1", "Revision() => MissingName"));
         WaitUntil(engine, () => panel.GetType().GetProperty("BuildResult")!.GetValue(panel)?.ToString() == "Error",
@@ -143,7 +200,30 @@ internal static class Program
             """));
         WaitUntil(engine, () => !context.IsAlive, "full reload after export change");
         CheckState(id, payload, watcher, 4);
+        if (play)
+        {
+            File.WriteAllText(Path.Combine(project, ".godot/check-after-rebuild"), "");
+            WaitUntil(engine, () => File.Exists(Path.Combine(project, ".godot/still-playing")),
+                "original Play instance after the editor rebuilt");
+            EditorInterface.Singleton.StopPlayingScene();
+            WaitUntil(engine, () => !EditorInterface.Singleton.IsPlayingScene(), "Play to stop");
+        }
         GodotObject.InstanceFromId(id)?.Free();
+    }
+
+    private static void CheckRiderLaunch(Node watcher)
+    {
+        var manager = watcher.GetType().Assembly.GetType("GodotTools.Ides.Rider.RiderPathManager", throwOnError: true)!;
+        var create = manager.GetMethod("RiderStartInfo", System.Reflection.BindingFlags.NonPublic |
+            System.Reflection.BindingFlags.Static)!;
+        var start = (System.Diagnostics.ProcessStartInfo)create.Invoke(null,
+            ["rider", "My Game.slnx", "My Script.cs", 12, 4])!;
+        if (!start.ArgumentList.TakeLast(6).SequenceEqual(["My Game.slnx", "--line", "12", "--column", "4", "My Script.cs"]))
+            throw new Exception("Opening Rider lost the solution or script location.");
+        if (start.Environment.Keys.Any(k => k.StartsWith("DOTNET_WATCH") || k.StartsWith("TWODOG_PLAY_") ||
+                k is "DOTNET_MODIFIABLE_ASSEMBLIES" or "TWODOG_WATCH_STARTUP" or "TWODOG_WATCH_PROJECT") ||
+            System.Environment.GetEnvironmentVariable("DOTNET_WATCH") != "1")
+            throw new Exception("Rider inherited watch state or launching it changed the editor environment.");
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
@@ -151,14 +231,18 @@ internal static class Program
         ((Node)GodotObject.InstanceFromId(id)!).Call("Revision").AsInt32() == revision;
 
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private static void CheckInPlace(Engine engine, ulong id, string source, string original)
+    private static void CheckInPlace(Engine engine, ulong id, string project, string original, bool play)
     {
+        var source = Path.Combine(project, "ReloadNode.cs");
         var node = (Node2D)GodotObject.InstanceFromId(id)!;
         foreach (int revision in new[] { 2, 3 })
         {
             File.WriteAllText(source, original.Replace("Revision() => 1", $"Revision() => {revision}"));
             WaitUntil(engine, () => node.Get("LastDrawn").AsInt32() == revision,
                 $"in-place revision {revision} and redraw");
+            if (play)
+                WaitUntil(engine, () => File.Exists(Path.Combine(project, $".godot/played-{revision}")),
+                    $"Play revision {revision} and redraw");
             if (!ReferenceEquals(node, GodotObject.InstanceFromId(id)) || node.Get("Value").AsInt32() != 73)
                 throw new Exception("Hot reload replaced the managed node or lost unsaved state.");
         }

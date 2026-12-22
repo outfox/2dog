@@ -135,14 +135,17 @@ dependencies across the host. Reimport changed source assets in the editor
 first. For GDScript, `reload("res://player.gd");` asks Godot to keep the
 state of existing instances.
 
-For C# method edits, start the Debug host under the .NET watcher.
+For C# method edits, start the REPL in `Editor` or `Debug`. Interactive
+and listening hosts start `dotnet watch` automatically.
 
 ```bash
-dotnet watch --project MyGame.repl run -- --repl-listen mygame
+dotnet run --project MyGame.repl -c Editor -- --repl-listen mygame
 ```
 
-Wait for the watcher to confirm the edit and check the same live node.
-Some edits require a process restart, which clears the sessions.
+Save a method body, wait for the update and call it on the same live node.
+Your variables, selection and scratch worlds stay in the session.
+Edits that require a restart clear those sessions when you relaunch.
+See [C# hot reload](/configuration/repl#hot-reload) for launch options.
 
 ## Coding Agents
 

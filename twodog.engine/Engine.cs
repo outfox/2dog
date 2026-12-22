@@ -53,6 +53,7 @@ public partial class Engine : IDisposable, IAsyncDisposable
     private IDisposable? _errorCapture;
     private WindowsLifecycleTrace? _lifecycleTrace;
     private EditorScriptDocs? _editorScriptDocs;
+    private PlayHotReload? _playHotReload;
 
     /// <summary>Creates an engine and resolves its content when no path is supplied.</summary>
     /// <param name="project">Label passed as Godot's first argument.</param>
@@ -356,6 +357,7 @@ public partial class Engine : IDisposable, IAsyncDisposable
         }
         _lifecycleTrace = WindowsLifecycleTrace.TryStart();
         _editorScriptDocs = EditorScriptDocs.TryInstall();
+        _playHotReload = PlayHotReload.TryStart(_args);
         X11EventQueue.Initialize();
         return godotInstance;
     }
@@ -583,6 +585,7 @@ public partial class Engine : IDisposable, IAsyncDisposable
         try
         {
             bool quit;
+            _playHotReload?.ApplyPending();
 #if GODOT4_8_OR_GREATER
             if (deltaSeconds is double seconds)
                 quit = OperatingSystem.IsBrowser() ? WebHost.Iteration(seconds) : instance.IterationWithDelta(seconds);
@@ -706,6 +709,7 @@ public partial class Engine : IDisposable, IAsyncDisposable
             try
             {
                 Interlocked.Exchange(ref _lifecycleTrace, null)?.Dispose();
+                Interlocked.Exchange(ref _playHotReload, null)?.Dispose();
                 Interlocked.Exchange(ref _editorScriptDocs, null)?.Dispose();
                 try
                 {

@@ -295,6 +295,12 @@
             <!-- Ambient GODOT_EDITOR/GODOT4 settings belong to IDEs, not this content pipeline. -->
             <!-- GodotTools: 2dog.tools package, or the source checkout -->
             <_TwoDogToolsDir>$(TwoDogGodotToolsDir)</_TwoDogToolsDir>
+            <!-- An IDE can evaluate the project while a local repack invalidates the package extraction.
+                 Recheck NuGet's resolved path when the build actually needs the tools. -->
+            <_TwoDogToolsPackage Condition="'$(TwoDogPackageSuffix)' == ''">$(Pkg2dog_tools)</_TwoDogToolsPackage>
+            <_TwoDogToolsPackage Condition="'$(TwoDogPackageSuffix)' == '.double'">$(Pkg2dog_tools_double)</_TwoDogToolsPackage>
+            <_TwoDogToolsDir Condition="'$(_TwoDogToolsDir)' == '' And '$(_TwoDogToolsPackage)' != '' And Exists('$(_TwoDogToolsPackage)/tools/GodotSharp/Tools/GodotTools.dll')">$(_TwoDogToolsPackage)/tools/GodotSharp/Tools/</_TwoDogToolsDir>
+            <_TwoDogToolsDir Condition="'$(_TwoDogToolsDir)' == '' And '$(TwoDogGodotBinDir)' != '' And Exists('$(TwoDogGodotBinDir)/GodotSharp/Tools/GodotTools.dll')">$(TwoDogGodotBinDir)/GodotSharp/Tools/</_TwoDogToolsDir>
             <_TwoDogToolsDir Condition="'$(_TwoDogToolsDir)' == '' And Exists('$(MSBuildThisFileDirectory)../../godot/bin/$(TwoDogNativeOutputSubdir)GodotSharp/Tools/GodotTools.dll')">$(MSBuildThisFileDirectory)../../godot/bin/$(TwoDogNativeOutputSubdir)GodotSharp/Tools/</_TwoDogToolsDir>
             <TwoDogCanUseImportHelper>false</TwoDogCanUseImportHelper>
             <TwoDogCanUseImportHelper Condition="'$(TwoDogImportHelperPath)' != '' And '$(TwoDogEditorLibGodotPath)' != '' And Exists('$(TwoDogEditorLibGodotPath)') And '$(_TwoDogToolsDir)' != '' And '$(TwoDogGodotApiSourcePath)' != ''">true</TwoDogCanUseImportHelper>
