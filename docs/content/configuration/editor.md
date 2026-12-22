@@ -72,6 +72,31 @@ to the normal Debug build. Compiler errors leave the last working code
 active. Once fallback starts, Build on Save continues with full assembly
 reloads. Restart the watch session when you want in-place updates again.
 
+## Update a game launched with Play (experimental)
+
+Enable **Build on Save** and launch the editor with
+`TWODOG_PLAY_HOT_RELOAD=1`. This example uses Nushell and the .NET 11 SDK.
+
+```nu
+with-env { TWODOG_PLAY_HOT_RELOAD: "1" } {
+    dotnet watch --project MyGame.editor -c Debug run
+}
+```
+
+Press **Play**, change a method body on a C# node and save. The game
+applies the update between frames and queues a redraw. Existing nodes and
+their fields stay alive. Choose **Never (v)** if the SDK offers to restart.
+
+The editor forwards updates to local Play processes over a same-user pipe.
+Both processes must have loaded the same build of the game assembly.
+This prototype reads the .NET SDK's internal update cache, so it can stop
+working with a different SDK. It doesn't update separately launched games.
+
+Compiler errors leave the last working code active. If you change the
+script structure or the editor rebuilds, the game keeps running its current
+code. Stop and play again to load the new build. Restart the watch session
+to resume in-place updates.
+
 ## Reload game scripts
 
 If **Build** succeeds but your script still behaves as it did before,
