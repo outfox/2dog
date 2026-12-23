@@ -236,6 +236,8 @@ def parse_arguments(argv=None):
                         help="Use an existing Dawn boundary SDK instead of preparing the pinned SDK")
     parser.add_argument("--no-d3d12", action="store_true",
                         help="Skip Direct3D 12 and its MSVC-built Mesa dependency for Windows builds")
+    parser.add_argument("--windows-release-clang", action="store_true",
+                        help="Build Windows x64 release templates with clang-cl -Os and ThinLTO")
     parser.add_argument(
         "--simulator", action="store_true",
         help="iOS only: build the Simulator slice (iossimulator-arm64) instead of the device archive",
@@ -671,6 +673,10 @@ def build_libgodot(args, platform_config: PlatformConfig):
         ]
         if args.cache_path:
             cmd.append(f"cache_path={args.cache_path}")
+        clang_release = (getattr(args, "windows_release_clang", False) and target == "template_release"
+                         and platform_config.godot_platform == "windows" and platform_config.godot_arch == "x86_64")
+        if clang_release:
+            cmd.extend(["use_mingw=no", "use_llvm=yes", "optimize=size", "lto=thin"])
         cmd.extend(d3d12_flags(args, platform_config))
         cmd.extend(webgpu_flags(args, platform_config))
         run_with_live_output(cmd, cwd="godot", description=task_desc)
@@ -701,16 +707,20 @@ def build_libgodot(args, platform_config: PlatformConfig):
             destination.mkdir(parents=True, exist_ok=True)
             shutil.copy2(Path("godot/bin") / name, destination / "libgodot.a")
 
-        elif getattr(args, "precision", "single") == "double":
-            # SCons names double binaries separately; stage all double payloads together.
+        elif clang_release or getattr(args, "precision", "single") == "double":
+            # Keep SCons's .llvm suffix out of the package and stage both precisions under their usual names.
             import shutil
             from pathlib import Path
 
+            precision = getattr(args, "precision", "single")
             prefix = "godot" if platform_config.godot_platform == "windows" else "libgodot"
-            name = (f"{prefix}.{platform_config.godot_platform}.{target}.double."
-                    f"{platform_config.godot_arch}.shared_library{platform_config.lib_extension}")
-            native_output_dir("double").mkdir(parents=True, exist_ok=True)
-            shutil.copy2(Path("godot/bin") / name, native_output_dir("double") / name)
+            suffix = ".double" if precision == "double" else ""
+            stem = f"{prefix}.{platform_config.godot_platform}.{target}{suffix}.{platform_config.godot_arch}"
+            extension = f".shared_library{platform_config.lib_extension}"
+            source = f"{stem}{'.llvm' if clang_release else ''}{extension}"
+            destination = native_output_dir(precision)
+            destination.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(Path("godot/bin") / source, destination / (stem + extension))
 
 
 def ios_archive_name(target, dev_build, precision, simulator):
