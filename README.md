@@ -19,6 +19,22 @@ browser, inside a .NET UI, or under **xUnit and NUnit with a real Godot engine**
 
 **2dog** is available fully precompiled from [NuGet.org](https://www.nuget.org/packages/2dog/) and as [GitHub Releases](https://github.com/outfox/2dog/releases/latest). *(no need to clone this repo)*
 
+<details><summary>Loading native Windows Debug symbols</summary>
+
+In Visual Studio, add `https://github.com/outfox/2dog/releases/download/` as a symbol server under
+**Tools → Options → Debugging → Symbols**. In WinDbg, add the server and reload the Debug DLL's symbols
+with these commands.
+
+```text
+.sympath+ srv*C:\Symbols*https://github.com/outfox/2dog/releases/download/
+.reload /f libgodot-debug.dll
+```
+
+The debugger selects the matching PDB for either precision and caches it locally.
+For older builds or offline debugging, [download the PDB manually](platforms/twodog.win-x64/README.md#native-debugging).
+
+</details>
+
 <details><summary>Contributing or building 2dog from source</summary>
 
 Poe is the build entry point; tasks live in [pyproject.toml](pyproject.toml).
