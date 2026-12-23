@@ -273,9 +273,7 @@ jobs:
             arch: x86_64
             rid: win-x64
             lib_ext: dll
-          - platform: windows
-            target: template_release
-            build_args: --windows-release-clang
+            build_args: --windows-clang
           - platform: macos
             runner: blacksmith-12vcpu-macos-latest
             arch: arm64
@@ -441,9 +439,9 @@ jobs:
             if ($installer.ExitCode -notin 0, 3010) { throw "Build Tools install failed: $($installer.ExitCode)" }
           }
 
-      # Extract the pinned compiler privately so runner upgrades cannot change the release toolchain.
-      - name: Set up clang-cl for Windows release templates
-        if: matrix.build_args == '--windows-release-clang'
+      # Extract the pinned compiler privately so runner upgrades cannot change the toolchain.
+      - name: Set up clang-cl for Windows libgodot
+        if: matrix.platform == 'windows'
         shell: pwsh
         run: |
           $version = '23.1.7'
@@ -591,7 +589,6 @@ jobs:
             --no-editor \
             --no-glue \
             --dev-build no \
-            --debug-symbols no \
             --scu-build yes \
             --cache-path godot/.scons_cache ${{ matrix.build_args }}
 
@@ -610,6 +607,28 @@ jobs:
             --emscripten "$EMSDK/upstream/emscripten" \
             --archive godot/bin/web/template_debug/libgodot/libgodot.a \
             --output "$RUNNER_TEMP/webgpu-compiler-tests"
+
+      - name: Verify the Windows debug PDB resolves a native source line
+        if: matrix.platform == 'windows' && matrix.target == 'template_debug'
+        shell: pwsh
+        run: |
+          $dll = "godot/bin/${env:NATIVE_SUBDIR}godot.windows.template_debug${env:NATIVE_SUFFIX}.x86_64.shared_library.dll"
+          $exports = llvm-readobj --coff-exports $dll | Out-String
+          if ($exports -notmatch 'Name: libgodot_create_godot_instance\s+RVA: (0x[0-9A-F]+)') { throw 'Missing libgodot entry point' }
+          $location = llvm-symbolizer --relative-address "--obj=$dll" $Matches[1] | Out-String
+          Write-Host $location
+          if ($location -notmatch '\.cpp:[1-9]\d*:') { throw 'Missing or mismatched native debug symbols' }
+
+      # Keep full native symbols downloadable without making every NuGet restore fetch the PDB.
+      - name: Upload Windows debug symbols
+        if: matrix.platform == 'windows' && matrix.target == 'template_debug'
+        uses: actions/upload-artifact@v7
+        with:
+          overwrite: true
+          name: libgodot-win-x64-debug-symbols-${{ needs.preflight.outputs.line }}-${{ inputs.precision }}
+          path: godot/bin/${{ env.NATIVE_SUBDIR }}libgodot-debug.pdb
+          if-no-files-found: error
+          retention-days: 7
 
       # Upload the library under its original Godot file name; the release job zips it as-is.
       - name: Upload artifact
@@ -811,6 +830,7 @@ jobs:
           - iOS device and Simulator arm64 (template_release, template_debug — static libgodot.a; experimental)
 
           ### Additional assets
+          - `libgodot-win-x64-debug-symbols.zip` — extract the matching PDB beside `libgodot-debug.dll`
           - `godotsharp.zip` — GodotSharp assemblies (platform-independent)
           - `godotsharp-nupkgs.zip` — GodotSharp NuGet packages
           - `godot-source-generators.zip` — Godot.SourceGenerators.dll

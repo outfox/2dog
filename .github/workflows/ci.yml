@@ -264,7 +264,10 @@ jobs:
           TAG="godot-${{ needs.check-natives.outputs.hash }}${TWODOG_RELEASE_SUFFIX}"
           echo "Looking for release: $TAG"
           mkdir -p release-assets
-          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --dir release-assets
+          # The standalone Windows PDB archive is only needed by debuggers.
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --dir release-assets \
+            --pattern native-build.json --pattern 'godot*.zip' \
+            --pattern 'libgodot-*-template_*.zip' --pattern 'libgodot-*-editor.zip'
           echo "Downloaded assets:"
           ls -lh release-assets/
 

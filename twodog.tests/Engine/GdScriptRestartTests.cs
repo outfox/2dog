@@ -7,7 +7,7 @@ namespace twodog.tests.EngineTests;
 [Collection(nameof(EngineRestartCollection))]
 public class GdScriptRestartTests
 {
-    private const string LoopScript = """
+    private const string Script = """
         extends RefCounted
 
         func sum_loop(n: int) -> int:
@@ -15,6 +15,11 @@ public class GdScriptRestartTests
             for i in n:
                 total += i
             return total
+
+        func sum_recursive(n: int) -> int:
+            if n == 0:
+                return 0
+            return n + sum_recursive(n - 1)
         """;
 
     [Fact]
@@ -31,18 +36,21 @@ public class GdScriptRestartTests
             };
             engine.Start(loadMainScene: false);
             Assert.Contains("user-marker", OS.GetCmdlineUserArgs());
-            Assert.Equal(499500L, RunSumLoop(1000));
+            CheckScriptCalls();
             Assert.Empty(engine.Errors.Drain());
         }
     }
 
-    private static long RunSumLoop(int n)
+    private static void CheckScriptCalls()
     {
-        using var script = new GDScript { SourceCode = LoopScript };
+        using var script = new GDScript { SourceCode = Script };
         Assert.Equal(Error.Ok, script.Reload());
         using var instance = new RefCounted();
         instance.SetScript(script);
-        using var result = instance.Call("sum_loop", n);
-        return result.AsInt64();
+        using var loop = instance.Call("sum_loop", 1000);
+        Assert.Equal(499500L, loop.AsInt64());
+        // Unoptimized clang-cl builds used over 130 KiB of native stack per VM call.
+        using var recursive = instance.Call("sum_recursive", 32);
+        Assert.Equal(528L, recursive.AsInt64());
     }
 }

@@ -236,6 +236,8 @@ def parse_arguments(argv=None):
                         help="Use an existing Dawn boundary SDK instead of preparing the pinned SDK")
     parser.add_argument("--no-d3d12", action="store_true",
                         help="Skip Direct3D 12 and its MSVC-built Mesa dependency for Windows builds")
+    parser.add_argument("--windows-clang", action="store_true",
+                        help="Build Windows x64 libgodot with clang-cl and full native symbols for template_debug")
     parser.add_argument("--windows-release-clang", action="store_true",
                         help="Build Windows x64 release templates with clang-cl -Os and ThinLTO")
     parser.add_argument(
@@ -418,7 +420,10 @@ def show_build_config(args, platform_config: PlatformConfig):
     if getattr(args, "simulator", False):
         table.add_row("iOS slice", "Simulator (iossimulator-arm64)")
     table.add_row("Maximum build jobs", str(get_scons_job_limit() or "SCons default"))
-    table.add_row("Debug Symbols (separate)", args.debug_symbols)
+    if windows_clang(args, platform_config, "template_debug") and args.target in ("all", "template_debug"):
+        table.add_row("Debug Symbols (separate)", "yes (template_debug)" if args.debug_symbols == "no" else "yes")
+    else:
+        table.add_row("Debug Symbols (separate)", args.debug_symbols)
     table.add_row("SCU Build", args.scu_build)
     table.add_row("Dev Build", args.dev_build)
 
@@ -617,6 +622,12 @@ def build_libgodot_web(args):
         console.print(f"[green]Web payload staged: {dst}[/green]")
 
 
+def windows_clang(args, config, target):
+    return (config.godot_platform == "windows" and config.godot_arch == "x86_64"
+            and (getattr(args, "windows_clang", False)
+                 or (target == "template_release" and getattr(args, "windows_release_clang", False))))
+
+
 def build_libgodot(args, platform_config: PlatformConfig):
     """Build the libgodot library."""
     if platform_config.godot_platform == Platform.WEB.value:
@@ -643,6 +654,9 @@ def build_libgodot(args, platform_config: PlatformConfig):
         # template_release should never be a dev build (for optimized release binaries)
         # editor target uses the configurable dev_build setting
         use_dev_build = "no" if target == "template_release" else args.dev_build
+        clang = windows_clang(args, platform_config, target)
+        clang_debug = clang and target == "template_debug"
+        symbols = "yes" if clang_debug else args.debug_symbols
 
         task_desc = (
             "Building libgodot ("  # noqa: W503
@@ -666,17 +680,25 @@ def build_libgodot(args, platform_config: PlatformConfig):
             *(["vulkan=no", "generate_bundle=no", "ios_min_version=15.0", f"simulator={'yes' if getattr(args, 'simulator', False) else 'no'}"] if is_ios else []),
             f"dev_build={use_dev_build}",
             f"scu_build={args.scu_build}",
-            f"debug_symbols={args.debug_symbols}",
-            f"separate_debug_symbols={args.debug_symbols}",
+            f"debug_symbols={symbols}",
+            f"separate_debug_symbols={symbols}",
             # Allow --path override at runtime (needed for libgodot to load projects)
             "disable_path_overrides=no",
         ]
         if args.cache_path:
             cmd.append(f"cache_path={args.cache_path}")
-        clang_release = (getattr(args, "windows_release_clang", False) and target == "template_release"
-                         and platform_config.godot_platform == "windows" and platform_config.godot_arch == "x86_64")
-        if clang_release:
-            cmd.extend(["use_mingw=no", "use_llvm=yes", "optimize=size", "lto=thin"])
+        if clang:
+            cmd.extend(["use_mingw=no", "use_llvm=yes"])
+            if target == "template_release":
+                cmd.extend(["optimize=size", "lto=thin"])
+            elif target == "editor":
+                # clang-cl maps Godot's /O2 to -O3. /clang: overrides it after driver option processing.
+                cmd.extend(["optimize=speed", "ccflags=/clang:-O2", "lto=thin"])
+            else:
+                # -O0 exhausts a Windows host's stack in short recursive GDScript calls. Keep frames intact at -Og.
+                cmd.extend(["optimize=custom", "lto=none",
+                            "ccflags=/clang:-Og /Ob0 /clang:-fno-omit-frame-pointer /clang:-fno-optimize-sibling-calls",
+                            "linkflags=/OPT:NOICF /OPT:NOREF /PDBALTPATH:libgodot-debug.pdb"])
         cmd.extend(d3d12_flags(args, platform_config))
         cmd.extend(webgpu_flags(args, platform_config))
         run_with_live_output(cmd, cwd="godot", description=task_desc)
@@ -707,7 +729,7 @@ def build_libgodot(args, platform_config: PlatformConfig):
             destination.mkdir(parents=True, exist_ok=True)
             shutil.copy2(Path("godot/bin") / name, destination / "libgodot.a")
 
-        elif clang_release or getattr(args, "precision", "single") == "double":
+        elif clang or getattr(args, "precision", "single") == "double":
             # Keep SCons's .llvm suffix out of the package and stage both precisions under their usual names.
             import shutil
             from pathlib import Path
@@ -715,12 +737,16 @@ def build_libgodot(args, platform_config: PlatformConfig):
             precision = getattr(args, "precision", "single")
             prefix = "godot" if platform_config.godot_platform == "windows" else "libgodot"
             suffix = ".double" if precision == "double" else ""
-            stem = f"{prefix}.{platform_config.godot_platform}.{target}{suffix}.{platform_config.godot_arch}"
+            stem = f"{prefix}.{platform_config.godot_platform}.{target}"
+            dev = ".dev" if use_dev_build == "yes" else ""
+            arch = f"{suffix}.{platform_config.godot_arch}"
             extension = f".shared_library{platform_config.lib_extension}"
-            source = f"{stem}{'.llvm' if clang_release else ''}{extension}"
+            source = Path("godot/bin") / f"{stem}{dev}{arch}{'.llvm' if clang else ''}{extension}"
             destination = native_output_dir(precision)
             destination.mkdir(parents=True, exist_ok=True)
-            shutil.copy2(Path("godot/bin") / source, destination / (stem + extension))
+            shutil.copy2(source, destination / (stem + arch + extension))
+            if clang_debug:
+                shutil.copy2(source.with_suffix(".pdb"), destination / "libgodot-debug.pdb")
 
 
 def ios_archive_name(target, dev_build, precision, simulator):
