@@ -8,6 +8,6 @@ head:
 
 # GDScript JIT
 
-The experimental MIR JIT has been removed. See
-[Choose how to run GDScript](/cli/configure#choose-how-to-run-gdscript)
-for migration instructions.
+The experimental MIR JIT is only in the desktop `editor` engine variant, where
+passing `--jit` enables it. The `debug` and `release` engines don't include it.
+See [Choose how to run GDScript](/cli/configure#choose-how-to-run-gdscript).

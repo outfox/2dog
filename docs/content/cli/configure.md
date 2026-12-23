@@ -90,9 +90,10 @@ same time, see [`2dog update`](/cli/update).
 | `--gdscript contracts` | Runs scripts in Godot and generates C# interfaces for calling them. |
 | `--gdscript il` | Generates the same interfaces and compiles supported scripts into a .NET assembly. |
 
-If you used the experimental MIR JIT, remove `--jit` from your launch
-arguments and `TwoDogGDScriptJIT` from your project. Godot interprets
-your scripts by default. You can still opt into IL compilation at build time.
+If you used the experimental MIR JIT, remove `TwoDogGDScriptJIT` from your
+project. The `debug` and `release` engines no longer include the JIT; the
+`editor` variant still accepts `--jit`. Godot interprets your scripts by
+default. You can still opt into IL compilation at build time.
 
 In `contracts` and `il` modes, 2dog adds a project under `.2dog-scripts/`
 next to the host's project file. Commit the new `.csproj` and the updated
