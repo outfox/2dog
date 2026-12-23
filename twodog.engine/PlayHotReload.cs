@@ -1,6 +1,7 @@
 using System;
 using System.Collections;
 using System.Collections.Concurrent;
+using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 using System.IO;
 using System.IO.Pipes;
@@ -33,17 +34,41 @@ internal sealed class PlayHotReload : IDisposable
     private readonly TaskCompletionSource<Delta> _first = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private TaskCompletionSource<Delta> _next;
     private int _generation;
+    private readonly int _parameters;
+    private readonly int _attributes;
+    private readonly Dictionary<EntityHandle, (ConstantTypeCode Type, byte[] Value)> _defaults = new();
+    private readonly byte[]? _minimum;
+    private int _blobOffset;
 
     private sealed record Delta(byte[] Metadata, byte[] IL, byte[] Pdb)
     {
         internal readonly TaskCompletionSource<Delta> Next = new(TaskCreationOptions.RunContinuationsAsynchronously);
     }
 
-    private PlayHotReload(Assembly project, bool editor)
+    private unsafe PlayHotReload(Assembly project, bool editor)
     {
         _module = project.ManifestModule.ModuleVersionId;
         // The editor must never keep the collectible project assembly alive.
         _game = editor ? null : project;
+        if (editor && project.TryGetRawMetadata(out var data, out int length))
+        {
+            var baseline = new MetadataReader(data, length);
+            _parameters = baseline.GetTableRowCount(TableIndex.Param);
+            _attributes = baseline.CustomAttributes.Count;
+            _blobOffset = baseline.GetHeapSize(HeapIndex.Blob);
+            for (int i = 1; i <= baseline.GetTableRowCount(TableIndex.Constant); i++)
+            {
+                var constant = baseline.GetConstant(MetadataTokens.ConstantHandle(i));
+                if (constant.Parent.Kind == HandleKind.Parameter)
+                    _defaults.Add(constant.Parent, (constant.TypeCode, baseline.GetBlobBytes(constant.Value)));
+            }
+            foreach (var handle in baseline.GetAssemblyDefinition().GetDeclarativeSecurityAttributes())
+            {
+                var request = baseline.GetDeclarativeSecurityAttribute(handle);
+                if (request.Action == DeclarativeSecurityAction.RequestMinimum)
+                    _minimum = baseline.GetBlobBytes(request.PermissionSet);
+            }
+        }
         _next = _first;
     }
 
@@ -125,18 +150,49 @@ internal sealed class PlayHotReload : IDisposable
             ?? throw new InvalidDataException($"Missing {key}.");
         var delta = new Delta(Bytes("MetadataDelta"), Bytes("ILDelta"), Bytes("PdbDelta"));
         using var provider = MetadataReaderProvider.FromMetadataImage([..delta.Metadata]);
-        foreach (var entry in provider.GetMetadataReader().GetEditAndContinueLogEntries())
+        var reader = provider.GetMetadataReader();
+        foreach (var entry in reader.GetEditAndContinueLogEntries())
         {
-            if (entry.Operation != EditAndContinueOperation.Default ||
-                entry.Handle.Kind is not (HandleKind.MethodDefinition or HandleKind.StandaloneSignature or
-                HandleKind.MemberReference or HandleKind.TypeReference or HandleKind.TypeSpecification or
-                HandleKind.MethodSpecification or HandleKind.AssemblyReference))
-                throw new InvalidOperationException("The update changes the project structure.");
+            if (entry.Operation != EditAndContinueOperation.Default || !IsBodyEdit(entry.Handle))
+                throw new InvalidOperationException($"The update changes the project structure ({entry.Operation}, {entry.Handle.Kind}).");
         }
+
+        // Optional parameters can bring fresh Constant rows even when only the method body changed.
+        for (int i = 1; i <= reader.GetTableRowCount(TableIndex.Constant); i++)
+        {
+            var constant = reader.GetConstant(MetadataTokens.ConstantHandle(i));
+            int offset = MetadataTokens.GetHeapOffset(constant.Value) - _blobOffset;
+            if (!_defaults.TryGetValue(constant.Parent, out var original) || constant.TypeCode != original.Type ||
+                offset < 0 || !reader.GetBlobBytes(MetadataTokens.BlobHandle(offset)).AsSpan().SequenceEqual(original.Value))
+                throw new InvalidOperationException("The update changes a default value.");
+        }
+        // Roslyn repeats the assembly's minimum permission request on every edit with AllowUnsafeBlocks.
+        // Blob handles span all generations. Only accept the original request, byte for byte.
+        foreach (var handle in reader.DeclarativeSecurityAttributes)
+        {
+            var request = reader.GetDeclarativeSecurityAttribute(handle);
+            int offset = MetadataTokens.GetHeapOffset(request.PermissionSet) - _blobOffset;
+            if (_minimum == null || request.Parent.Kind != HandleKind.AssemblyDefinition ||
+                request.Action != DeclarativeSecurityAction.RequestMinimum || offset < 0 ||
+                !reader.GetBlobBytes(MetadataTokens.BlobHandle(offset)).AsSpan().SequenceEqual(_minimum))
+                throw new InvalidOperationException("The update changes declarative security.");
+        }
+        _blobOffset += reader.GetHeapSize(HeapIndex.Blob);
         _generation++;
         _next.SetResult(delta);
         _next = delta.Next;
     }
+
+    // A changed method can repeat existing parameter and nullable attribute rows.
+    private bool IsBodyEdit(EntityHandle handle) => handle.Kind switch
+    {
+        HandleKind.Parameter => MetadataTokens.GetRowNumber(handle) <= _parameters,
+        HandleKind.CustomAttribute => MetadataTokens.GetRowNumber(handle) <= _attributes,
+        HandleKind.MethodDefinition or HandleKind.StandaloneSignature or HandleKind.MemberReference or
+            HandleKind.TypeReference or HandleKind.TypeSpecification or HandleKind.MethodSpecification or
+            HandleKind.AssemblyReference or HandleKind.Constant or HandleKind.DeclarativeSecurityAttribute => true,
+        _ => false,
+    };
 
     private async Task Listen(string session, CancellationToken stop)
     {

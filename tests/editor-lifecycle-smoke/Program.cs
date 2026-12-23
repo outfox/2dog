@@ -237,7 +237,8 @@ internal static class Program
         var node = (Node2D)GodotObject.InstanceFromId(id)!;
         foreach (int revision in new[] { 2, 3 })
         {
-            File.WriteAllText(source, original.Replace("Revision() => 1", $"Revision() => {revision}"));
+            File.WriteAllText(source, original.Replace("Revision() => 1", $"Revision() => {revision}")
+                .Replace("DrawRevision(string? label, bool enabled = false) => 1", $"DrawRevision(string? label, bool enabled = false) => {revision}"));
             WaitUntil(engine, () => node.Get("LastDrawn").AsInt32() == revision,
                 $"in-place revision {revision} and redraw");
             if (play)
