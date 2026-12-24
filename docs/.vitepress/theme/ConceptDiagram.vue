@@ -63,8 +63,8 @@ defineProps<{ name: ConceptDiagramName }>()
       </g>
       <g class="c-net">
         <rect class="box" x="384" y="66" width="270" height="46" rx="6" />
-        <text class="title" x="519" y="86" text-anchor="middle">Your .NET Host</text>
-        <text class="meta" x="519" y="103" text-anchor="middle">Desktop · Web · Mobile · Tests</text>
+        <text class="title" x="519" y="86" text-anchor="middle">.NET Host</text>
+        <text class="meta" x="519" y="103" text-anchor="middle">Desktop · Web · Mobile · Editor · Tools · Tests</text>
       </g>
       <g class="c-hot">
         <path class="arrow" d="M519 112 V125" />
