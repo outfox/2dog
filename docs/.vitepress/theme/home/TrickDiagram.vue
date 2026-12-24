@@ -14,6 +14,7 @@ export type Diagram =
   | 'readback'
   | 'window-visibility'
   | 'inspector-docs'
+  | 'hot-reload'
 
 const browsers = ['Chromium', 'Webkit', 'QtWebEngine', 'Vivaldi', 'Firefox']
 
@@ -106,6 +107,42 @@ const dogIcon = computed(() => withBase(isDark.value ? '/icon.svg' : '/icon-ligh
         <rect class="f tooltip" x="198" y="92" width="87" height="40" rx="5" />
         <text x="206" y="108">Radius</text>
         <text class="ink regular" x="206" y="124">Glow radius.</text>
+      </g>
+    </template>
+
+    <template v-else-if="name === 'hot-reload'">
+      <g class="c-net">
+        <rect class="f" x="4" y="24" width="112" height="96" rx="7" />
+        <text x="14" y="43">Player.cs</text>
+        <path class="s fine" d="M4 51 H116" />
+        <text class="mono ink" x="14" y="70">void Jump() {</text>
+        <path class="s c-hot" d="M12 79 v13" />
+        <text class="mono c-hot" x="20" y="89">vel.Y = -9;</text>
+        <text class="mono ink" x="14" y="108">}</text>
+      </g>
+      <g class="c-hot">
+        <text class="small" x="134" y="63" text-anchor="middle">Save</text>
+        <path class="s flow" d="M121 72 H148 C160 72 158 38 172 38 M148 72 C160 72 158 106 172 106" />
+        <path class="s" d="M168 34 l4 4 -4 4 M168 102 l4 4 -4 4" />
+      </g>
+      <g class="c-godot">
+        <rect class="f" x="178" y="10" width="106" height="56" rx="7" />
+        <image :href="withBase('/icons/godot-editor/Godot.svg')" x="186" y="14" width="16" height="16" />
+        <text x="207" y="27">Editor</text>
+        <path class="s fine" d="M178 34 H284" />
+        <rect class="d spin c-scene" x="194" y="42" width="16" height="16" rx="2" />
+        <text class="mono ink" x="222" y="54">[Tool]</text>
+      </g>
+      <g class="c-scene">
+        <rect class="f" x="178" y="78" width="106" height="56" rx="7" />
+        <path class="d" d="M189 85 l9 5 -9 5 Z" />
+        <text x="204" y="95">Play</text>
+        <path class="s fine" d="M178 102 H284" />
+        <g class="hop">
+          <image :href="dogIcon" x="191" y="107" width="22" height="22" />
+        </g>
+        <path class="s fine" d="M190 129 h24" />
+        <text class="mono ink" x="222" y="122">running</text>
       </g>
     </template>
 
