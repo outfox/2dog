@@ -2595,6 +2595,18 @@ jobs:
       - name: Validate complete release and record source attempt
         run: uv run --no-project python .ci/release-source/scripts/release_packages.py stage "${GITHUB_REF#refs/tags/}"
 
+      # A tag can reuse both native builds without running build-natives.yml.
+      - name: Publish Windows Debug symbols for SymSrv
+        working-directory: .ci/release-source
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if ! command -v llvm-pdbutil-18 >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends llvm-18
+          fi
+          uv run --no-project python -m scripts.publish_windows_symbols "$GITHUB_WORKSPACE/packages" llvm-pdbutil-18
+
       # Every release starts as a GitHub prerelease; publish.yml makes a stable one a full release on promotion.
       # A rerun never replaces assets: they may already be promoted. Delete the release to restage it.
       - name: Create GitHub release
