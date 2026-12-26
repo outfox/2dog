@@ -6,6 +6,12 @@
     <PropertyGroup>
         <_TwoDogHostBuild>true</_TwoDogHostBuild>
     </PropertyGroup>
+    <!-- dotnet watch stops the app it started when an edit makes it fail. Give it a stand-in and let the launcher
+         (EditorHotReload) own the real host. This runtime config leaves the SDK's update agent to that host. -->
+    <PropertyGroup Condition="'$(TWODOG_WATCH_PROJECT)' == '$(MSBuildProjectDirectory)'">
+        <RunCommand>dotnet</RunCommand>
+        <RunArguments>exec --runtimeconfig &quot;$(MSBuildThisFileDirectory)watch.runtimeconfig.json&quot; &quot;$(TargetPath)&quot; $(StartArguments)</RunArguments>
+    </PropertyGroup>
     <!-- A solution builds the game separately. Share that project instance and validate the host's resolved bindings.
          Only the game gets the flag: any other project would build a second time for references that lack it. -->
     <ItemGroup Condition="'$(BuildingSolutionFile)' != 'true'">

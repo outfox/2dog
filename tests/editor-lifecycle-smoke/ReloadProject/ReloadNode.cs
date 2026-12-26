@@ -14,6 +14,7 @@ public partial class ReloadNode : Node2D, ISerializationListener
     public int LastDrawn { get; private set; }
     public override void _Draw() => LastDrawn = DrawRevision(null);
     public void Increment() => Value++;
+    public int Stored() => StoredLambda.Call();
 
     public void OnBeforeSerialize() => Name = "Serialized";
 
@@ -25,3 +26,10 @@ public partial class ReloadNode : Node2D, ISerializationListener
 }
 
 public partial class ReloadRef : RefCounted { }
+
+public static class StoredLambda
+{
+    private static System.Func<int> _stored;
+    public static int Call() => (_stored ??= () => 41)();
+    public static int Replacement() => 42;
+}

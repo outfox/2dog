@@ -21,19 +21,18 @@ public static class ReplHost
     /// chooses the name and also keeps a scripted host listening. Remaining arguments go to Godot.</summary>
     public static int Run(string[] args, Func<string[], Engine> createEngine, params Assembly[] references)
     {
+        if (EditorHotReload.RunStandIn()) return 0;
         var options = ReplPipeOptions.Parse(args);
         if (options.Connect is { } connect) return ReplPipeClient.RunAsync(connect).GetAwaiter().GetResult();
         var host = Assembly.GetEntryAssembly();
-        var interactive = ReplConsole.IsInteractive;
-        if (host != null && options.ShouldWatch(interactive) && !Debugger.IsAttached && !MetadataUpdater.IsSupported &&
+        if (host != null && options.ShouldWatch(ReplConsole.IsInteractive) && !Debugger.IsAttached && !MetadataUpdater.IsSupported &&
             Environment.GetEnvironmentVariable("DOTNET_WATCH") != "1" &&
             WatchProject(host.GetCustomAttribute<AssemblyConfigurationAttribute>()?.Configuration,
                 host.GetCustomAttributes<AssemblyMetadataAttribute>()) is { } launch)
-            return EditorHotReload.Watch(launch.Path, args, launch.Configuration, repl: true,
-                forwardKeys: interactive ? ReplConsole.ForwardKeysAsync : null);
+            return EditorHotReload.Watch(launch.Path, args, launch.Configuration, repl: true);
 
         var project = references.FirstOrDefault()?.GetName().Name ?? host?.GetName().Name;
-        return EditorHotReload.RunHost(input => RunLocal(options, createEngine, references, project, input));
+        return RunLocal(options, createEngine, references, project);
     }
 
     // A published or copied host must never rebuild and run the original checkout.
@@ -47,14 +46,13 @@ public static class ReplHost
     }
 
     private static int RunLocal(ReplPipeOptions options, Func<string[], Engine> createEngine, Assembly[] references,
-        string? project, Stream? input)
+        string? project)
     {
-        using var keys = input == null ? null : new StreamReader(input, Encoding.UTF8, leaveOpen: true);
-        var listen = ListenName(options.Listen, keys == null && Console.IsInputRedirected, Console.IsOutputRedirected, project);
+        var listen = ListenName(options.Listen, Console.IsInputRedirected, Console.IsOutputRedirected, project);
         while (true)
         {
             var restart = false;
-            var exit = RunCore(createEngine(options.EngineArgs), token => new ReplConsole(token, keys), listen, references,
+            var exit = RunCore(createEngine(options.EngineArgs), token => new ReplConsole(token), listen, references,
                 options.Empty, () => restart = true);
             if (!restart) return exit;
         }

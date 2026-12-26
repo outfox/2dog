@@ -189,10 +189,21 @@ internal static class Program
         CheckInPlace(engine, id, project, original, play);
         if (!context.IsAlive || panel.Get("LastBuildInfo").AsGodotObject() != lastBuild)
             throw new Exception("Method changes unexpectedly triggered a rebuild.");
+        int revision = 3;
+        if (File.Exists(Path.Combine(project, ".watch-failure")))
+        {
+            CallRemovedLambda(engine, id, source, ++revision);
+            FailWatcher(engine, project, source);
+            // Build on Save must still pick up the edit that broke the watcher.
+            WaitUntil(engine, () => !context.IsAlive, "the rebuild after the watcher stopped");
+            context = ProjectContext();
+            if (!HasRevision(id, revision))
+                throw new Exception("The rebuild after the watcher stopped lost the edit or unsaved state.");
+        }
         File.WriteAllText(source, original.Replace("Revision() => 1", "Revision() => MissingName"));
         WaitUntil(engine, () => panel.GetType().GetProperty("BuildResult")!.GetValue(panel)?.ToString() == "Error",
             "compiler diagnostics after a delta");
-        if (!context.IsAlive || !HasRevision(id, 3))
+        if (!context.IsAlive || !HasRevision(id, revision))
             throw new Exception("A failed edit discarded the last in-place revision.");
         File.WriteAllText(source, original.Replace("public int Revision() => 1;", """
             [Export] public int Extra { get; set; } = 42;
@@ -211,6 +222,36 @@ internal static class Program
         GodotObject.InstanceFromId(id)?.Free();
     }
 
+    // A stored lambda outlives the edit that removes it. Calling it must report an error, not freeze the editor.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static void CallRemovedLambda(Engine engine, ulong id, string source, int revision)
+    {
+        var node = (Node)GodotObject.InstanceFromId(id)!;
+        if (node.Call("Stored").AsInt32() != 41) throw new Exception("The stored lambda did not run.");
+        File.WriteAllText(source, File.ReadAllText(source).Replace("Revision() => 3", $"Revision() => {revision}")
+            .Replace("() => 41", "Replacement"));
+        WaitUntil(engine, () => node.Call("Revision").AsInt32() == revision, "the edit that removes the stored lambda");
+        Godot.Engine.PrintErrorMessages = false;
+        try
+        {
+            node.Call("Stored");
+            engine.Errors.Expect("HotReloadException");
+        }
+        finally { Godot.Engine.PrintErrorMessages = true; }
+        PumpFor(engine, 1500); // Let the editor register this edit before the next one.
+    }
+
+    // The SDK gives up on a source file it can't read and stops the app it started.
+    private static void FailWatcher(Engine engine, string project, string source)
+    {
+        // Lock the file before the watcher reads it, and release it before the editor's own build at three seconds.
+        File.AppendAllText(source, "// Locked\n");
+        using (File.Open(source, FileMode.Open, System.IO.FileAccess.ReadWrite, FileShare.None))
+            PumpFor(engine, 2000);
+        // watch.py creates this file once the terminal shows the cause and the launcher's message.
+        WaitUntil(engine, () => File.Exists(Path.Combine(project, ".godot/watch-stopped")), "the watcher to stop");
+    }
+
     private static void CheckRiderLaunch(Node watcher)
     {
         var manager = watcher.GetType().Assembly.GetType("GodotTools.Ides.Rider.RiderPathManager", throwOnError: true)!;
@@ -227,8 +268,11 @@ internal static class Program
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private static bool HasRevision(ulong id, int revision) =>
-        ((Node)GodotObject.InstanceFromId(id)!).Call("Revision").AsInt32() == revision;
+    private static bool HasRevision(ulong id, int revision)
+    {
+        var node = (Node)GodotObject.InstanceFromId(id)!;
+        return node.Call("Revision").AsInt32() == revision && node.Get("Value").AsInt32() == 73;
+    }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static void CheckInPlace(Engine engine, ulong id, string project, string original, bool play)

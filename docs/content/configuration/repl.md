@@ -34,6 +34,10 @@ When you run a local `Editor` or `Debug` build, the REPL starts
 `2dog repl hosts --json` for runtime support. Quitting the host stops
 the watcher it started.
 
+If `dotnet watch` stops because of an error, the host's terminal shows the
+reason. Your session and its variables stay available, but in-place C#
+updates end. Restarting the host brings them back and starts a new session.
+
 Use `--no-hot-reload` to skip automatic startup. A one-shot script with
 redirected input skips it by default. Pass `--hot-reload` to opt in.
 Place these flags before Godot's own `--` separator.

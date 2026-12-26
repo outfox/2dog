@@ -75,9 +75,12 @@ internal sealed class PlayHotReload : IDisposable
     internal static PlayHotReload? TryStart(string[] args)
     {
         if (OperatingSystem.IsBrowser() || !MetadataUpdater.IsSupported ||
-            Environment.GetEnvironmentVariable("TWODOG_PLAY_HOT_RELOAD") != "1" ||
             Environment.GetEnvironmentVariable("DOTNET_WATCH") != "1")
             return null;
+        // The SDK freezes a thread that calls code an edit removed, like a stored lambda. Let the call throw instead.
+        var (agent, freeze) = AgentField("_hotReloadExceptionCreateHandler");
+        freeze?.SetValue(agent, null);
+        if (Environment.GetEnvironmentVariable("TWODOG_PLAY_HOT_RELOAD") != "1") return null;
 
         bool editor = Godot.Engine.Singleton.IsEditorHint();
         var session = Environment.GetEnvironmentVariable(Session);
@@ -131,17 +134,23 @@ internal sealed class PlayHotReload : IDisposable
         catch (Exception ex) { editor.StopEditor(ex.Message); }
     }
 
-    // The .NET 11 SDK exposes changed types but only its watch agent retains the actual delta bytes.
     [UnconditionalSuppressMessage("Trimming", "IL2075", Justification = "Only used in untrimmed dotnet watch sessions.")]
-    private void Publish()
+    private static (object? Agent, FieldInfo? Field) AgentField(string name)
     {
-        const BindingFlags flags = BindingFlags.NonPublic | BindingFlags.Instance;
         var handlers = typeof(AssemblyLoadContext).GetField("AssemblyLoad", BindingFlags.Static | BindingFlags.NonPublic)
             ?.GetValue(null) as Delegate;
         var agent = handlers?.GetInvocationList().Select(d => d.Target)
             .FirstOrDefault(a => a?.GetType().FullName == "Microsoft.DotNet.HotReload.HotReloadAgent"
                 && a.GetType().Assembly.GetName().Name == "Microsoft.Extensions.DotNetDeltaApplier");
-        if (agent?.GetType().GetField("_moduleUpdates", flags)?.GetValue(agent) is not IDictionary cache ||
+        return (agent, agent?.GetType().GetField(name, BindingFlags.NonPublic | BindingFlags.Instance));
+    }
+
+    // The .NET 11 SDK exposes changed types but only its watch agent retains the actual delta bytes.
+    [UnconditionalSuppressMessage("Trimming", "IL2075", Justification = "Only used in untrimmed dotnet watch sessions.")]
+    private void Publish()
+    {
+        var (agent, field) = AgentField("_moduleUpdates");
+        if (field?.GetValue(agent) is not IDictionary cache ||
             cache[_module] is not IList updates || updates.Count != _generation + 1)
             throw new InvalidOperationException("Unsupported SDK or missing update.");
 
