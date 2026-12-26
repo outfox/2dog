@@ -32,8 +32,11 @@ When you run a local `Editor` or `Debug` build, the REPL starts
 `dotnet watch` in the same configuration for an interactive prompt or
 `--repl-listen`. This also works with `--editor`. Check `hotReload` in
 `2dog repl hosts --json` for runtime support. Quitting the host stops
-the watcher it started. If that watcher fails, the terminal shows the error
-and your session keeps running. Restart the host to resume C# updates.
+the watcher it started.
+
+If `dotnet watch` stops because of an error, the host's terminal shows the
+reason. Your session and its variables stay available, but in-place C#
+updates end. Restarting the host brings them back and starts a new session.
 
 Use `--no-hot-reload` to skip automatic startup. A one-shot script with
 redirected input skips it by default. Pass `--hot-reload` to opt in.
