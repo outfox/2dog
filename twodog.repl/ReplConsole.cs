@@ -1,6 +1,5 @@
 using System.Runtime.InteropServices;
 using System.Text;
-using System.Text.Json;
 using Microsoft.Win32.SafeHandles;
 
 namespace twodog.Repl;
@@ -35,21 +34,17 @@ internal sealed class ReplConsole : IReplTerminal
     private readonly ITerminalDevice? device;
     private readonly ReplStdio? stdio;
     private readonly ReplKeyReader keys;
-    private readonly TextReader? forwarded;
     private readonly bool? originalControlC;
 
     internal static bool IsInteractive => !Console.IsInputRedirected && !Console.IsOutputRedirected;
 
-    public ReplConsole(CancellationToken lifetime, TextReader? forwarded = null)
-        : this(forwarded != null || IsInteractive,
-            () => new ConsoleDevice(), ConsoleKeys(), captureOutput: true, forwarded) { }
+    public ReplConsole(CancellationToken lifetime)
+        : this(IsInteractive, () => new ConsoleDevice(), ConsoleKeys(), captureOutput: true) { }
 
-    internal ReplConsole(bool interactive, Func<ITerminalDevice> openDevice, ReplKeyReader keys, bool captureOutput,
-        TextReader? forwarded = null)
+    internal ReplConsole(bool interactive, Func<ITerminalDevice> openDevice, ReplKeyReader keys, bool captureOutput)
     {
         Interactive = interactive;
         this.keys = keys;
-        this.forwarded = forwarded;
         if (!interactive)
         {
             Output = ReplOutput.ForConsole();
@@ -75,32 +70,7 @@ internal sealed class ReplConsole : IReplTerminal
         return original;
     }
 
-    public async Task<TerminalInput> ReadAsync(CancellationToken token)
-    {
-        if (forwarded == null) return await ReadKeysAsync(keys, token).ConfigureAwait(false);
-        var line = await forwarded.ReadLineAsync(token).ConfigureAwait(false) ?? throw new EndOfStreamException();
-        return JsonSerializer.Deserialize<ReplTerminalMessage>(line)!.ToInput();
-    }
-
-    // dotnet watch listens for shortcuts on the terminal and can consume arbitrary REPL keystrokes.
-    internal static Task ForwardKeysAsync(Stream pipe, CancellationToken token) => ForwardKeysAsync(pipe, ConsoleKeys(), token);
-
-    internal static async Task ForwardKeysAsync(Stream pipe, ReplKeyReader keys, CancellationToken token)
-    {
-        var original = ControlCAsInput(true);
-        try
-        {
-            using var writer = new StreamWriter(pipe, new UTF8Encoding(false), leaveOpen: true) { AutoFlush = true };
-            while (true)
-            {
-                var input = await ReadKeysAsync(keys, token).ConfigureAwait(false);
-                await writer.WriteLineAsync(JsonSerializer.Serialize(ReplTerminalMessage.FromInput(input)).AsMemory(), token).ConfigureAwait(false);
-            }
-        }
-        catch (OperationCanceledException) when (token.IsCancellationRequested) { }
-        catch (IOException) { /* The watched host closed its input. */ }
-        finally { if (original is { } value) ControlCAsInput(value); }
-    }
+    public Task<TerminalInput> ReadAsync(CancellationToken token) => ReadKeysAsync(keys, token);
 
     /// <summary>Polls, so that cancellation never leaves a thread blocked in Console.ReadKey.</summary>
     internal static async Task<TerminalInput> ReadKeysAsync(ReplKeyReader keys, CancellationToken token)

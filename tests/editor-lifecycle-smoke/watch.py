@@ -21,6 +21,10 @@ with tempfile.TemporaryDirectory(dir=here.parent) as tmp:
     for file in (here / "ReloadProject").glob("*.cs*"):
         shutil.copy(file, project)
     (project / ".watch-smoke").touch()
+    # Break the watcher mid-session: the editor, its unsaved state and a running game must survive.
+    failure = "--watch-failure" in sys.argv
+    if failure:
+        (project / ".watch-failure").touch()
     play = "--play" in sys.argv
     if play:
         # Match a real editor project so Godot doesn't migrate the SDK during the first Play build.
@@ -49,9 +53,12 @@ script = ExtResource("1")
         timeout = threading.Timer(180 if play else 120, watch.kill)
         timeout.start()
         try:
-            passed = False
+            passed = explained = False
             for line in watch.stdout:
                 print(line, end="", flush=True)
+                explained |= "An unexpected error occurred: System.IO.IOException" in line
+                if explained and "The app keeps running" in line:
+                    (project / ".godot/watch-stopped").touch()
                 if "EDITOR_HOT_RELOAD_PASSED" in line:
                     passed = True
             if watch.wait() != 0 or not passed:

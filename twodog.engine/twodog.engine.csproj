@@ -64,6 +64,7 @@
         <None Include="build\2dog.engine.props" Pack="true" PackagePath="build\"/>
         <None Include="buildTransitive\2dog.engine.props" Pack="true" PackagePath="buildTransitive\"/>
         <None Include="build\2dog.engine.targets" Pack="true" PackagePath="build\"/>
+        <None Include="build\watch.runtimeconfig.json" Pack="true" PackagePath="build\"/>
         <None Include="buildTransitive\2dog.engine.targets" Pack="true" PackagePath="buildTransitive\"/>
     </ItemGroup>
 

@@ -132,6 +132,16 @@ to the normal Debug build. Compiler errors leave the last working code
 active. Once fallback starts, Build on Save continues with full assembly
 reloads. Restart the watch session when you want in-place updates again.
 
+The watcher itself can stop, for example when another program has locked a
+source file. The terminal then shows the error. The editor stays open with
+your unsaved work and Build on Save handles later edits. Save your scenes
+and restart the editor to get in-place updates back. This protection
+needs the automatic watcher. A `dotnet watch` you start yourself closes
+the editor when it fails.
+
+If an edit removes a lambda or local function that the editor still calls,
+Godot logs a `HotReloadException` and keeps running.
+
 ## Update a game launched with Play (experimental)
 
 The automatic watcher enables Play updates by default. Set
@@ -154,9 +164,9 @@ This prototype reads the .NET SDK's internal update cache, so it can stop
 working with a different SDK. It doesn't update separately launched games.
 
 Compiler errors leave the last working code active. If you change the
-script structure or the editor rebuilds, the game keeps running its current
-code. Stop and play again to load the new build. Restart the watch session
-to resume in-place updates.
+script structure, the editor rebuilds or the automatic watcher stops, the
+game keeps running its current code. Stop and play again to load the new
+build. Restart the watch session to resume in-place updates.
 
 ## Reload game scripts
 
