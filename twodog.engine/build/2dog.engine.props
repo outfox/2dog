@@ -2,6 +2,14 @@
     <!-- A Debug launcher can still be running when dotnet watch rebuilds the host. Keep the game output unchanged. -->
     <PropertyGroup Condition="'$(TWODOG_WATCH_PROJECT)' == '$(MSBuildProjectDirectory)'">
         <BaseOutputPath Condition="'$(BaseOutputPath)' == ''">bin/</BaseOutputPath>
+        <DefaultItemExcludes>$(DefaultItemExcludes);$(BaseOutputPath)/**</DefaultItemExcludes>
         <BaseOutputPath>$([MSBuild]::EnsureTrailingSlash('$(BaseOutputPath)'))watch/</BaseOutputPath>
+        <_TwoDogWatchedHost>true</_TwoDogWatchedHost>
+    </PropertyGroup>
+    <!-- Run after SDK path selection and before Common targets derive the assembly and PDB paths.
+         NuGet can import the REPL props on either side of this file. -->
+    <PropertyGroup Condition="'$(_TwoDogWatchedHost)' == 'true' Or '$(OutputPath)' != '' Or '$(OutDir)' != ''">
+        <_TwoDogBeforeCommon>$(CustomBeforeMicrosoftCommonTargets)</_TwoDogBeforeCommon>
+        <CustomBeforeMicrosoftCommonTargets>$(MSBuildThisFileDirectory)2dog.intermediates.props</CustomBeforeMicrosoftCommonTargets>
     </PropertyGroup>
 </Project>

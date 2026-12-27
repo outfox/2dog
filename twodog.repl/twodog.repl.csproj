@@ -30,6 +30,7 @@
         <None Include="README.md" Pack="true" PackagePath="README.md" />
         <None Include="THIRD-PARTY-NOTICES.txt" Pack="true" PackagePath="" />
         <None Include="licenses/*" Pack="true" PackagePath="licenses/" />
+        <None Include="buildTransitive/2dog.repl.props" Pack="true" PackagePath="buildTransitive/" />
         <None Include="buildTransitive/2dog.repl.targets" Pack="true" PackagePath="buildTransitive/" />
     </ItemGroup>
 </Project>

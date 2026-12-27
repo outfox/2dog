@@ -1,0 +1,18 @@
+<Project>
+    <PropertyGroup>
+        <CustomBeforeMicrosoftCommonTargets>$(_TwoDogBeforeCommon)</CustomBeforeMicrosoftCommonTargets>
+        <CustomBeforeMicrosoftCommonTargets Condition="'$(_TwoDogBeforeCommon)' == ''">$(MSBuildExtensionsPath)/v$(MSBuildToolsVersion)/Custom.Before.Microsoft.Common.targets</CustomBeforeMicrosoftCommonTargets>
+    </PropertyGroup>
+    <Import Project="$(CustomBeforeMicrosoftCommonTargets)" Condition="Exists('$(CustomBeforeMicrosoftCommonTargets)')" />
+
+    <!-- Leave BaseIntermediateOutputPath and MSBuildProjectExtensionsPath at the NuGet restore root. -->
+    <PropertyGroup Condition="'$(_TwoDogWatchedHost)' == 'true'">
+        <IntermediateOutputPath>$(IntermediateOutputPath)watch/</IntermediateOutputPath>
+    </PropertyGroup>
+    <!-- A direct dotnet watch uses the regular build. Isolate redirected builds of REPL hosts
+         because TwoDogReplOutput embeds their target directory in AssemblyInfo. -->
+    <PropertyGroup Condition="'$(_TwoDogWatchedHost)' != 'true' And '$(_TwoDogRepl)' == 'true' And '$(OutputType)' == 'Exe' And
+                              '$(IsTestProject)' != 'true' And ('$(Configuration)' == 'Debug' Or '$(Configuration)' == 'Editor')">
+        <IntermediateOutputPath>$(IntermediateOutputPath)redirected/</IntermediateOutputPath>
+    </PropertyGroup>
+</Project>
