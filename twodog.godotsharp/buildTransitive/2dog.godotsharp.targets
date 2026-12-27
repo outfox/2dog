@@ -9,6 +9,20 @@
              stock bindings; 2dog hosts never build those configurations. -->
         <TwoDogUseStockBindings Condition="'$(TwoDogUseStockBindings)' == '' And ('$(Configuration)' == 'ExportDebug' Or '$(Configuration)' == 'ExportRelease')">true</TwoDogUseStockBindings>
     </PropertyGroup>
+
+    <!-- Only isolate the watcher's design-time build. Switching real build caches changes the DLL timestamp. -->
+    <PropertyGroup Condition="'$(DesignTimeBuild)' == 'true' And '$(TWODOG_WATCH_PROJECT)' != '' And
+                              '$(TWODOG_WATCH_PROJECT)' != '$(MSBuildProjectDirectory)' And
+                              '$(OutputType)' == 'Library' And '$(GodotProjectDir)' != ''">
+        <_TwoDogWatchedGame>true</_TwoDogWatchedGame>
+        <IntermediateOutputPath>$(IntermediateOutputPath)watch/</IntermediateOutputPath>
+    </PropertyGroup>
+    <!-- Roslyn needs the loaded game's DLL and symbols beside its generated sources to apply the first edit. -->
+    <Target Name="TwoDogSnapshotWatchedGame" BeforeTargets="CoreCompile" Condition="'$(_TwoDogWatchedGame)' == 'true'">
+        <Copy SourceFiles="$(TargetPath);@(_DebugSymbolsOutputPath)" DestinationFolder="$(IntermediateOutputPath)"
+              SkipUnchangedFiles="true" />
+    </Target>
+
     <!-- The host's flag is for the project that receives it, whatever SDK it uses: passed on, it would build that
          project's references a second time. -->
     <PropertyGroup Condition="'$(_TwoDogHostBuild)' == 'true'">

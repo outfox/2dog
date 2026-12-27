@@ -1,0 +1,6 @@
+<Project>
+    <!-- Identify REPL consumers before 2dog.engine selects intermediate paths. -->
+    <PropertyGroup>
+        <_TwoDogRepl>true</_TwoDogRepl>
+    </PropertyGroup>
+</Project>

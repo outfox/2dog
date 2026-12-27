@@ -186,6 +186,11 @@ internal static class Program
         SetUnsavedState(id, payload, watcher);
         PumpFor(engine, 2000);
         var lastBuild = panel.Get("LastBuildInfo").AsGodotObject();
+        if (play)
+        {
+            Console.WriteLine("EDITOR_READY_FOR_BUILDS");
+            WaitUntil(engine, () => File.Exists(Path.Combine(project, ".godot/builds-done")), "external builds");
+        }
         CheckInPlace(engine, id, project, original, play);
         if (!context.IsAlive || panel.Get("LastBuildInfo").AsGodotObject() != lastBuild)
             throw new Exception("Method changes unexpectedly triggered a rebuild.");

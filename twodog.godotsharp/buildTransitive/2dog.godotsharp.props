@@ -3,6 +3,14 @@
     <PropertyGroup Condition="'$(Configuration)' == 'Editor'">
         <DebugSymbols Condition="'$(DebugSymbols)' == ''">true</DebugSymbols>
     </PropertyGroup>
+    <!-- A redirected build must not make the next ordinary build replace Godot's loaded DLL. -->
+    <PropertyGroup Condition="'$(UsingGodotNETSdk)' == 'true' And
+                              ('$(Configuration)' == 'Debug' Or '$(Configuration)' == 'Editor')">
+        <_TwoDogGameOutput>$([MSBuild]::ValueOrDefault('$(OutDir)', '$(OutputPath)'))</_TwoDogGameOutput>
+        <_TwoDogGameOutput>$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)', '$(_TwoDogGameOutput)'))</_TwoDogGameOutput>
+        <_TwoDogEditorOutput>$([MSBuild]::NormalizeDirectory('$(GodotProjectDir)', '.godot/mono/temp/bin', '$(Configuration)'))</_TwoDogEditorOutput>
+        <IntermediateOutputPath Condition="'$(_TwoDogGameOutput)' != '$(_TwoDogEditorOutput)'">$(IntermediateOutputPath)redirected/</IntermediateOutputPath>
+    </PropertyGroup>
     <ItemGroup>
         <!-- Same compiler inputs as Godot.SourceGenerators.props, which the fork generator consumes. -->
         <CompilerVisibleProperty Include="GodotDisabledSourceGenerators" />

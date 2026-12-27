@@ -56,6 +56,21 @@ script = ExtResource("1")
             passed = explained = False
             for line in watch.stdout:
                 print(line, end="", flush=True)
+                if "EDITOR_READY_FOR_BUILDS" in line:
+                    dll = project / ".godot/mono/temp/bin/Debug/ReloadProject.dll"
+                    stamp = dll.stat().st_mtime_ns
+                    # Change generated assembly attributes without changing the DLL loaded by Godot.
+                    try:
+                        for command in (
+                            ["build", "--no-restore", "--output", host / "bin/other", "-p:Version=2.3.4"],
+                            ["build", "--no-restore"],
+                            ["msbuild", "-t:GenerateAssemblyInfo", "-p:DesignTimeBuild=true", "-p:Version=3.4.5"],
+                        ):
+                            subprocess.run(["dotnet", *command], cwd=project, env=env, check=True, timeout=60)
+                            if dll.stat().st_mtime_ns != stamp:
+                                raise RuntimeError("External build replaced the loaded game DLL")
+                    finally:
+                        (project / ".godot/builds-done").touch()
                 explained |= "An unexpected error occurred: System.IO.IOException" in line
                 if explained and "The app keeps running" in line:
                     (project / ".godot/watch-stopped").touch()
