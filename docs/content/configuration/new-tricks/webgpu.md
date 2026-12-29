@@ -160,3 +160,23 @@ buffer bindings are rejected.
 WebGPU doesn't support image atomics, multiview, ray tracing or GPU
 timestamp and memory statistics in 2dog. It caches translated WGSL shaders,
 but the GPU still compiles pipelines at runtime.
+
+## Readback in browsers
+
+Browsers cannot block on a synchronous GPU download. 2dog keeps CPU copies
+of uploaded MultiMesh instance buffers, mesh surfaces and 2D texture data
+so their ordinary resource getters can return data immediately. These copies
+consume additional CPU memory.
+
+- Accessing a mesh's raw RenderingDevice buffer RID releases its CPU copy.
+  Subsequent surface queries may return empty or older data.
+- Accessing a MultiMesh's raw buffer RID hands ownership to the GPU. Disable
+  physics interpolation, use a custom AABB and update the full buffer or use
+  compute shaders. Individual instance setters and getters are unavailable
+  until the buffer is reallocated.
+- For GPU-generated data use `RenderingDevice.BufferGetDataAsync()` or
+  `RenderingDevice.TextureGetDataAsync()`. Synchronous buffer reads can
+  initially be empty and subsequently return the last completed download.
+- `ViewportTexture.GetImage()` can return `null` while a screenshot is
+  downloading. Retry on later frames until an image arrives. Each new
+  screenshot requires another download.
