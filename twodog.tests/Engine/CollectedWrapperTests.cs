@@ -37,6 +37,23 @@ public class CollectedWrapperTests(HeadlessFixture godot)
     }
 
     [Fact]
+    public void ConcurrentReadersShareOneReplacement()
+    {
+        const string path = "res://collected-wrapper-concurrent.tres";
+        var readers = BeforeTheFinalizer<Resource, Resource[]>(path, () =>
+        {
+            var results = new Resource[8];
+            Parallel.For(0, results.Length, new ParallelOptions { CancellationToken = TestContext.Current.CancellationToken },
+                i => results[i] = ResourceLoader.Load(path));
+            return results;
+        });
+        Assert.NotNull(readers[0]);
+        Assert.All(readers, reader => Assert.Same(readers[0], reader));
+        Assert.Same(readers[0], ResourceLoader.Load(path));
+        Assert.Empty(godot.Errors.Drain());
+    }
+
+    [Fact]
     public void ScriptInstanceIsRecreatedAfterCollection()
     {
         const string path = "res://collected-wrapper-script.tres";

@@ -125,6 +125,7 @@ internal static class Program
 #if GODOT4_8_OR_GREATER
             TestBuildOnSave(engine, watcher, project);
 #endif
+            TestConcurrentHandleRegistration();
         }
         engine.Dispose();
         engine.Completion.GetAwaiter().GetResult();
@@ -302,10 +303,23 @@ internal static class Program
     private static void TestReload(Engine engine, Node watcher, string projectDll)
     {
         var (previous, nodeId) = WatchProjectUnload(engine.Tree.Root);
+        using var entered = new ManualResetEventSlim();
+        using var callback = CreateReloadCallback(entered);
+        using var inputs = new Godot.Collections.Array { callback };
+        using var query = new Expression();
+        if (query.Parse("cb.get_argument_count()", new[] { "cb" }) != Error.Ok ||
+            query.Execute(inputs).AsInt32() != 1)
+            throw new Exception("Could not inspect the live delegate.");
+        using var invoke = new Expression();
+        if (invoke.Parse("cb.call(41)", new[] { "cb" }) != Error.Ok)
+            throw new Exception("Could not parse the callback invocation.");
         var timestamp = File.GetLastWriteTimeUtc(projectDll);
         QueueFinalizer();
+        var running = Task.Run(() => invoke.Execute(inputs).AsInt32());
         try
         {
+            if (!entered.Wait(TimeSpan.FromSeconds(10)))
+                throw new Exception("The worker never entered the delegate.");
             GC.Collect();
             if (!FinalizingRef.Started.Wait(TimeSpan.FromSeconds(10)))
                 throw new Exception("Test object did not reach its finalizer.");
@@ -321,6 +335,10 @@ internal static class Program
             for (int i = 0; i < 10 && previous.IsAlive; i++)
                 if (!engine.Update()) throw new Exception("Editor quit during assembly reload.");
 
+            if (running.GetAwaiter().GetResult() != 41)
+                throw new Exception("Reload did not let the in-flight callback finish.");
+            if (query.Execute(inputs).AsInt32() != 0 || query.HasExecuteFailed() || callback.AsCallable().Delegate != null)
+                throw new Exception("The retired delegate is still accessible.");
             if (FinalizingRef.TimedOut)
                 throw new Exception("Reload did not start unloading while the test finalizer was paused.");
             if (previous.IsAlive || !FinalizingRef.Resume.IsSet)
@@ -337,7 +355,26 @@ internal static class Program
         finally
         {
             FinalizingRef.Resume.Set();
+            running.GetAwaiter().GetResult();
         }
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static Variant CreateReloadCallback(ManualResetEventSlim entered)
+    {
+        var target = ProjectAssembly().CreateInstance("ReloadCallback")!;
+        return (Variant)target.GetType().GetMethod("Create")!.Invoke(target, [entered, FinalizingRef.Resume])!;
+    }
+
+    private static void TestConcurrentHandleRegistration()
+    {
+        var context = new AssemblyLoadContext("concurrent handles", isCollectible: true);
+        var target = context.LoadFromAssemblyPath(Path.Combine(AppContext.BaseDirectory, "ReloadProject.dll"))
+            .CreateInstance("ReloadCallback")!;
+        Parallel.For(0, 256, _ => CustomGCHandle.Free(CustomGCHandle.AllocStrong(target)));
+        context.Unload();
+        if (!CustomGCHandle.IsAlcBeingUnloaded(context))
+            throw new Exception("The collectible handle table missed assembly unload.");
     }
 
     private static void TestBuildOnSave(Engine engine, Node watcher, string project)

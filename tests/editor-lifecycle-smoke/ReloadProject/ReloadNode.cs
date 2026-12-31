@@ -33,3 +33,23 @@ public static class StoredLambda
     public static int Call() => (_stored ??= () => 41)();
     public static int Replacement() => 42;
 }
+
+// A plain target cannot be serialized. Its native callable survives reload without a delegate.
+public sealed class ReloadCallback
+{
+    private System.Threading.ManualResetEventSlim _entered;
+    private System.Threading.ManualResetEventSlim _resume;
+
+    public Variant Create(System.Threading.ManualResetEventSlim entered, System.Threading.ManualResetEventSlim resume)
+    {
+        _entered = entered;
+        _resume = resume;
+        return Variant.From(Callable.From<int, int>(Invoke));
+    }
+
+    private int Invoke(int value)
+    {
+        _entered.Set();
+        return _resume.Wait(System.TimeSpan.FromSeconds(15)) ? value : -1;
+    }
+}
