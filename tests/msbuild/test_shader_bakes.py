@@ -10,6 +10,32 @@ TARGETS = Path(__file__).resolve().parents[2] / "twodog.engine/build/2dog.engine
 
 
 class ShaderBakeTests(unittest.TestCase):
+    @unittest.skipUnless(os.environ.get("TWODOG_TEST_BAKE_EDITOR"), "requires a rendering-capable editor")
+    def test_pinned_editor_cache_paths(self):
+        repo = TARGETS.parents[2]
+        helper = repo / "twodog.import/bin/Release/net10.0/2dog.import.dll"
+        editor = Path(os.environ["TWODOG_TEST_BAKE_EDITOR"]).resolve()
+        sharp = repo / "godot/bin/GodotSharp"
+        with tempfile.TemporaryDirectory() as scratch:
+            game = Path(scratch)
+            (game / "project.godot").write_text(
+                'config_version=5\n[rendering]\nrendering_device/driver.windows="vulkan"\n')
+            (game / "main.tscn").write_text('[gd_scene format=3]\n[node name="Main" type="Node3D"]\n')
+            (game / "export_presets.cfg").write_text(
+                '[preset.0]\nname="Windows Desktop"\nplatform="Windows Desktop"\n'
+                'export_filter="all_resources"\ninclude_filter=""\nexclude_filter=""\n'
+                '[preset.0.options]\nshader_baker/enabled=true\n')
+            pack = game / "out/game.pck"
+            result = subprocess.run(
+                ["dotnet", helper, "--libgodot", editor, "--api-dir", sharp / "Api/Debug",
+                 "--tools-dir", sharp / "Tools", "--export-pack", "Windows Desktop", "--output", pack,
+                 "--bake-shaders", "forward_plus;mobile:webgpu", game],
+                capture_output=True, text=True, timeout=180)
+            self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+            listing = subprocess.check_output(["dotnet", helper, "--list-pack", pack], text=True, timeout=30)
+            self.assertRegex(listing, r"\.godot/shader_cache/SceneForwardClusteredShaderRD/\S+\.vulkan\.cache")
+            self.assertRegex(listing, r"\.godot/shader_cache/SceneForwardMobileShaderRD/\S+\.webgpu\.cache")
+
     def test_only_a_verified_multi_driver_pack_is_published(self):
         with tempfile.TemporaryDirectory() as scratch:
             root = Path(scratch)
@@ -84,7 +110,7 @@ class ShaderBakeTests(unittest.TestCase):
                 self.assertEqual(expected * (count + 1), log.read_text().splitlines())
             for mode, error in [("drop", "Final pack"), ("skip", "Required shader bake"),
                                 ("wrong", "No forward_plus-webgpu"), ("fail", "Shader bake"),
-                                ("compile", "Shader bake forward_plus-vulkan failed")]:
+                                ("compile", "compiler failure 42"), ("unconfirmed", "did not report completion")]:
                 (game / f"{mode}.glsl").touch()
                 result = publish(mode)
                 self.assertNotEqual(0, result.returncode, mode)
@@ -101,6 +127,38 @@ class ShaderBakeTests(unittest.TestCase):
             self.assertNotEqual(0, result.returncode)
             self.assertIn("requires the 2dog import helper", result.stdout + result.stderr)
             self.assertFalse(pack.exists())
+
+            # Call the helper directly. MSBuild's OnError would otherwise mask stale outputs.
+            def bake(selection, failure="", preset_driver="vulkan"):
+                return subprocess.run(
+                    ["dotnet", str(helper), "--editor", str(editor), "--export-pack", "Windows Desktop",
+                     "--output", str(pack), "--bake-shaders", selection, str(game)],
+                    cwd=root, capture_output=True, text=True, timeout=60,
+                    env=dict(os.environ, BAKE_FAILURE=failure, PRESET_DRIVER=preset_driver))
+
+            devices = root / "devices.txt"
+            for mode in ("compile", "merge", "drop"):
+                pack.write_bytes(original)
+                result = bake("forward_plus:webgpu", mode)
+                self.assertNotEqual(0, result.returncode, mode)
+                self.assertFalse(pack.exists(), mode)
+            result = bake("mobile", "noise", "webgpu")
+            self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+            self.assertIn(b"scene.webgpu.cache", pack.read_bytes())
+            result = bake("mobile", "wrong", "webgpu")
+            self.assertNotEqual(0, result.returncode)
+            self.assertFalse(pack.exists())
+            if os.name == "nt":
+                for selection, expected_device in [("forward_plus", "preset:project"),
+                                                   ("forward_plus:d3d12", "d3d12:d3d12")]:
+                    result = bake(selection, preset_driver="d3d12")
+                    self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+                    self.assertEqual(f"forward_plus:{expected_device}", devices.read_text().splitlines()[-1])
+                    self.assertIn(b"scene.d3d12.cache", pack.read_bytes())
+            else:
+                result = bake("forward_plus:d3d12")
+                self.assertNotEqual(0, result.returncode)
+                self.assertIn("requires a Windows build host", result.stderr)
 
     def test_bake_list_is_validated_and_tracked(self):
         with tempfile.TemporaryDirectory() as scratch:

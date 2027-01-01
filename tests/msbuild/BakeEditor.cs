@@ -20,7 +20,13 @@ File.AppendAllText("calls.txt", (method == null ? "pack" : $"{method}:{driver}")
 if (method != null)
 {
     if (failure == "fail") return 1;
-    if (failure == "compile") Console.Error.WriteLine("ERROR: Failed to compile code to native for SPIR-V.");
+    var option = Array.IndexOf(args, "--rendering-driver");
+    var device = option < 0 ? "project" : args[option + 1];
+    File.AppendAllText("devices.txt", $"{method}:{driver ?? "preset"}:{device}\n");
+    driver ??= Env("PRESET_DRIVER") ?? "vulkan";
+    if (failure == "compile") File.WriteAllText(output + ".failed", "compiler failure 42");
+    else if (failure != "unconfirmed") File.WriteAllText(output + ".baked", driver);
+    if (failure == "noise") Console.Error.WriteLine("SHADER ERROR: historical diagnostic");
     if (failure == "skip") File.WriteAllText(output + ".skip", "preset disabled");
     if (failure == "wrong") driver = "vulkan";
     using var archive = ZipFile.Open(output, ZipArchiveMode.Create);
@@ -34,6 +40,7 @@ if (method != null)
 }
 
 var directory = Env("TWODOG_SHADER_BAKE_DIR")!;
+if (failure == "merge") return 1;
 var entries = new SortedSet<string>(StringComparer.Ordinal);
 foreach (var file in Directory.GetFiles(directory, "*.zip"))
 {

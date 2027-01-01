@@ -137,10 +137,23 @@ if (projectPath == null || !File.Exists(Path.Combine(projectPath, "project.godot
 
 if (bakeShaders != null && exportOutput != null && exportPreset != null)
 {
-    try { return ShaderBakes.Export(args, bakeShaders, exportOutput, projectPath, exportPreset); }
+    try
+    {
+        ShaderBakes.Export(args, bakeShaders, exportOutput, projectPath, exportPreset);
+        return 0;
+    }
     catch (Exception ex) when (ex is ArgumentException or IOException or InvalidDataException or PckFormatException or UnauthorizedAccessException)
     {
         Console.Error.WriteLine($"twodog.import: {ex.Message}");
+        // Direct callers have no MSBuild OnError target to invalidate an older pack.
+        if (exportOutput.EndsWith(".pck", StringComparison.OrdinalIgnoreCase))
+        {
+            try { File.Delete(exportOutput); }
+            catch (Exception cleanup) when (cleanup is IOException or UnauthorizedAccessException)
+            {
+                Console.Error.WriteLine($"twodog.import: Could not remove stale pack '{exportOutput}': {cleanup.Message}");
+            }
+        }
         return 1;
     }
 }
@@ -322,7 +335,7 @@ unsafe
                 }
                 byte* project = pProject, preset = pPreset, output = pOutput;
                 byte** extraArgs = count == 0 ? null : exportExtra;
-                if (renderingDriver != null && OperatingSystem.IsWindows())
+                if ((renderingDriver != null || renderingMethod != null) && OperatingSystem.IsWindows())
                 {
                     // A renderer opens a window, whose drag-and-drop registration needs a single-threaded apartment.
                     // Godot makes the thread running its setup the main thread; give it the editor's 8 MiB stack and more.
@@ -371,7 +384,7 @@ RecordExportAssemblyHash(rc);
 
 // After a windowed engine, libgodot's static destructors crash under the loader lock at process exit on Windows;
 // unload it first, as twodog.Engine does.
-if (renderingDriver != null && OperatingSystem.IsWindows())
+if ((renderingDriver != null || renderingMethod != null) && OperatingSystem.IsWindows())
     NativeLibrary.Free(lib);
 
 // Engine cleanup can leave non-background threads; exit hard so the helper

@@ -6,10 +6,10 @@ namespace twodog.pck;
 
 internal static class ShaderBakes
 {
-    public static int Export(string[] args, string selection, string output, string project, string preset)
+    public static void Export(string[] args, string selection, string output, string project, string preset)
     {
         var bakes = ShaderBake.Parse(selection) ?? throw new ArgumentException(ShaderBake.Usage);
-        var platform = bakes.Any(b => b.Driver != null)
+        var platform = bakes.Any(b => b.Method != "gl_compatibility")
             ? ShaderBake.PresetPlatform(File.ReadAllText(Path.Combine(project, "export_presets.cfg")), preset)
             : null;
 
@@ -42,14 +42,21 @@ internal static class ShaderBakes
                     throw new InvalidDataException($"Baking {method}:metal for '{preset}' requires a macOS build host.");
                 var name = driver == null ? method : $"{method}-{driver}";
                 var archive = Path.Combine(scratch.FullName, name + ".zip");
-                int rc = Run(workerArgs, archive, bake, scratch.FullName);
+                int rc = Run(workerArgs, archive, bake, scratch.FullName, platform);
                 if (rc != 0) throw new InvalidDataException($"Shader bake {name} failed for '{preset}' (exit code {rc}).");
+                if (File.Exists(archive + ".failed"))
+                    throw new InvalidDataException($"Shader bake {name} failed for '{preset}'. {File.ReadAllText(archive + ".failed")}");
                 if (File.Exists(archive + ".skip"))
                     throw new InvalidDataException($"Required shader bake {name} failed. {File.ReadAllText(archive + ".skip")} Check shader_baker/enabled and the build host.");
                 if (!File.Exists(archive)) throw new InvalidDataException($"Shader bake {name} produced no archive.");
+                if (!File.Exists(archive + ".baked"))
+                    throw new InvalidDataException($"Shader bake {name} did not report completion. Use matching 2dog editor tools.");
+                var actualDriver = File.ReadAllText(archive + ".baked");
+                if (driver != null && actualDriver != driver || !new ShaderBake(method, actualDriver).Supports(platform!))
+                    throw new InvalidDataException($"Shader bake {name} reported an unexpected driver '{actualDriver}' for '{preset}'.");
                 using var zip = ZipFile.OpenRead(archive);
                 var family = method == "mobile" ? "SceneForwardMobileShaderRD" : "SceneForwardClusteredShaderRD";
-                var suffix = driver == null ? ".cache" : $".{driver}.cache";
+                var suffix = $".{actualDriver}.cache";
                 var found = false;
                 foreach (var entry in zip.Entries)
                 {
@@ -68,7 +75,7 @@ internal static class ShaderBakes
                 throw new InvalidDataException($"No requested shader driver applies to '{preset}' ({platform}). Check TwoDogBakeShaders.");
 
             int result = Run(workerArgs, staged, null, scratch.FullName);
-            if (result != 0) return result;
+            if (result != 0) throw new InvalidDataException($"Final pack export failed for '{preset}' (exit code {result}).");
             if (required.Count > 0)
             {
                 if (!File.Exists(Path.Combine(scratch.FullName, "packed")))
@@ -79,7 +86,6 @@ internal static class ShaderBakes
                     throw new InvalidDataException($"Final pack for '{preset}' is missing {required.Count} baked shader cache(s) or has incorrect sizes, including {required.Keys.First()}.");
             }
             File.Move(staged, output, overwrite: true);
-            return 0;
         }
         finally
         {
@@ -88,7 +94,7 @@ internal static class ShaderBakes
         }
     }
 
-    private static int Run(List<string> args, string output, ShaderBake? bake, string directory)
+    private static int Run(List<string> args, string output, ShaderBake? bake, string directory, string? platform = null)
     {
         var start = new ProcessStartInfo(Environment.ProcessPath!) { UseShellExecute = false };
         if (Path.GetFileNameWithoutExtension(start.FileName).Equals("dotnet", StringComparison.OrdinalIgnoreCase))
@@ -106,27 +112,16 @@ internal static class ShaderBakes
             if (target.Driver != null) start.Environment["TWODOG_SHADER_BAKE_DRIVER"] = target.Driver;
             start.ArgumentList.Add("--rendering-method");
             start.ArgumentList.Add(target.Method);
-            // Vulkan's fog variants use a memory model the D3D12 shader compiler cannot translate.
-            start.ArgumentList.Add("--rendering-driver");
-            start.ArgumentList.Add(target.Driver == "d3d12" ? "d3d12" : OperatingSystem.IsMacOS() ? "metal" : "vulkan");
-        }
-        else start.Environment.Remove("TWODOG_SHADER_BAKE_METHOD");
-        // The shader baker can log compilation failures and still finish the archive with exit code zero.
-        start.RedirectStandardError = bake != null;
-        using var child = Process.Start(start)!;
-        string? failure = null;
-        if (bake != null)
-        {
-            while (child.StandardError.ReadLine() is { } line)
+            // Let Godot select the project's Windows device for renderer-only bakes. D3D12 cannot translate Vulkan fog.
+            if (target.Driver != null || platform != "Windows Desktop" || !OperatingSystem.IsWindows())
             {
-                Console.Error.WriteLine(line);
-                if (line.Contains("SHADER ERROR:") || line.Contains("Unable to retrieve SPIR-V data for shader.") ||
-                    line.Contains("Failed to compile code to native for SPIR-V."))
-                    failure ??= line;
+                start.ArgumentList.Add("--rendering-driver");
+                start.ArgumentList.Add(target.Driver == "d3d12" ? "d3d12" : OperatingSystem.IsMacOS() ? "metal" : "vulkan");
             }
         }
+        else start.Environment.Remove("TWODOG_SHADER_BAKE_METHOD");
+        using var child = Process.Start(start)!;
         child.WaitForExit();
-        if (failure != null) throw new InvalidDataException($"Shader bake {Path.GetFileNameWithoutExtension(output)} failed. {failure}");
         return child.ExitCode;
     }
 }
