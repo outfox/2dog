@@ -21,7 +21,7 @@ or `release`.
 | `TwoDogIosGameAssembly` | Set in generated host | Game assembly rooted for trimming |
 | `TwoDogIosExportPreset` | `iOS` | Preset in `export_presets.cfg` |
 | `TwoDogIosPack` | Exported during build | Path to a pre-exported `.pck` to skip export |
-| `TwoDogBakeShaders` | Unset | Rendering methods to bake (`forward_plus`, `mobile`, or `none`); requires `shader_baker/enabled=true` in the preset |
+| `TwoDogBakeShaders` | Unset | [Bake shaders](/configuration#shader-baking) for Metal, e.g. `mobile:metal`, or use `none` to skip |
 | `TwoDogIosGdExtensions` | `true` | Link static libraries or `.xcframework` slices from `.gdextension` files for the active RID |
 | `UseInterpreter` | `true` in Debug | Run the Mono interpreter in Debug; Release builds AOT-compile |
 | `RuntimeIdentifier` | `ios-arm64` in generated host | Use `iossimulator-arm64` for Apple silicon Simulator |

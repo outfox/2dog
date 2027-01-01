@@ -127,11 +127,13 @@ internal static class ConfigureView
             System.CommandLine.Option option = item?.Option ?? (key == "dotnet" ? CliTree.DotNetVersion : CliTree.DoublePrecision);
             var choices = key == "dotnet" ? DotNet.Supported.Select(m => m.ToString()).ToList()
                 : (item?.Values ?? ["true", "false"]).ToList();
+            if (key == "bake-shaders") choices.Add("Choose drivers");
             if (changes.ContainsKey(key)) choices.Add("Undo change");
             var value = Tui.PickStyled($"{option.Name}  /  {option.Description}", choices.Append("Back"),
                 v => v is "Back" or "Undo change" ? $"[grey]{v}[/]" :
                     Value(key, v) + (v == Current(key) ? "  [bold yellow]current[/]" : ""));
-            if (value == "Back") continue;
+            if (key == "bake-shaders" && value == "Choose drivers") value = Tui.ShaderDrivers();
+            if (value is "Back" or "") continue;
             if (value == "Undo change" || value == settings[key] && (overrides.Contains(key) || key == "dotnet")) changes.Remove(key);
             else changes[key] = value;
             foreach (var inactive in changes.Keys.Where(k => !Active(k)).ToList()) changes.Remove(inactive);

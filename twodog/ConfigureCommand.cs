@@ -196,7 +196,12 @@ internal static class ConfigureCommand
             if (key == "dotnet") throw new UsageException("run 'dnx 2dog configure --dotnet 11' from the game folder to retarget all hosts", Verb.Configure);
             if (!available.TryGetValue(key, out var setting))
                 throw new UsageException($"--{key} is unavailable for {host.Folder}", Verb.Configure);
-            if (!setting.Values.Contains(value))
+            if (key == "bake-shaders" && value != "auto")
+            {
+                if (pck.ShaderBake.Parse(value) == null)
+                    throw new UsageException($"Invalid --bake-shaders value. {pck.ShaderBake.Usage}", Verb.Configure);
+            }
+            else if (!setting.Values.Contains(value))
                 throw new UsageException($"--{key} accepts {string.Join(", ", setting.Values)}", Verb.Configure);
         }
         if (options.Reset)

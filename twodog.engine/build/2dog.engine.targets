@@ -326,6 +326,8 @@
         <!-- File timestamps alone cannot detect removed resources or added files with old timestamps. -->
         <PropertyGroup>
             <_TwoDogBakeList>$(TwoDogBakeShaders.Replace(';', ','))</_TwoDogBakeList>
+            <_TwoDogBakeDriver>vulkan|d3d12|metal|webgpu</_TwoDogBakeDriver>
+            <_TwoDogBakeEntry>(gl_compatibility|(forward_plus|mobile)(:($(_TwoDogBakeDriver))(\+($(_TwoDogBakeDriver)))*)?)</_TwoDogBakeEntry>
             <_TwoDogShaderBakeArg Condition="'$(_TwoDogBakeList)' != ''">--bake-shaders &quot;$(_TwoDogBakeList)&quot;</_TwoDogShaderBakeArg>
             <_TwoDogExportInputsStamp>$(IntermediateOutputPath)twodog-export-inputs.list</_TwoDogExportInputsStamp>
         </PropertyGroup>
@@ -343,7 +345,7 @@
         </PropertyGroup>
         <WriteLinesToFile File="$(_TwoDogExportScriptList)" Lines="@(_TwoDogCompiledPaths)" Overwrite="true"
                           WriteOnlyWhenDifferent="true" Condition="'$(_TwoDogExportScriptList)' != ''" />
-        <Error Condition="'$(_TwoDogBakeList)' != '' And !$([System.Text.RegularExpressions.Regex]::IsMatch('$(_TwoDogBakeList)', '^\s*(none|(forward_plus|mobile|gl_compatibility)(\s*,\s*(forward_plus|mobile|gl_compatibility))*)\s*$'))" Text="TwoDogBakeShaders accepts forward_plus, mobile, gl_compatibility, or none on its own." />
+        <Error Condition="'$(_TwoDogBakeList)' != '' And !$([System.Text.RegularExpressions.Regex]::IsMatch('$(_TwoDogBakeList)', '^\s*(none|$(_TwoDogBakeEntry)(\s*,\s*$(_TwoDogBakeEntry))*)\s*$'))" Text="TwoDogBakeShaders accepts forward_plus or mobile with optional drivers (e.g. forward_plus:vulkan+d3d12;mobile:metal), gl_compatibility, or none on its own." />
         <Error Condition="'$(_TwoDogShaderBakeArg)' != '' And !Exists('$(TwoDogImportHelperPath)')" Text="TwoDogBakeShaders requires the 2dog import helper." />
         <WriteLinesToFile File="$(_TwoDogExportInputsStamp)"
                           Lines="shaders=$(_TwoDogBakeList);@(_TwoDogCompiledPaths);@(TwoDogDesktopExportInputs);@(TwoDogAndroidExportInputs);@(TwoDogIosExportInputs);@(TwoDogWebExportInputs)"

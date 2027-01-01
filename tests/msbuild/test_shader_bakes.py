@@ -24,14 +24,18 @@ class ShaderBakeTests(unittest.TestCase):
 </Project>""", encoding="utf-8")
             command = ["dotnet", "msbuild", str(project), "-nologo", "-t:TwoDogPrepareExport"]
             stamp = Path(scratch, "obj/twodog-export-inputs.list")
-            for value, expected in [(None, "forward_plus,mobile"), ("mobile", "mobile"), ("none", "none")]:
+            for value, expected in [(None, "forward_plus,mobile"), ("mobile", "mobile"), ("none", "none"),
+                                    ("forward_plus:vulkan+d3d12%3Bmobile:metal+webgpu", "forward_plus:vulkan+d3d12,mobile:metal+webgpu"),
+                                    ("forward_plus:vulkan%3Bmobile:metal", "forward_plus:vulkan,mobile:metal")]:
                 args = command if value is None else [*command, f"-p:TwoDogBakeShaders={value}"]
-                result = subprocess.run(args, cwd=scratch, capture_output=True, text=True)
+                result = subprocess.run([*args, "-getProperty:_TwoDogShaderBakeArg"], cwd=scratch, capture_output=True, text=True)
                 self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                self.assertEqual(result.stdout.strip(), f'--bake-shaders "{expected}"')
                 self.assertIn(f"shaders={expected}", stamp.read_text(encoding="utf-8"))
-            result = subprocess.run([*command, "-p:TwoDogBakeShaders=vulkan"], cwd=scratch, capture_output=True, text=True)
-            self.assertNotEqual(result.returncode, 0)
-            self.assertIn("TwoDogBakeShaders accepts", result.stdout)
+            for invalid in ("vulkan", "mobile:dx11", "forward_plus:vulkan+", "gl_compatibility:metal", "none:metal"):
+                result = subprocess.run([*command, f"-p:TwoDogBakeShaders={invalid}"], cwd=scratch, capture_output=True, text=True)
+                self.assertNotEqual(result.returncode, 0, invalid)
+                self.assertIn("TwoDogBakeShaders accepts", result.stdout)
 
 
 if __name__ == "__main__":

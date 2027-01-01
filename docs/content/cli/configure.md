@@ -133,7 +133,7 @@ to turn off a switch.
 | `--export-pack true` | Export a Godot pack when publishing a desktop or web host. |
 | `--export-compiled true` | Use the IL compiler's script manifest when exporting the game pack. |
 | `--export-preset "Windows Desktop"` | Select a preset from `export_presets.cfg`. Use `auto` to let the target platform decide. |
-| `--bake-shaders forward_plus,mobile` | Choose one or more of `forward_plus`, `mobile` and `gl_compatibility`. Use `auto` for platform defaults or `none` to skip baking. Enable shader baking in the preset first. |
+| `--bake-shaders forward_plus:vulkan+d3d12,mobile:vulkan` | [Choose renderers and drivers](/configuration#shader-baking). Omit the drivers to use the preset's driver. Use `auto` for platform defaults or `none` to skip baking. Enable shader baking in the preset first. |
 | `--embed-pack true` | Include the exported pack in the desktop executable or macOS app bundle. |
 | `--self-contained true` | Include the .NET runtime in a desktop publish. |
 | `--trim true` | Remove unused managed code. Test code that loads types through reflection. |

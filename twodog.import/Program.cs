@@ -121,7 +121,7 @@ if (projectPath == null || !File.Exists(Path.Combine(projectPath, "project.godot
     Console.Error.WriteLine("                     content as a .pck using the named export preset");
     Console.Error.WriteLine("                     (from export_presets.cfg). Requires --output.");
     Console.Error.WriteLine("  --output <path>    Output .pck path for --export-pack.");
-    Console.Error.WriteLine("  --bake-shaders <list>  Pack forward_plus and/or mobile shaders, or none.");
+    Console.Error.WriteLine($"  --bake-shaders <list>  {ShaderBake.Usage}");
     Console.Error.WriteLine("  --debug            Export debug resources and GDExtensions (with --export-pack).");
     Console.Error.WriteLine("  --rendering-driver <driver> --rendering-method <method>");
     Console.Error.WriteLine("                     Export with a window-less rendering device, as the shader");
@@ -137,7 +137,7 @@ if (projectPath == null || !File.Exists(Path.Combine(projectPath, "project.godot
 
 if (bakeShaders != null && exportOutput != null && exportPreset != null)
 {
-    try { return ShaderBakes.Export(args, bakeShaders, exportOutput); }
+    try { return ShaderBakes.Export(args, bakeShaders, exportOutput, projectPath, exportPreset); }
     catch (Exception ex) when (ex is ArgumentException or IOException or InvalidDataException)
     {
         Console.Error.WriteLine($"twodog.import: {ex.Message}");

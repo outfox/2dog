@@ -81,7 +81,6 @@ at runtime.
 
 ::: details Bake shaders for desktop, Android or iOS
 Set `TwoDogBakeShaders` in the host project and enable baking in the export
-preset. The preset's target driver determines the cache format. Bake Metal
-on macOS and Direct3D 12 on Windows. If the build machine lacks the target
-driver's shader baker, the game compiles shaders at runtime.
+preset. Use the preset's driver or [choose drivers for each renderer](/configuration#shader-baking)
+with a value like `forward_plus:vulkan+d3d12;mobile:vulkan`.
 :::

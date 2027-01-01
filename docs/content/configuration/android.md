@@ -22,7 +22,7 @@ for your target. Choose `debug` or `release` for
 | `TwoDogAndroidGameAssembly` | Set in generated host | Game assembly loaded by Godot and rooted for trimming |
 | `TwoDogAndroidExportPreset` | `Android` | Preset in `export_presets.cfg` |
 | `TwoDogAndroidPack` | Exported during build | Path to a pre-exported `.pck` to skip export |
-| `TwoDogBakeShaders` | Unset | Rendering methods to bake (`forward_plus`, `mobile`, or `none`); requires `shader_baker/enabled=true` in the preset |
+| `TwoDogBakeShaders` | Unset | [Bake shaders](/configuration#shader-baking) for Vulkan, e.g. `mobile:vulkan`, or use `none` to skip |
 | `TwoDogAndroidGdExtensions` | `true` | Package Android native libraries declared by project `.gdextension` files |
 | `TwoDogAndroidSigning` | `true` | Sign using .NET properties, Godot keystore env vars, or the debug keystore |
 | `AndroidPackageFormats` | `apk` in generated host | `apk` for sideloading, `aab` for app stores |

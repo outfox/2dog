@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Xml.Linq;
 using twodog.cli;
+using twodog.pck;
 
 namespace twodog.tests.ToolTests;
 
@@ -122,6 +123,46 @@ public class ConfigureTests
         Assert.Contains("cannot build net11.0", run.Stderr);
         Assert.Equal(custom, File.ReadAllText(rootPin));
         Assert.Equal(custom, File.ReadAllText(webPin));
+    }
+
+    [Fact]
+    public void ShaderDriverSelectionsRoundTripThroughTheHost()
+    {
+        using var temp = new TempProjectDir();
+        var host = Path.Combine(Create(temp), "Game.2dog");
+        const string selection = "forward_plus:vulkan+d3d12+metal,mobile:webgpu";
+        var result = CliConsole.Run("configure", host, "--bake-shaders", selection);
+        Assert.True(result.ExitCode == 0, result.Stderr);
+        var desktop = XDocument.Load(Path.Combine(host, "Game.2dog.csproj"));
+        Assert.Equal(selection.Replace(',', ';'), desktop.Descendants("TwoDogBakeShaders").Single().Value);
+        using var show = JsonDocument.Parse(CliConsole.Run("configure", host, "--show", "--json").Stdout);
+        Assert.Equal(selection, show.RootElement.GetProperty("settings").GetProperty("bake-shaders").GetString());
+        foreach (var invalid in new[] { "mobile:", "forward_plus:dx11", "mobile:vulkan+", "gl_compatibility:metal", "none,mobile" })
+            Assert.NotEqual(0, CliConsole.Run("configure", host, "--bake-shaders", invalid).ExitCode);
+    }
+
+    [Theory]
+    [InlineData("Windows Desktop", "forward_plus:vulkan,forward_plus:d3d12,mobile:webgpu")]
+    [InlineData("Linux", "forward_plus:vulkan,mobile:webgpu")]
+    [InlineData("macOS", "forward_plus:vulkan,mobile:metal,mobile:webgpu")]
+    [InlineData("Android", "forward_plus:vulkan")]
+    [InlineData("iOS", "mobile:metal")]
+    [InlineData("Web", "mobile:webgpu")]
+    public void ShaderBakesFollowTheNamedPresetsPlatform(string platform, string expected)
+    {
+        var config = $"""
+            [preset.0]
+            name="Other"
+            platform="Android"
+            [preset.0.options]
+            name="Shipping (HD)"
+            [preset.1]
+            platform="{platform}"
+            name="Shipping (HD)"
+            """;
+        var target = ShaderBake.PresetPlatform(config, "Shipping (HD)");
+        var bakes = ShaderBake.Parse("forward_plus:vulkan+d3d12; mobile:metal+webgpu;mobile:metal")!;
+        Assert.Equal(expected, string.Join(",", bakes.Where(b => b.Supports(target)).Select(b => $"{b.Method}:{b.Driver}")));
     }
 
     [Fact]

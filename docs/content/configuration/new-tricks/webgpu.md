@@ -39,8 +39,9 @@ rendering_device/driver.macos="webgpu"
 Check for separate `.web` or `.mobile` overrides if another platform uses
 a different renderer. Android reports an error if you request WebGPU.
 
-For desktop exports, choose `webgpu` as the preset driver and enable
-`shader_baker/enabled` to include translated shaders in the pack. Desktop
+For desktop exports, enable `shader_baker/enabled` and choose `webgpu`
+as the preset driver or [list it alongside other drivers](/configuration#shader-baking)
+in `TwoDogBakeShaders` to include translated shaders in the pack. Desktop
 packages include Dawn, the native WebGPU implementation, and its compiler
 files. Dawn loads when selected and caches pipelines for the device.
 Headless imports and exports don't need a WebGPU device.
