@@ -4,6 +4,7 @@ from pathlib import Path
 import subprocess
 import tempfile
 import unittest
+from xml.sax.saxutils import quoteattr
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -19,8 +20,11 @@ class WebPackageTests(unittest.TestCase):
         props = ROOT / "platforms/twodog.browser-wasm/build/2dog.browser-wasm.props"
         with tempfile.TemporaryDirectory() as scratch:
             project = Path(scratch) / "host.csproj"
-            project.write_text(f"""<Project Sdk="Microsoft.NET.Sdk">
-  <Import Project="{props}"/>
+            for sdk, custom, expected in (("Microsoft.NET.Sdk", "false", ["browser"]),
+                                          ("Microsoft.NET.Sdk", "true", ["nodejs"]),
+                                          ("Microsoft.NET.Sdk.BlazorWebAssembly", "false", [])):
+                project.write_text(f"""<Project Sdk="{sdk}">
+  <Import Project={quoteattr(str(props))}/>
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
     <RuntimeIdentifier>browser-wasm</RuntimeIdentifier>
@@ -28,11 +32,13 @@ class WebPackageTests(unittest.TestCase):
   </PropertyGroup>
   <ItemGroup Condition="'$(CustomHost)' == 'true'"><HostConfig Include="custom" Host="nodejs"/></ItemGroup>
 </Project>""")
-            for custom, expected in (("false", "browser"), ("true", "nodejs")):
                 result = json.loads(self.dotnet("msbuild", project, f"-p:CustomHost={custom}",
-                                                "-getProperty:SelfContained", "-getItem:HostConfig"))
+                                                "-getProperty:SelfContained,UsingMicrosoftNETSdkBlazorWebAssembly",
+                                                "-getItem:HostConfig"))
                 self.assertEqual("true", result["Properties"]["SelfContained"])
-                self.assertEqual([expected], [item["Host"] for item in result["Items"]["HostConfig"]])
+                self.assertEqual(sdk.endswith(".BlazorWebAssembly"),
+                                 result["Properties"]["UsingMicrosoftNETSdkBlazorWebAssembly"] == "true")
+                self.assertEqual(expected, [item["Host"] for item in result["Items"]["HostConfig"]])
 
     def test_pack_and_restore(self):
         with tempfile.TemporaryDirectory(prefix="2dog-web-pack-") as scratch:

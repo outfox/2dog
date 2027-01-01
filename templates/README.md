@@ -215,9 +215,15 @@ The optional xUnit test project references `2dog.xunit`, which needs to be packa
 ### Web Host Requires .NET 10+ and wasm-tools
 
 The web host project (included by default) targets `net10.0` with
-`RuntimeIdentifier=browser-wasm`. Run `dotnet workload install wasm-tools`
-when the SDK and target framework have the same major version. If you use
-SDK 11 to build a `net10.0` host, run `dotnet workload install wasm-tools-net10`.
+`RuntimeIdentifier=browser-wasm`. The generated project pins SDK 10 in
+`global.json` at the project root and in the browser host directory.
+Run `dotnet workload install wasm-tools` for that default setup.
+
+To keep targeting `net10.0` with SDK 11, set `sdk.version` to `11.0.100` in
+both files and keep `rollForward` set to `latestFeature`. Check that
+`dotnet --version` reports 11 in both directories, then run
+`dotnet workload install wasm-tools-net10`.
+
 The rest of the solution builds without it. Use `--web false` to omit
 the project entirely. The opt-in WebXR (`--webxr true`) and Blazor
 (`--blazor true`) hosts have the same requirements.
