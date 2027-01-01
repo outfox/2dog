@@ -12,6 +12,8 @@ if (args.Contains("--import"))
     return 0;
 }
 var output = args[Array.IndexOf(args, "--export-pack") + 2];
+if (Env("EXPECTED_PRESET") is { } preset && args[Array.IndexOf(args, "--export-pack") + 1] != preset)
+    return 2;
 var method = Env("TWODOG_SHADER_BAKE_METHOD");
 var driver = Env("TWODOG_SHADER_BAKE_DRIVER");
 var failure = Env("BAKE_FAILURE");
@@ -49,6 +51,8 @@ foreach (var file in Directory.GetFiles(directory, "*.zip"))
         if (failure != "drop" || !entry.FullName.EndsWith("cloud.webgpu.cache")) entries.Add(entry.FullName);
 }
 File.WriteAllText(Path.Combine(directory, "packed"), entries.Count.ToString());
+var sidecars = Directory.CreateDirectory(Path.Combine(Path.GetDirectoryName(output)!, "plugins"));
+File.WriteAllText(Path.Combine(sidecars.FullName, "game.dll"), entries.Count == 0 ? "debug" : "baked");
 using var writer = new BinaryWriter(File.Create(output));
 writer.Write("GDPC"u8);
 writer.Write(2u);

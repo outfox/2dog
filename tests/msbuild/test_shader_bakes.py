@@ -1,6 +1,7 @@
 """The bake list is an incremental export input, including an explicit opt-out."""
 import os
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -12,6 +13,17 @@ TARGETS = Path(__file__).resolve().parents[2] / "twodog.engine/build/2dog.engine
 class ShaderBakeTests(unittest.TestCase):
     @unittest.skipUnless(os.environ.get("TWODOG_TEST_BAKE_EDITOR"), "requires a rendering-capable editor")
     def test_pinned_editor_cache_paths(self):
+        listing = self.export_with_editor("vulkan", "forward_plus;mobile:webgpu")
+        self.assertRegex(listing, r"\.godot/shader_cache/SceneForwardClusteredShaderRD/\S+\.vulkan\.cache")
+        self.assertRegex(listing, r"\.godot/shader_cache/SceneForwardMobileShaderRD/\S+\.webgpu\.cache")
+
+    @unittest.skipUnless(os.name == "nt" and os.environ.get("TWODOG_TEST_BAKE_EDITOR")
+                         and not os.environ.get("TWODOG_TEST_VULKAN_LOADER"), "requires Windows with D3D12 hardware")
+    def test_pinned_editor_renderer_only_uses_windows_project_device(self):
+        listing = self.export_with_editor("d3d12", "forward_plus")
+        self.assertRegex(listing, r"\.godot/shader_cache/SceneForwardClusteredShaderRD/\S+\.d3d12\.cache")
+
+    def export_with_editor(self, driver, selection):
         repo = TARGETS.parents[2]
         helper = repo / "twodog.import/bin/Release/net10.0/2dog.import.dll"
         editor = Path(os.environ["TWODOG_TEST_BAKE_EDITOR"]).resolve()
@@ -19,7 +31,7 @@ class ShaderBakeTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as scratch:
             game = Path(scratch)
             (game / "project.godot").write_text(
-                'config_version=5\n[rendering]\nrendering_device/driver.windows="vulkan"\n')
+                f'config_version=5\n[rendering]\nrendering_device/driver.windows="{driver}"\n')
             (game / "main.tscn").write_text('[gd_scene format=3]\n[node name="Main" type="Node3D"]\n')
             (game / "export_presets.cfg").write_text(
                 '[preset.0]\nname="Windows Desktop"\nplatform="Windows Desktop"\n'
@@ -29,12 +41,10 @@ class ShaderBakeTests(unittest.TestCase):
             result = subprocess.run(
                 ["dotnet", helper, "--libgodot", editor, "--api-dir", sharp / "Api/Debug",
                  "--tools-dir", sharp / "Tools", "--export-pack", "Windows Desktop", "--output", pack,
-                 "--bake-shaders", "forward_plus;mobile:webgpu", game],
+                 "--bake-shaders", selection, game],
                 capture_output=True, text=True, timeout=180)
             self.assertEqual(0, result.returncode, result.stdout + result.stderr)
-            listing = subprocess.check_output(["dotnet", helper, "--list-pack", pack], text=True, timeout=30)
-            self.assertRegex(listing, r"\.godot/shader_cache/SceneForwardClusteredShaderRD/\S+\.vulkan\.cache")
-            self.assertRegex(listing, r"\.godot/shader_cache/SceneForwardMobileShaderRD/\S+\.webgpu\.cache")
+            return subprocess.check_output(["dotnet", helper, "--list-pack", pack], text=True, timeout=30)
 
     def test_only_a_verified_multi_driver_pack_is_published(self):
         with tempfile.TemporaryDirectory() as scratch:
@@ -65,7 +75,8 @@ class ShaderBakeTests(unittest.TestCase):
     <GodotProjectDir>game</GodotProjectDir><GodotEditor>{escape(editor.as_posix())}</GodotEditor>
     <TwoDogImportHelperPath>{escape(helper.as_posix())}</TwoDogImportHelperPath>
     <PublishDir>game/shipping/</PublishDir><TargetName>game</TargetName>
-    <RuntimeIdentifier>win-x64</RuntimeIdentifier><IntermediateOutputPath>obj/</IntermediateOutputPath>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier><Configuration Condition="'$(Configuration)' == ''">Release</Configuration>
+    <IntermediateOutputPath>obj/$(Configuration)/</IntermediateOutputPath>
     <TwoDogBakeShaders>forward_plus:vulkan+webgpu+metal;mobile:vulkan</TwoDogBakeShaders>
   </PropertyGroup>
   <Import Project="{escape(TARGETS.as_posix())}"/>
@@ -75,16 +86,20 @@ class ShaderBakeTests(unittest.TestCase):
             pack = game / "shipping/game.pck"
             log = root / "calls.txt"
 
-            def publish(failure="", *options):
+            def publish(failure="", *options, preset="Windows Desktop"):
                 (game / ".git/checkpoint.index").touch()
                 return subprocess.run(["dotnet", "msbuild", "host.proj", "-t:Publish", "-nologo", *options], cwd=root,
-                                      capture_output=True, text=True, timeout=60, env=dict(os.environ, BAKE_FAILURE=failure))
+                                      capture_output=True, text=True, timeout=60,
+                                      env=dict(os.environ, BAKE_FAILURE=failure, EXPECTED_PRESET=preset))
 
             result = publish()
             self.assertEqual(0, result.returncode, result.stdout + result.stderr)
             self.assertFalse((game / ".git/checkpoint.index").exists())
             expected = ["forward_plus:vulkan", "forward_plus:webgpu", "mobile:vulkan", "pack"]
             self.assertEqual(expected, log.read_text().splitlines())
+            devices = root / "devices.txt"
+            host = "metal" if sys.platform == "darwin" else "vulkan"
+            self.assertEqual([f"{bake}:{host}" for bake in expected[:-1]], devices.read_text().splitlines())
             original = pack.read_bytes()
             self.assertIn(b"scene.vulkan.cache", original)
             self.assertIn(b"scene.webgpu.cache", original)
@@ -116,8 +131,24 @@ class ShaderBakeTests(unittest.TestCase):
                 self.assertNotEqual(0, result.returncode, mode)
                 self.assertIn(error, result.stdout + result.stderr)
                 self.assertFalse(pack.exists())
-                self.assertFalse(list(pack.parent.glob(".2dog-*.pck")))
+                self.assertFalse(list((root / "obj/Release/twodog-pack").glob("*.pck")))
             self.assertEqual(0, publish().returncode)
+            self.assertEqual(original, pack.read_bytes())
+            sidecar = pack.parent / "plugins/game.dll"
+            before = log.read_text().splitlines()
+            result = publish("", "-p:Configuration=Debug", "-p:TwoDogBakeShaders=none")
+            self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+            self.assertNotIn(b".cache", pack.read_bytes())
+            self.assertEqual("debug", sidecar.read_text())
+            self.assertEqual(0, publish().returncode)
+            self.assertEqual(original, pack.read_bytes())
+            self.assertEqual("baked", sidecar.read_text())
+            self.assertEqual(before + ["pack"], log.read_text().splitlines())
+
+            with (game / "export_presets.cfg").open("a") as presets:
+                presets.write('[preset.1]\nname="Shipping \\"HD\\" (A\\\\B)"\nplatform="Windows Desktop"\n')
+            result = publish("", r"-p:TwoDogDesktopExportPreset=Shipping %22HD%22 (A\B)", preset=r'Shipping "HD" (A\B)')
+            self.assertEqual(0, result.returncode, result.stdout + result.stderr)
             self.assertEqual(original, pack.read_bytes())
             result = publish("", "-p:TwoDogBakeShaders=mobile:metal")
             self.assertNotEqual(0, result.returncode)
@@ -136,7 +167,6 @@ class ShaderBakeTests(unittest.TestCase):
                     cwd=root, capture_output=True, text=True, timeout=60,
                     env=dict(os.environ, BAKE_FAILURE=failure, PRESET_DRIVER=preset_driver))
 
-            devices = root / "devices.txt"
             for mode in ("compile", "merge", "drop"):
                 pack.write_bytes(original)
                 result = bake("forward_plus:webgpu", mode)

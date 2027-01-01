@@ -40,6 +40,15 @@ for (var i = 0; i < args.Length; i++)
         case "--export-pack" when i + 1 < args.Length:
             exportPreset = args[++i];
             break;
+        case "--export-pack-base64" when i + 1 < args.Length:
+            // MSBuild Exec goes through a shell. Keep quotes and backslashes out of the command line.
+            try { exportPreset = Encoding.UTF8.GetString(Convert.FromBase64String(args[++i])); }
+            catch (FormatException)
+            {
+                Console.Error.WriteLine("twodog.import: Invalid encoded export preset.");
+                return 1;
+            }
+            break;
         case "--output" when i + 1 < args.Length:
             exportOutput = args[++i];
             break;

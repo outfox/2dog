@@ -38,10 +38,14 @@ Import and export track raw files, custom importers, shaders and editable
 Both skip folders containing `.gdignore` and their descendants, including
 the generated hosts. Removing the `.godot/` cache triggers a full reimport.
 
-2dog skips hidden files and directories (including `.git`, `.godot` and
-`.packages`), nested Godot projects, directory links, NuGet caches and
-configured build and publish directories. Common output folders at the
-project root such as `bin`, `obj`, `build` and `dist` are also excluded.
+2dog skips hidden directories (including `.git`, `.godot` and `.packages`),
+nested Godot projects, directory links, configured NuGet caches, build and
+publish paths, and the project's `dist/` folder. It recognizes .NET output
+trees by files such as `obj/project.assets.json`. An asset folder named
+`art/obj/` or `packages/` can still contain game resources.
+
+An export preset's `include_filter` can select hidden files. For example,
+`*.raw` makes changes to `.license.raw` trigger an export without an import.
 Use `TwoDogImportExcludes` to skip additional inputs on all platforms.
 
 If an export plugin reads a file outside the scan, add the dependency to
@@ -91,8 +95,11 @@ When you publish a host, the helper uses the host's export preset to pack
 your resources. The .NET publish already includes your compiled game,
 bindings, engine and runtime. The helper skips Godot's own .NET publish.
 
-On desktop, the pack and the preset's GDExtension libraries go beside the
-executable. Web packs include their GDExtension side modules.
+Desktop builds keep the pack and the preset's GDExtension libraries under
+`$(IntermediateOutputPath)twodog-pack/`. Each folder publish copies them
+beside the executable, even when it reuses a previous export. This keeps
+Release and Debug packs separate when they share a publish folder.
+Web packs include their GDExtension side modules.
 
 ### Update content after release
 

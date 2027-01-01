@@ -296,6 +296,7 @@
         </ParameterGroup>
         <Task>
             <Using Namespace="System.Collections.Generic"/>
+            <Using Namespace="System.Text.RegularExpressions"/>
             <Code Type="Fragment" Language="cs"><![CDATA[
                 var comparer = Path.DirectorySeparatorChar == '\\' ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
                 var skip = new HashSet<string>(comparer);
@@ -318,34 +319,61 @@
                         if (path.EndsWith("/**") || path.EndsWith("/**/*")) subtrees.Add(match);
                     }
                 }
-                var outputs = new HashSet<string>(new[] { "bin", "obj", "dist", "build", "builds", "publish", "artifacts",
-                    "TestResults", "packages" }, comparer);
                 var transient = new HashSet<string>(new[] { ".tmp", ".user", ".old", ".binlog" }, StringComparer.OrdinalIgnoreCase);
-                var files = new List<string>();
+                var files = new List<ITaskItem>();
                 var root = new DirectoryInfo(Root);
+                // Godot applies include_filter to files (including dotfiles) with or without the res:// prefix.
+                var filters = new List<Regex>();
+                var presets = Path.Combine(root.FullName, "export_presets.cfg");
+                if (File.Exists(presets))
+                    foreach (Match match in Regex.Matches(File.ReadAllText(presets), @"(?m)^[ \t]*include_filter\s*=\s*""([^""]*)"""))
+                        foreach (var mask in match.Groups[1].Value.Split(','))
+                            if (!string.IsNullOrWhiteSpace(mask))
+                                filters.Add(new Regex("^" + Regex.Escape(mask.Trim()).Replace(@"\*", ".*").Replace(@"\?", ".") + "$",
+                                    RegexOptions.IgnoreCase | RegexOptions.CultureInvariant));
+                bool BuildTree(DirectoryInfo parent, string name)
+                {
+                    if (comparer.Equals(name, "node_modules")) return true;
+                    if (comparer.Equals(name, "bin") || comparer.Equals(name, "obj"))
+                        return File.Exists(Path.Combine(parent.FullName, "obj", "project.assets.json")) ||
+                            (Directory.Exists(Path.Combine(parent.FullName, "obj")) &&
+                             (Directory.Exists(Path.Combine(parent.FullName, "bin", "Debug")) ||
+                              Directory.Exists(Path.Combine(parent.FullName, "bin", "Release"))));
+                    if (parent != root) return false;
+                    return comparer.Equals(name, "dist") ||
+                        (comparer.Equals(name, "build") && Directory.Exists(Path.Combine(parent.FullName, name, "bin"))) ||
+                        (comparer.Equals(name, "TestResults") && Directory.GetFiles(Path.Combine(parent.FullName, name), "*.trx").Length != 0);
+                }
                 void Visit(DirectoryInfo dir)
                 {
                     foreach (var entry in dir.EnumerateFileSystemInfos())
                     {
-                        if (entry.Name.StartsWith(".", StringComparison.Ordinal) || (entry.Attributes & FileAttributes.Hidden) != 0) continue;
+                        var hidden = entry.Name.StartsWith(".", StringComparison.Ordinal) || (entry.Attributes & FileAttributes.Hidden) != 0;
                         if (entry is DirectoryInfo child)
                         {
-                            if ((child.Attributes & FileAttributes.ReparsePoint) != 0 ||
-                                skip.Contains(child.FullName) || (dir == root && outputs.Contains(child.Name)) ||
-                                comparer.Equals(child.Name, "obj") || comparer.Equals(child.Name, "node_modules") ||
-                                (comparer.Equals(child.Name, "bin") && Directory.Exists(Path.Combine(dir.FullName, "obj"))) ||
+                            if (hidden || (child.Attributes & FileAttributes.ReparsePoint) != 0 || skip.Contains(child.FullName) ||
                                 subtrees.Exists(match => match(child.FullName + Path.DirectorySeparatorChar)) ||
                                 File.Exists(Path.Combine(child.FullName, ".gdignore")) ||
-                                File.Exists(Path.Combine(child.FullName, "project.godot"))) continue;
+                                File.Exists(Path.Combine(child.FullName, "project.godot")) || BuildTree(dir, child.Name)) continue;
                             Visit(child);
                         }
-                        else if (!transient.Contains(entry.Extension) && !excluded.Exists(match => match(entry.FullName)))
-                            files.Add(entry.FullName);
+                        else if (!comparer.Equals(entry.Name, ".git") && !excluded.Exists(match => match(entry.FullName)))
+                        {
+                            var exportOnly = hidden || transient.Contains(entry.Extension);
+                            if (exportOnly)
+                            {
+                                var path = entry.FullName.Substring(root.FullName.TrimEnd('/', '\\').Length + 1).Replace('\\', '/');
+                                if (!filters.Exists(filter => filter.IsMatch(path) || filter.IsMatch("res://" + path))) continue;
+                            }
+                            var file = new Microsoft.Build.Utilities.TaskItem(entry.FullName);
+                            if (exportOnly) file.SetMetadata("TwoDogExportOnly", "true");
+                            files.Add(file);
+                        }
                     }
                 }
                 if (root.Exists && !subtrees.Exists(match => match(root.FullName + Path.DirectorySeparatorChar))) Visit(root);
-                files.Sort(StringComparer.Ordinal);
-                Files = files.ConvertAll<ITaskItem>(path => new Microsoft.Build.Utilities.TaskItem(path)).ToArray();
+                files.Sort((a, b) => string.CompareOrdinal(a.ItemSpec, b.ItemSpec));
+                Files = files.ToArray();
             ]]></Code>
         </Task>
     </UsingTask>
@@ -496,7 +524,7 @@
         <ItemGroup>
             <!-- Import generates .uid files. Export consumes them. Both read editable .import settings. -->
             <_TwoDogExplicitImportInputs Include="@(TwoDogImportInputs)"/>
-            <TwoDogImportInputs Include="@(_TwoDogGodotFiles)" Condition="'%(_TwoDogGodotFiles.Extension)' != '.uid'"/>
+            <TwoDogImportInputs Include="@(_TwoDogGodotFiles)" Condition="'%(_TwoDogGodotFiles.Extension)' != '.uid' And '%(_TwoDogGodotFiles.TwoDogExportOnly)' != 'true'"/>
         </ItemGroup>
         <WriteLinesToFile File="$(TwoDogImportStampFile).inputs" Lines="@(TwoDogImportInputs)"
                           Overwrite="true" WriteOnlyWhenDifferent="true"/>
@@ -546,7 +574,7 @@
             <_TwoDogGodotFiles Include="@(_TwoDogAfterImport)"/>
             <TwoDogImportInputs Remove="@(TwoDogImportInputs)"/>
             <TwoDogImportInputs Include="@(_TwoDogExplicitImportInputs)"/>
-            <TwoDogImportInputs Include="@(_TwoDogGodotFiles)" Condition="'%(_TwoDogGodotFiles.Extension)' != '.uid'"/>
+            <TwoDogImportInputs Include="@(_TwoDogGodotFiles)" Condition="'%(_TwoDogGodotFiles.Extension)' != '.uid' And '%(_TwoDogGodotFiles.TwoDogExportOnly)' != 'true'"/>
         </ItemGroup>
         <WriteLinesToFile File="$(TwoDogImportStampFile).inputs" Lines="@(TwoDogImportInputs)"
                           Condition="'@(_TwoDogAfterImport)' != ''" Overwrite="true" WriteOnlyWhenDifferent="true"/>
@@ -567,14 +595,12 @@
         <_TwoDogDesktopMac Condition="$(RuntimeIdentifier.StartsWith('osx')) Or ('$(RuntimeIdentifier)' == '' And $([MSBuild]::IsOSPlatform('OSX')))">true</_TwoDogDesktopMac>
     </PropertyGroup>
 
-    <!-- Embedded packs are exported to obj/, keeping the export incremental; the GDExtension libraries Godot copies
-         beside the pck move to the app from there. -->
+    <!-- PublishDir can be shared or cleaned between publishes. Keep the verified pack with its input stamp. -->
     <Target Name="_TwoDogResolveDesktopPackPath">
         <PropertyGroup>
             <!-- May run before PrepareForPublish appends the separator. -->
             <_TwoDogPublishDir>$([MSBuild]::EnsureTrailingSlash('$(PublishDir)'))</_TwoDogPublishDir>
-            <_TwoDogDesktopPackDir>$(_TwoDogPublishDir)</_TwoDogDesktopPackDir>
-            <_TwoDogDesktopPackDir Condition="'$(TwoDogEmbedPack)' == 'true'">$(IntermediateOutputPath)twodog-pack/</_TwoDogDesktopPackDir>
+            <_TwoDogDesktopPackDir>$(IntermediateOutputPath)twodog-pack/</_TwoDogDesktopPackDir>
             <_TwoDogDesktopPackFullPath>$([System.IO.Path]::GetFullPath($([System.IO.Path]::Combine('$(MSBuildProjectDirectory)', '$(_TwoDogDesktopPackDir)$(TargetName).pck'))))</_TwoDogDesktopPackFullPath>
             <_TwoDogPublishedExecutable>$([System.IO.Path]::GetFullPath($([System.IO.Path]::Combine('$(MSBuildProjectDirectory)', '$(_TwoDogPublishDir)$(AssemblyName)$(_NativeExecutableExtension)'))))</_TwoDogPublishedExecutable>
         </PropertyGroup>
@@ -598,20 +624,18 @@
 
             <_TwoDogPartialPack>$(_TwoDogDesktopPackFullPath)</_TwoDogPartialPack>
             <_TwoDogDesktopExportPresetsPath>$(TwoDogGodotProjectFullPath)/export_presets.cfg</_TwoDogDesktopExportPresetsPath>
-            <_TwoDogHasDesktopPreset>false</_TwoDogHasDesktopPreset>
-            <_TwoDogHasDesktopPreset Condition="Exists('$(_TwoDogDesktopExportPresetsPath)') And $([System.IO.File]::ReadAllText('$(_TwoDogDesktopExportPresetsPath)').Contains('name=&quot;$(TwoDogDesktopExportPreset)&quot;'))">true</_TwoDogHasDesktopPreset>
         </PropertyGroup>
 
         <!-- Actionable message instead of the engine's exit-1 (whose stderr an IDE build may swallow). -->
-        <Error Condition="'$(_TwoDogHasDesktopPreset)' != 'true'"
+        <Error Condition="!Exists('$(_TwoDogDesktopExportPresetsPath)')"
                Text="TwoDog: desktop publish exports the game pck via the '$(TwoDogDesktopExportPreset)' export preset, which '$(_TwoDogDesktopExportPresetsPath)' does not define (or the file is missing). Add it in the Godot editor (Project &gt; Export &gt; Add), run `2dog doctor --fix` (it appends the template presets), or point &lt;TwoDogDesktopExportPreset&gt; at an existing preset. Set &lt;TwoDogExportPack&gt;false&lt;/TwoDogExportPack&gt; to publish without a pck (the output then runs only where the raw project directory exists)."/>
 
         <!-- Libraries of GDExtensions removed since the last export must not linger. -->
-        <RemoveDir Directories="$(_TwoDogDesktopPackDir)" Condition="'$(TwoDogEmbedPack)' == 'true'"/>
+        <RemoveDir Directories="$(_TwoDogDesktopPackDir)"/>
         <MakeDir Directories="$(_TwoDogDesktopPackDir)"/>
 
         <Exec Condition="'$(_TwoDogPackHelper)' != '' And '$(_TwoDogPackEditor)' != ''"
-              Command="$(_TwoDogPackHelper) $(_TwoDogPackEditor) --export-pack &quot;$(TwoDogDesktopExportPreset)&quot; --output &quot;$(_TwoDogDesktopPackFullPath)&quot; $(_TwoDogExportAssemblyHashArg) $(_TwoDogShaderBakeArg) &quot;$(TwoDogGodotProjectFullPath)&quot;"
+              Command="$(_TwoDogPackHelper) $(_TwoDogPackEditor) --export-pack-base64 $([MSBuild]::ConvertToBase64($(TwoDogDesktopExportPreset))) --output &quot;$(_TwoDogDesktopPackFullPath)&quot; $(_TwoDogExportAssemblyHashArg) $(_TwoDogShaderBakeArg) &quot;$(TwoDogGodotProjectFullPath)&quot;"
               EnvironmentVariables="$(_TwoDogPackEnvironment)" IgnoreStandardErrorWarningFormat="true"/>
         <Exec Condition="'$(_TwoDogPackHelper)' == '' And '$(TwoDogExternalGodotEditor)' != ''"
               Command="&quot;$(TwoDogExternalGodotEditor)&quot; --headless --export-pack &quot;$(TwoDogDesktopExportPreset)&quot; &quot;$(_TwoDogDesktopPackFullPath)&quot; --path &quot;$(TwoDogGodotProjectFullPath)&quot; ++ --2dog-host-pack"
@@ -624,9 +648,23 @@
         <OnError ExecuteTargets="_TwoDogDeletePartialPack"/>
     </Target>
 
+    <!-- Also runs when the verified export was up to date. Include GDExtension libraries beside the pack. -->
+    <Target Name="_TwoDogPublishDesktopPack" AfterTargets="TwoDogExportDesktopPack"
+            Condition="'$(_TwoDogDesktopPackFullPath)' != '' And '$(TwoDogEmbedPack)' != 'true'">
+        <ItemGroup>
+            <_TwoDogDesktopFiles Include="$(_TwoDogDesktopPackDir)**/*" Exclude="$(_TwoDogDesktopPackDir)$(TargetName).pck"/>
+        </ItemGroup>
+        <Copy SourceFiles="@(_TwoDogDesktopFiles)"
+              DestinationFiles="@(_TwoDogDesktopFiles->'$(_TwoDogPublishDir)%(RecursiveDir)%(Filename)%(Extension)')"/>
+        <Copy SourceFiles="$(_TwoDogDesktopPackFullPath)" DestinationFolder="$(_TwoDogPublishDir)"/>
+        <OnError ExecuteTargets="_TwoDogDeletePartialPack"/>
+    </Target>
+
     <!-- A failed export can leave a partial pack newer than its inputs, which the next build would take as up to date. -->
     <Target Name="_TwoDogDeletePartialPack">
         <Delete Files="$(_TwoDogPartialPack)" Condition="'$(_TwoDogPartialPack)' != ''"/>
+        <Delete Files="$(_TwoDogPublishDir)$(TargetName).pck"
+                Condition="'$(_TwoDogDesktopPackFullPath)' != '' And '$(TwoDogEmbedPack)' != 'true'"/>
     </Target>
 
     <!-- A publish only adds files, so a folder publish's libraries would sit beside a later single-file executable.
@@ -747,15 +785,13 @@
         <PropertyGroup>
             <_TwoDogPartialPack>$(_TwoDogAndroidPackFullPath)</_TwoDogPartialPack>
             <_TwoDogAndroidExportPresetsPath>$(TwoDogGodotProjectFullPath)/export_presets.cfg</_TwoDogAndroidExportPresetsPath>
-            <_TwoDogHasAndroidPreset>false</_TwoDogHasAndroidPreset>
-            <_TwoDogHasAndroidPreset Condition="Exists('$(_TwoDogAndroidExportPresetsPath)') And $([System.IO.File]::ReadAllText('$(_TwoDogAndroidExportPresetsPath)').Contains('name=&quot;$(TwoDogAndroidExportPreset)&quot;'))">true</_TwoDogHasAndroidPreset>
         </PropertyGroup>
-        <Error Code="TDGA007" Condition="'$(_TwoDogHasAndroidPreset)' != 'true'"
+        <Error Code="TDGA007" Condition="!Exists('$(_TwoDogAndroidExportPresetsPath)')"
                Text="TwoDog: the Android build exports the game pck via the '$(TwoDogAndroidExportPreset)' export preset, which '$(_TwoDogAndroidExportPresetsPath)' does not define (or the file is missing). Add an Android preset in the Godot editor (Project &gt; Export &gt; Add), point &lt;TwoDogAndroidExportPreset&gt; at an existing one, or set &lt;TwoDogAndroidPack&gt; to a pre-exported pck."/>
         <MakeDir Directories="$([System.IO.Path]::GetDirectoryName('$(_TwoDogAndroidPackFullPath)'))"/>
 
         <Exec Condition="'$(_TwoDogPackHelper)' != '' And '$(_TwoDogPackEditor)' != ''"
-              Command="$(_TwoDogPackHelper) $(_TwoDogPackEditor) --export-pack &quot;$(TwoDogAndroidExportPreset)&quot; --output &quot;$(_TwoDogAndroidPackFullPath)&quot; $(_TwoDogExportAssemblyHashArg) $(_TwoDogShaderBakeArg) &quot;$(TwoDogGodotProjectFullPath)&quot;"
+              Command="$(_TwoDogPackHelper) $(_TwoDogPackEditor) --export-pack-base64 $([MSBuild]::ConvertToBase64($(TwoDogAndroidExportPreset))) --output &quot;$(_TwoDogAndroidPackFullPath)&quot; $(_TwoDogExportAssemblyHashArg) $(_TwoDogShaderBakeArg) &quot;$(TwoDogGodotProjectFullPath)&quot;"
               EnvironmentVariables="$(_TwoDogPackEnvironment)" IgnoreStandardErrorWarningFormat="true"/>
         <Exec Condition="'$(_TwoDogPackHelper)' == '' And '$(TwoDogExternalGodotEditor)' != ''"
               Command="&quot;$(TwoDogExternalGodotEditor)&quot; --headless --export-pack &quot;$(TwoDogAndroidExportPreset)&quot; &quot;$(_TwoDogAndroidPackFullPath)&quot; --path &quot;$(TwoDogGodotProjectFullPath)&quot; ++ --2dog-host-pack"
@@ -799,15 +835,13 @@
         <PropertyGroup>
             <_TwoDogPartialPack>$(_TwoDogIosPackFullPath)</_TwoDogPartialPack>
             <_TwoDogIosExportPresetsPath>$(TwoDogGodotProjectFullPath)/export_presets.cfg</_TwoDogIosExportPresetsPath>
-            <_TwoDogHasIosPreset>false</_TwoDogHasIosPreset>
-            <_TwoDogHasIosPreset Condition="Exists('$(_TwoDogIosExportPresetsPath)') And $([System.IO.File]::ReadAllText('$(_TwoDogIosExportPresetsPath)').Contains('name=&quot;$(TwoDogIosExportPreset)&quot;'))">true</_TwoDogHasIosPreset>
         </PropertyGroup>
-        <Error Code="TDGI007" Condition="'$(_TwoDogHasIosPreset)' != 'true'"
+        <Error Code="TDGI007" Condition="!Exists('$(_TwoDogIosExportPresetsPath)')"
                Text="TwoDog: the iOS build exports the game pck via the '$(TwoDogIosExportPreset)' export preset, which '$(_TwoDogIosExportPresetsPath)' does not define (or the file is missing). Add an iOS preset in the Godot editor (Project &gt; Export &gt; Add), run `2dog doctor --fix` (it appends the template preset), point &lt;TwoDogIosExportPreset&gt; at an existing one, or set &lt;TwoDogIosPack&gt; to a pre-exported pck."/>
         <MakeDir Directories="$([System.IO.Path]::GetDirectoryName('$(_TwoDogIosPackFullPath)'))"/>
 
         <Exec Condition="'$(_TwoDogPackHelper)' != '' And '$(_TwoDogPackEditor)' != ''"
-              Command="$(_TwoDogPackHelper) $(_TwoDogPackEditor) --export-pack &quot;$(TwoDogIosExportPreset)&quot; --output &quot;$(_TwoDogIosPackFullPath)&quot; $(_TwoDogExportAssemblyHashArg) $(_TwoDogShaderBakeArg) &quot;$(TwoDogGodotProjectFullPath)&quot;"
+              Command="$(_TwoDogPackHelper) $(_TwoDogPackEditor) --export-pack-base64 $([MSBuild]::ConvertToBase64($(TwoDogIosExportPreset))) --output &quot;$(_TwoDogIosPackFullPath)&quot; $(_TwoDogExportAssemblyHashArg) $(_TwoDogShaderBakeArg) &quot;$(TwoDogGodotProjectFullPath)&quot;"
               EnvironmentVariables="$(_TwoDogPackEnvironment)" IgnoreStandardErrorWarningFormat="true"/>
         <Exec Condition="'$(_TwoDogPackHelper)' == '' And '$(TwoDogExternalGodotEditor)' != ''"
               Command="&quot;$(TwoDogExternalGodotEditor)&quot; --headless --export-pack &quot;$(TwoDogIosExportPreset)&quot; &quot;$(_TwoDogIosPackFullPath)&quot; --path &quot;$(TwoDogGodotProjectFullPath)&quot; ++ --2dog-host-pack"
