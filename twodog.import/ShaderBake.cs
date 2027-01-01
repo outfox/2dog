@@ -6,6 +6,14 @@ internal readonly record struct ShaderBake(string Method, string? Driver)
 {
     internal const string Usage = "Use forward_plus or mobile with optional drivers (e.g. forward_plus:vulkan+d3d12;mobile:metal), gl_compatibility, or none on its own.";
 
+    private static readonly Dictionary<string, string[]> PlatformsByDriver = new(StringComparer.Ordinal)
+    {
+        ["vulkan"] = ["Windows Desktop", "Linux", "macOS", "Android"],
+        ["d3d12"] = ["Windows Desktop"],
+        ["metal"] = ["macOS", "iOS", "visionOS"],
+        ["webgpu"] = ["Windows Desktop", "Linux", "macOS", "Web"],
+    };
+
     internal static ShaderBake[]? Parse(string selection)
     {
         if (selection.Trim() == "none") return [];
@@ -19,7 +27,7 @@ internal readonly record struct ShaderBake(string Method, string? Driver)
             {
                 foreach (var driver in parts[1].Split('+'))
                 {
-                    if (driver is not ("vulkan" or "d3d12" or "metal" or "webgpu")) return null;
+                    if (!PlatformsByDriver.ContainsKey(driver)) return null;
                     bakes.Add(new(parts[0], driver));
                 }
             }
@@ -28,15 +36,8 @@ internal readonly record struct ShaderBake(string Method, string? Driver)
         return bakes.Distinct().ToArray();
     }
 
-    internal bool Supports(string platform) => Driver switch
-    {
-        null => true,
-        "vulkan" => platform is "Windows Desktop" or "Linux" or "macOS" or "Android",
-        "d3d12" => platform == "Windows Desktop",
-        "metal" => platform is "macOS" or "iOS" or "visionOS",
-        "webgpu" => platform is "Windows Desktop" or "Linux" or "macOS" or "Web",
-        _ => false,
-    };
+    internal bool Supports(string platform) =>
+        Driver == null || PlatformsByDriver.TryGetValue(Driver, out var platforms) && platforms.Contains(platform);
 
     internal static string PresetPlatform(string config, string preset)
     {

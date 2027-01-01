@@ -148,6 +148,7 @@ public class ConfigureTests
     [InlineData("macOS", "forward_plus:vulkan,mobile:metal,mobile:webgpu")]
     [InlineData("Android", "forward_plus:vulkan")]
     [InlineData("iOS", "mobile:metal")]
+    [InlineData("visionOS", "mobile:metal")]
     [InlineData("Web", "mobile:webgpu")]
     public void ShaderBakesFollowTheNamedPresetsPlatform(string platform, string expected)
     {
