@@ -290,6 +290,7 @@
                AssemblyFile="$(MSBuildToolsPath)/Microsoft.Build.Tasks.Core.dll">
         <ParameterGroup>
             <Root ParameterType="System.String" Required="true"/>
+            <ProjectDir ParameterType="System.String" Required="true"/>
             <OutputDirs ParameterType="System.String[]"/>
             <Excludes ParameterType="System.String[]"/>
             <Files ParameterType="Microsoft.Build.Framework.ITaskItem[]" Output="true"/>
@@ -300,8 +301,9 @@
             <Code Type="Fragment" Language="cs"><![CDATA[
                 var comparer = Path.DirectorySeparatorChar == '\\' ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
                 var skip = new HashSet<string>(comparer);
+                // Unix getcwd resolves symlinks such as /var -> /private/var, while MSBuild keeps the project path.
                 foreach (var dir in OutputDirs ?? new string[0])
-                    skip.Add(Path.GetFullPath(dir).TrimEnd('/', '\\'));
+                    skip.Add(Path.GetFullPath(Path.Combine(ProjectDir, dir)).TrimEnd('/', '\\'));
                 var excluded = new List<Func<string, bool>>();
                 var subtrees = new List<Func<string, bool>>();
                 if (Excludes != null)
@@ -313,7 +315,7 @@
                     foreach (var pattern in Excludes)
                     {
                         var path = pattern.Trim().Replace('\\', '/');
-                        var rule = parse.Invoke(null, new object[] { Directory.GetCurrentDirectory(), path });
+                        var rule = parse.Invoke(null, new object[] { ProjectDir, path });
                         var match = (Func<string, bool>)Delegate.CreateDelegate(typeof(Func<string, bool>), rule, "IsMatch");
                         excluded.Add(match);
                         if (path.EndsWith("/**") || path.EndsWith("/**/*")) subtrees.Add(match);
@@ -383,7 +385,7 @@
         <PropertyGroup>
             <_TwoDogOutputDirs>$(BaseIntermediateOutputPath);$(IntermediateOutputPath);$(BaseOutputPath);$(OutputPath);$(PublishDir);$(NuGetPackageRoot);$(RestorePackagesPath)</_TwoDogOutputDirs>
         </PropertyGroup>
-        <TwoDogScanGodotFiles Root="$(TwoDogGodotProjectFullPath)" Excludes="$(TwoDogImportExcludes)"
+        <TwoDogScanGodotFiles Root="$(TwoDogGodotProjectFullPath)" ProjectDir="$(MSBuildProjectDirectory)" Excludes="$(TwoDogImportExcludes)"
                               OutputDirs="$(_TwoDogOutputDirs)">
             <Output TaskParameter="Files" ItemName="_TwoDogGodotFiles"/>
         </TwoDogScanGodotFiles>
@@ -565,7 +567,7 @@
                Text="TwoDog: import required (TwoDogRequireImport=true) but no import capability is available (editor libgodot='$(TwoDogEditorLibGodotPath)', helper='$(TwoDogImportHelperPath)', tools='$(_TwoDogToolsDir)')."/>
 
         <!-- Capture sidecars created by the importer before stamping the inputs and deciding whether to export. -->
-        <TwoDogScanGodotFiles Root="$(TwoDogGodotProjectFullPath)" Excludes="$(TwoDogImportExcludes)"
+        <TwoDogScanGodotFiles Root="$(TwoDogGodotProjectFullPath)" ProjectDir="$(MSBuildProjectDirectory)" Excludes="$(TwoDogImportExcludes)"
                               OutputDirs="$(_TwoDogOutputDirs)" Condition="'$(TwoDogExternalGodotEditor)' != '' Or '$(TwoDogCanUseImportHelper)' == 'true'">
             <Output TaskParameter="Files" ItemName="_TwoDogAfterImport"/>
         </TwoDogScanGodotFiles>

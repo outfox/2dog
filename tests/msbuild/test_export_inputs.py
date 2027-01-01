@@ -136,6 +136,27 @@ class ExportInputsTests(unittest.TestCase):
         self.assertEqual(len(assets) + 2, len(self.export(fixture)))
         self.assertEqual(len(assets) + 2, len(self.export(fixture)))
 
+    @unittest.skipUnless(os.name == "posix", "Unix resolves symlinks in the process working directory")
+    def test_relative_outputs_stay_excluded_through_a_symlinked_project_path(self):
+        root, game, project, target = self.fixture("desktop")
+        alias = self.root / "alias"
+        alias.symlink_to(root, target_is_directory=True)
+        project.write_text(project.read_text().replace("</Project>", """
+  <PropertyGroup>
+    <BaseIntermediateOutputPath>game/obj/</BaseIntermediateOutputPath>
+    <IntermediateOutputPath>game/obj/Debug/</IntermediateOutputPath>
+    <PublishDir>game/out/</PublishDir>
+    <TwoDogImportExcludes>game/*.skip</TwoDogImportExcludes>
+    <ProbePack>$(IntermediateOutputPath)twodog-pack/game.pck</ProbePack>
+  </PropertyGroup>
+</Project>"""))
+        fixture = alias, alias / "game", alias / project.name, target
+        self.assertEqual(1, len(self.export(fixture)))
+        (game / "generated.skip").touch()
+        self.assertEqual(1, len(self.export(fixture)))
+        (game / "level.raw").touch()
+        self.assertEqual(2, len(self.export(fixture)))
+
     def test_transient_git_files_and_generated_outputs_do_not_invalidate_pack(self):
         fixture = self.fixture("desktop")
         root, game, _, _ = fixture
