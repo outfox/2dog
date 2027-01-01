@@ -1405,6 +1405,11 @@ jobs:
         run: |
           dotnet build tests/webgpu-smoke -c Release -p:TwoDogDemoFramework=net11.0
           out=tests/webgpu-smoke/bin/double/Release/net11.0
+          readelf -dW "$out/libgodot-release.so" > "$RUNNER_TEMP/libgodot.dynamic"
+          if grep -E 'NEEDED.*libstdc\+\+\.so' "$RUNNER_TEMP/libgodot.dynamic"; then
+            echo "::error::libgodot must link libstdc++ statically."
+            exit 1
+          fi
           nm -D --defined-only -C "$out/libgodot-release.so" > "$RUNNER_TEMP/libgodot.symbols"
           if grep -E 'std::(num_get<char,.*>|numpunct<char>)::id' "$RUNNER_TEMP/libgodot.symbols"; then
             echo "::error::libgodot exports C++ locale IDs that can collide with the host's libstdc++."
