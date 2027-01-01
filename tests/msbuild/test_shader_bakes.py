@@ -1,9 +1,11 @@
 """The bake list is an incremental export input, including an explicit opt-out."""
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
 import unittest
+import zipfile
 from pathlib import Path
 from xml.sax.saxutils import escape
 
@@ -23,28 +25,62 @@ class ShaderBakeTests(unittest.TestCase):
         listing = self.export_with_editor("d3d12", "forward_plus")
         self.assertRegex(listing, r"\.godot/shader_cache/SceneForwardClusteredShaderRD/\S+\.d3d12\.cache")
 
-    def export_with_editor(self, driver, selection):
+    def editor_project(self, game, driver):
         repo = TARGETS.parents[2]
         helper = repo / "twodog.import/bin/Release/net10.0/2dog.import.dll"
         editor = Path(os.environ["TWODOG_TEST_BAKE_EDITOR"]).resolve()
         sharp = repo / "godot/bin/GodotSharp"
+        (game / "project.godot").write_text(
+            f'config_version=5\n[rendering]\nrendering_device/driver.windows="{driver}"\n')
+        (game / "main.tscn").write_text('[gd_scene format=3]\n[node name="Main" type="Node3D"]\n')
+        (game / "export_presets.cfg").write_text(
+            '[preset.0]\nname="Windows Desktop"\nplatform="Windows Desktop"\n'
+            'export_filter="all_resources"\ninclude_filter=""\nexclude_filter=""\n'
+            '[preset.0.options]\nshader_baker/enabled=true\n')
+        return ["dotnet", helper, "--libgodot", editor, "--api-dir", sharp / "Api/Debug",
+                "--tools-dir", sharp / "Tools", "--export-pack", "Windows Desktop"]
+
+    def export_with_editor(self, driver, selection):
         with tempfile.TemporaryDirectory() as scratch:
             game = Path(scratch)
-            (game / "project.godot").write_text(
-                f'config_version=5\n[rendering]\nrendering_device/driver.windows="{driver}"\n')
-            (game / "main.tscn").write_text('[gd_scene format=3]\n[node name="Main" type="Node3D"]\n')
-            (game / "export_presets.cfg").write_text(
-                '[preset.0]\nname="Windows Desktop"\nplatform="Windows Desktop"\n'
-                'export_filter="all_resources"\ninclude_filter=""\nexclude_filter=""\n'
-                '[preset.0.options]\nshader_baker/enabled=true\n')
+            command = self.editor_project(game, driver)
             pack = game / "out/game.pck"
             result = subprocess.run(
-                ["dotnet", helper, "--libgodot", editor, "--api-dir", sharp / "Api/Debug",
-                 "--tools-dir", sharp / "Tools", "--export-pack", "Windows Desktop", "--output", pack,
-                 "--bake-shaders", selection, game],
+                [*command, "--output", pack, "--bake-shaders", selection, game],
                 capture_output=True, text=True, timeout=180)
             self.assertEqual(0, result.returncode, result.stdout + result.stderr)
-            return subprocess.check_output(["dotnet", helper, "--list-pack", pack], text=True, timeout=30)
+            return subprocess.check_output([*command[:2], "--list-pack", pack], text=True, timeout=30)
+
+    @unittest.skipUnless(os.environ.get("TWODOG_TEST_BAKE_EDITOR"), "requires a rendering-capable editor")
+    def test_pinned_editor_reports_only_shader_errors_and_replaces_markers(self):
+        with tempfile.TemporaryDirectory() as scratch:
+            game = Path(scratch)
+            command = self.editor_project(game, "vulkan")
+            plugin = game / "addons/probe"
+            plugin.mkdir(parents=True)
+            shutil.copyfile(Path(__file__).with_name("BakeProbe.gd"), plugin / "plugin.gd")
+            (plugin / "plugin.cfg").write_text(
+                '[plugin]\nname="Probe"\nauthor="2dog"\nversion="1"\ndescription="Bake probe"\nscript="plugin.gd"\n')
+            with (game / "project.godot").open("a") as project:
+                project.write('[editor_plugins]\nenabled=PackedStringArray("res://addons/probe/plugin.cfg")\n')
+
+            archive = game / ".out/bake.zip"
+            archive.parent.mkdir()
+            archive.with_suffix(".zip.baked").write_text("stale")
+            archive.with_suffix(".zip.skip").write_text("stale")
+            for bad_shader, marker, expected in [("1", "failed", "invalid_probe_value"), ("0", "baked", "vulkan")]:
+                result = subprocess.run(
+                    [*command, "--output", archive, "--rendering-method", "mobile", "--rendering-driver", "vulkan", game],
+                    env=dict(os.environ, TWODOG_SHADER_BAKE_DIR=str(archive.parent), TWODOG_SHADER_BAKE_METHOD="mobile",
+                             TWODOG_SHADER_BAKE_DRIVER="vulkan", TWODOG_TEST_BAD_SHADER=bad_shader),
+                    capture_output=True, text=True, timeout=120)
+                self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+                self.assertIn("Unrelated exporter error", result.stdout + result.stderr)
+                with zipfile.ZipFile(archive) as caches:
+                    self.assertTrue(any(name.endswith(".vulkan.cache") for name in caches.namelist()))
+                current = archive.with_suffix(f".zip.{marker}")
+                self.assertEqual([current], list(archive.parent.glob("bake.zip.*")))
+                self.assertIn(expected, current.read_text())
 
     def test_only_a_verified_multi_driver_pack_is_published(self):
         with tempfile.TemporaryDirectory() as scratch:
