@@ -72,6 +72,14 @@ class NativePrecisionTests(unittest.TestCase):
 
 
 class BuildOutputTests(unittest.TestCase):
+    def test_linux_shared_libraries_hide_static_cpp_symbols(self):
+        args = build.parse_arguments(["--target", "all", "--webgpu", "no"])
+        with patch.object(build, "run_with_live_output") as run:
+            build.build_libgodot(args, build.get_platform_config("linuxbsd", "x86_64"))
+        self.assertEqual(3, run.call_count)
+        for call in run.call_args_list:
+            self.assertIn("linkflags=-Wl,--exclude-libs,libstdc++.a", call.args[0])
+
     def test_windows_clang_target_settings_and_staged_files(self):
         flags = {
             "template_release": ("optimize=size", "lto=thin", "debug_symbols=no"),
