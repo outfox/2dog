@@ -76,7 +76,7 @@ internal static class HostSettings
         Toggle("export-pack", "Export a Godot pack on publish", "TwoDogExportPack", kind => Desktop(kind) || Hosts.IsWebLike(kind)),
         Toggle("export-compiled", "Use the compiled script manifest when exporting a pack", "TwoDogExportCompiledScripts", Exports),
         Choice("export-preset", "Choose a Godot export preset by name, or auto for the platform default", "TwoDogDesktopExportPreset", Exports, "auto"),
-        Choice("bake-shaders", "Bake shaders for forward_plus, mobile or gl_compatibility (comma list, auto or none)",
+        Choice("bake-shaders", "Bake shaders per renderer and driver (e.g. forward_plus:vulkan+d3d12,mobile:vulkan, auto or none)",
             "TwoDogBakeShaders", Exports, "auto", "none", "forward_plus", "mobile", "gl_compatibility",
             "forward_plus,mobile", "forward_plus,gl_compatibility", "mobile,gl_compatibility", "forward_plus,mobile,gl_compatibility"),
         Toggle("embed-pack", "Embed the pack in the desktop host", "TwoDogEmbedPack", Desktop),

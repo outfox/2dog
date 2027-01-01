@@ -1,6 +1,7 @@
 namespace twodog.tests.ToolTests;
 
 using System.Diagnostics;
+using System.IO.Compression;
 using System.Security;
 using System.Text;
 using static HelperToolTestBed;
@@ -240,6 +241,54 @@ public class ExportPackToolTests(ExportPackEngineFixture fixture)
         {
             try { Directory.Delete(scratch, recursive: true); } catch { /* best effort */ }
         }
+    }
+
+    [Theory]
+    [InlineData(null, null)]
+    [InlineData("", "invalid shader bake driver")]
+    [InlineData("vulkna", "invalid shader bake driver")]
+    [InlineData("vulkan", "Web requires the webgpu shader driver")]
+    public void WebBake_ValidatesDriverBeforeOverridingProjectSettings(string? driver, string? failure)
+    {
+        var (apiDir, toolsDir) = GodotSharpDirs();
+        using var scratch = new TempProjectDir();
+        scratch.Write("main.tscn", "[gd_scene format=3]\n[node name=\"Main\" type=\"Node\"]\n");
+        scratch.Write("project.godot", """
+            config_version=5
+            [rendering]
+            renderer/rendering_method.web="forward_plus"
+            rendering_device/driver.web="vulkan"
+            """);
+        scratch.Write("export_presets.cfg", """
+            [preset.0]
+            name="Web"
+            platform="Web"
+            export_filter="all_resources"
+            include_filter=""
+            exclude_filter=""
+            [preset.0.options]
+            shader_baker/enabled=true
+            """);
+        // Inspect the real plugin's archive settings without requiring a graphics device on the test host.
+        var archive = Path.Combine(scratch.Dir, "out", "worker.zip");
+        var start = new ProcessStartInfo("dotnet");
+        foreach (var arg in new[] { "exec", HelperPath, "--libgodot", EditorLibGodot, "--api-dir", apiDir,
+            "--tools-dir", toolsDir, "--export-pack", "Web", "--output", archive, scratch.Dir })
+            start.ArgumentList.Add(arg);
+        start.Environment["TWODOG_SHADER_BAKE_DIR"] = Path.GetDirectoryName(archive);
+        if (OperatingSystem.IsWindows()) start.Environment["TMP"] = scratch.Dir;
+        start.Environment["TWODOG_SHADER_BAKE_METHOD"] = "mobile";
+        if (driver == null) start.Environment.Remove("TWODOG_SHADER_BAKE_DRIVER");
+        else start.Environment["TWODOG_SHADER_BAKE_DRIVER"] = driver;
+        var (code, log) = RunProcess(start, "Web bake worker");
+        Assert.True(code == 0, log);
+        if (failure == null) Assert.False(File.Exists(archive + ".skip"), log);
+        else Assert.Contains(failure, File.ReadAllText(archive + ".skip"));
+        using var zip = ZipFile.OpenRead(archive);
+        using var reader = new StreamReader(zip.GetEntry("project.binary")!.Open());
+        var settings = reader.ReadToEnd();
+        Assert.Contains(failure == null ? "webgpu" : "vulkan", settings);
+        Assert.Contains(failure == null ? "mobile" : "forward_plus", settings);
     }
 
     [Fact]

@@ -788,6 +788,15 @@ jobs:
         timeout-minutes: 5
         run: .github/scripts/setup-windows-software-rendering.ps1 -RegisterDriver
 
+      - name: Test shader bake workers and pinned editor caches
+        if: matrix.precision == 'single' && needs.check-natives.outputs.line != '4.7'
+        timeout-minutes: 6
+        env:
+          TWODOG_TEST_BAKE_EDITOR: godot/bin/godot.windows.editor.x86_64.shared_library.dll
+        run: |
+          $env:PATH = "$(Split-Path $env:TWODOG_TEST_VULKAN_LOADER);$PWD/godot/bin;$env:PATH"
+          uv run --no-project python -m unittest discover -s tests/msbuild -p test_shader_bakes.py -v
+
       - name: Test NUnit rendering
         timeout-minutes: 10
         env:

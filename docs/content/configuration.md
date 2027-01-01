@@ -110,7 +110,7 @@ it for your framework.
 | Property | Default | Purpose |
 | --- | --- | --- |
 | `TwoDogExportPack` | `true` | Export game content to a `.pck` next to the executable; `false` skips export |
-| `TwoDogBakeShaders` | Unset on desktop | Rendering methods to bake (`forward_plus;mobile`, a single method, or `none`); requires `shader_baker/enabled=true` in the export preset |
+| `TwoDogBakeShaders` | Unset on desktop | [Bake shaders](#shader-baking) for one or more renderers and drivers, or use `none` to skip baking |
 | `TwoDogDesktopExportPreset` | RID-mapped | Preset in `export_presets.cfg`: `Windows Desktop`, `Linux`, or `macOS` |
 | `TwoDogEmbedPack` | `false` | Ship the `.pck` [inside the app](#pack-inside-the-app) (executable or macOS `.app`) |
 | `ApplicationIcon` | `2dog.ico` in generated hosts | Windows icon for the executable; the generic host's window also uses it unless the Godot project sets `application/config/icon` |
@@ -123,6 +123,47 @@ If you need console output on Windows, set `OutputType` to `Exe` in the
 host project. The generated desktop UI hosts use `WinExe` to hide the
 console. The generic host does this in Release builds. Linux and macOS
 treat `WinExe` as `Exe`.
+
+## Shader baking
+
+Set `shader_baker/enabled=true` in the export preset's options in
+`export_presets.cfg`. In the host project, list the renderers to bake in
+`TwoDogBakeShaders`. To choose the drivers for a renderer, append a colon
+and join their names with `+`.
+
+```xml
+<PropertyGroup>
+  <TwoDogBakeShaders>forward_plus:vulkan+d3d12+metal;mobile:vulkan+metal</TwoDogBakeShaders>
+</PropertyGroup>
+```
+
+On Windows, this packs Forward+ shaders for Vulkan and Direct3D 12, and
+Mobile shaders for Vulkan. When publishing the same project for Linux,
+both renderers get Vulkan shaders. Each export uses the platform of the
+selected preset and skips drivers outside its row.
+
+| Export platform | Shader drivers |
+| --- | --- |
+| Windows | `vulkan`, `d3d12`, `webgpu` |
+| Linux | `vulkan`, `webgpu` |
+| macOS | `metal`, `vulkan`, `webgpu` |
+| Android | `vulkan` |
+| iOS | `metal` |
+| Web | `webgpu` |
+
+Bake Direct3D 12 on Windows and Metal on macOS. Publishing fails if none of
+the requested drivers apply to the preset, or if the build machine can't
+bake a driver that applies. Baking leaves the game's settings unchanged.
+
+2dog runs a separate bake for each renderer and driver, then merges the
+caches into one pack. It checks each bake for scene shaders and verifies
+that the final pack contains the caches from every bake, including custom
+shader caches. A failed bake or missing cache stops publishing.
+
+A renderer without a driver list uses the preset's project settings.
+For example, `forward_plus;mobile` bakes both for the preset's driver.
+Use `none` to skip baking. Compatibility (`gl_compatibility`) always
+compiles shaders at runtime. See also [WebGPU baking defaults](/configuration/new-tricks/web-renderers).
 
 ## Native AOT
 

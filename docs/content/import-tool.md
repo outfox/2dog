@@ -21,17 +21,48 @@ for C# scripts.
 ## Automatic import with MSBuild {#automatic-import-msbuild}
 
 A host that references `2dog.engine` and sets `GodotProjectDir` checks for
-changes after each build. Hosts share a timestamp file in `.godot/`.
+changes after each build. Hosts share an input list and timestamp in
+`.godot/`. Adding, editing or deleting a resource triggers another import.
 If the inputs haven't changed, the next build skips the import.
 
-If you deleted an asset or suspect the import is stale, force a new pass.
+If you suspect the import is stale, force a new pass.
 
 ```bash
 dotnet build MyGame.2dog -p:TwoDogForceImport=true
 ```
 
-Folders containing `.gdignore` stay out of change tracking. This includes
+### Which files count as inputs?
+
+Import and export track raw files, custom importers, shaders and editable
+`.import` settings. Only export tracks the `.uid` files Godot generates.
+Both skip folders containing `.gdignore` and their descendants, including
 the generated hosts. Removing the `.godot/` cache triggers a full reimport.
+
+2dog skips hidden directories (including `.git`, `.godot` and `.packages`),
+nested Godot projects, directory links, configured NuGet caches, build and
+publish paths, and the project's `dist/` folder. It recognizes .NET output
+trees by files such as `obj/project.assets.json`. An asset folder named
+`art/obj/` or `packages/` can still contain game resources.
+
+An export preset's `include_filter` can select hidden files. For example,
+`*.raw` makes changes to `.license.raw` trigger an export without an import.
+Use `TwoDogImportExcludes` to skip additional inputs on all platforms.
+
+If an export plugin reads a file outside the scan, add the dependency to
+the host. This tells MSBuild when to export again. The preset and plugins
+still determine which files go in the pack.
+
+```xml
+<PropertyGroup>
+  <TwoDogImportExcludes>$(MSBuildProjectDirectory)/../scratch/**</TwoDogImportExcludes>
+</PropertyGroup>
+<ItemGroup>
+  <TwoDogDesktopExportInputs Include="../generated/catalog.dat" />
+</ItemGroup>
+```
+
+For Android, iOS and Web, use `TwoDogAndroidExportInputs`,
+`TwoDogIosExportInputs` and `TwoDogWebExportInputs` respectively.
 
 ### Properties
 
@@ -64,8 +95,11 @@ When you publish a host, the helper uses the host's export preset to pack
 your resources. The .NET publish already includes your compiled game,
 bindings, engine and runtime. The helper skips Godot's own .NET publish.
 
-On desktop, the pack and the preset's GDExtension libraries go beside the
-executable. Web packs include their GDExtension side modules.
+Desktop builds keep the pack and the preset's GDExtension libraries under
+`$(IntermediateOutputPath)twodog-pack/`. Each folder publish copies them
+beside the executable, even when it reuses a previous export. This keeps
+Release and Debug packs separate when they share a publish folder.
+Web packs include their GDExtension side modules.
 
 ### Update content after release
 

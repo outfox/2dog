@@ -8,6 +8,7 @@ import { promisify } from 'node:util';
 import test from 'node:test';
 
 const run = promisify(execFile);
+const engineTargets = fileURLToPath(new URL('../../twodog.engine/build/2dog.engine.targets', import.meta.url));
 const targets = process.env.TWODOG_WEB_TARGETS
     ?? fileURLToPath(new URL('../../platforms/twodog.browser-wasm/build/2dog.browser-wasm.targets', import.meta.url));
 const xml = (s) => s.replaceAll('&', '&amp;').replaceAll('"', '&quot;');
@@ -55,6 +56,7 @@ web = { "res://addons/probe/native libs/dependency.wasm": "" }
     <TwoDogExportPack>false</TwoDogExportPack>
     <BaseIntermediateOutputPath>obj/</BaseIntermediateOutputPath>
   </PropertyGroup>
+  <Import Project="${xml(engineTargets)}" />
   <Import Project="${xml(targets)}" />
   <Target Name="Probe" DependsOnTargets="TwoDogWebExportSideModuleImports">
     <WriteLinesToFile File="$(ScanOut)exports.txt" Lines="@(EmccExportedFunction)" Overwrite="true" />

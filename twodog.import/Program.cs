@@ -40,6 +40,15 @@ for (var i = 0; i < args.Length; i++)
         case "--export-pack" when i + 1 < args.Length:
             exportPreset = args[++i];
             break;
+        case "--export-pack-base64" when i + 1 < args.Length:
+            // MSBuild Exec goes through a shell. Keep quotes and backslashes out of the command line.
+            try { exportPreset = Encoding.UTF8.GetString(Convert.FromBase64String(args[++i])); }
+            catch (FormatException)
+            {
+                Console.Error.WriteLine("twodog.import: Invalid encoded export preset.");
+                return 1;
+            }
+            break;
         case "--output" when i + 1 < args.Length:
             exportOutput = args[++i];
             break;
@@ -121,7 +130,7 @@ if (projectPath == null || !File.Exists(Path.Combine(projectPath, "project.godot
     Console.Error.WriteLine("                     content as a .pck using the named export preset");
     Console.Error.WriteLine("                     (from export_presets.cfg). Requires --output.");
     Console.Error.WriteLine("  --output <path>    Output .pck path for --export-pack.");
-    Console.Error.WriteLine("  --bake-shaders <list>  Pack forward_plus and/or mobile shaders, or none.");
+    Console.Error.WriteLine($"  --bake-shaders <list>  {ShaderBake.Usage}");
     Console.Error.WriteLine("  --debug            Export debug resources and GDExtensions (with --export-pack).");
     Console.Error.WriteLine("  --rendering-driver <driver> --rendering-method <method>");
     Console.Error.WriteLine("                     Export with a window-less rendering device, as the shader");
@@ -137,10 +146,23 @@ if (projectPath == null || !File.Exists(Path.Combine(projectPath, "project.godot
 
 if (bakeShaders != null && exportOutput != null && exportPreset != null)
 {
-    try { return ShaderBakes.Export(args, bakeShaders, exportOutput); }
-    catch (Exception ex) when (ex is ArgumentException or IOException or InvalidDataException)
+    try
+    {
+        ShaderBakes.Export(args, bakeShaders, exportOutput, projectPath, exportPreset);
+        return 0;
+    }
+    catch (Exception ex) when (ex is ArgumentException or IOException or InvalidDataException or PckFormatException or UnauthorizedAccessException)
     {
         Console.Error.WriteLine($"twodog.import: {ex.Message}");
+        // Direct callers have no MSBuild OnError target to invalidate an older pack.
+        if (exportOutput.EndsWith(".pck", StringComparison.OrdinalIgnoreCase))
+        {
+            try { File.Delete(exportOutput); }
+            catch (Exception cleanup) when (cleanup is IOException or UnauthorizedAccessException)
+            {
+                Console.Error.WriteLine($"twodog.import: Could not remove stale pack '{exportOutput}': {cleanup.Message}");
+            }
+        }
         return 1;
     }
 }
@@ -322,7 +344,7 @@ unsafe
                 }
                 byte* project = pProject, preset = pPreset, output = pOutput;
                 byte** extraArgs = count == 0 ? null : exportExtra;
-                if (renderingDriver != null && OperatingSystem.IsWindows())
+                if ((renderingDriver != null || renderingMethod != null) && OperatingSystem.IsWindows())
                 {
                     // A renderer opens a window, whose drag-and-drop registration needs a single-threaded apartment.
                     // Godot makes the thread running its setup the main thread; give it the editor's 8 MiB stack and more.
@@ -371,7 +393,7 @@ RecordExportAssemblyHash(rc);
 
 // After a windowed engine, libgodot's static destructors crash under the loader lock at process exit on Windows;
 // unload it first, as twodog.Engine does.
-if (renderingDriver != null && OperatingSystem.IsWindows())
+if ((renderingDriver != null || renderingMethod != null) && OperatingSystem.IsWindows())
     NativeLibrary.Free(lib);
 
 // Engine cleanup can leave non-background threads; exit hard so the helper

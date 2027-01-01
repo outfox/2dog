@@ -30,6 +30,14 @@ internal static class Tui
 
     public static void Header() => Out.Header();
 
+    internal static string ShaderDrivers()
+    {
+        Out.Plain("Choose vulkan, d3d12, metal or webgpu per renderer. Example: forward_plus:vulkan+d3d12,mobile:metal");
+        return Ask(new TextPrompt<string>("Shader selection (Enter to go back)").AllowEmpty()
+            .Validate(value => value.Length == 0 || pck.ShaderBake.Parse(value) != null
+                ? ValidationResult.Success() : ValidationResult.Error(pck.ShaderBake.Usage)));
+    }
+
     internal static string Pick(string title, IEnumerable<string> values, Func<string, string>? label = null) =>
         PickStyled(title, values, key => Markup.Escape(label?.Invoke(key) ?? key));
 
