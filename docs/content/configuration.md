@@ -151,9 +151,14 @@ selected preset and skips drivers outside its row.
 | iOS | `metal` |
 | Web | `webgpu` |
 
-Bake Direct3D 12 on Windows and Metal on macOS. Other build systems skip
-those drivers and continue with the rest. The game compiles missing shaders
-at runtime. Baking leaves the game's renderer and driver settings unchanged.
+Bake Direct3D 12 on Windows and Metal on macOS. Publishing fails if none of
+the requested drivers apply to the preset, or if the build machine can't
+bake a driver that applies. Baking leaves the game's settings unchanged.
+
+2dog runs a separate bake for each renderer and driver, then merges the
+caches into one pack. It checks each bake for scene shaders and verifies
+that the final pack contains the caches from every bake, including custom
+shader caches. A failed bake or missing cache stops publishing.
 
 A renderer without a driver list uses the preset's project settings.
 For example, `forward_plus;mobile` bakes both for the preset's driver.

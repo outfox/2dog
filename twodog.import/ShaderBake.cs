@@ -40,12 +40,13 @@ internal readonly record struct ShaderBake(string Method, string? Driver)
 
     internal static string PresetPlatform(string config, string preset)
     {
+        var encodedName = Regex.Escape(preset.Replace("\\", "\\\\").Replace("\"", "\\\""));
         foreach (var section in Regex.Split(config, @"(?m)^[ \t]*\["))
         {
             if (!Regex.IsMatch(section, @"^preset\.\d+\]")) continue;
-            if (!Regex.IsMatch(section, $@"(?m)^[ \t]*name\s*=\s*""{Regex.Escape(preset)}""\s*(;.*)?$")) continue;
+            if (!Regex.IsMatch(section, $@"(?m)^[ \t]*name\s*=\s*""{encodedName}""\s*(;.*)?$")) continue;
             var platform = Regex.Match(section, @"(?m)^[ \t]*platform\s*=\s*""([^""]+)""");
-            if (platform.Success) return platform.Groups[1].Value;
+            if (platform.Success) return platform.Groups[1].Value is "Linux/X11" ? "Linux" : platform.Groups[1].Value;
         }
         throw new InvalidDataException($"Cannot determine platform for preset '{preset}' in export_presets.cfg.");
     }

@@ -82,5 +82,5 @@ at runtime.
 ::: details Bake shaders for desktop, Android or iOS
 Set `TwoDogBakeShaders` in the host project and enable baking in the export
 preset. Use the preset's driver or [choose drivers for each renderer](/configuration#shader-baking)
-with a value like `forward_plus:vulkan+d3d12;mobile:vulkan`.
+with a value like `forward_plus:vulkan+d3d12;mobile:vulkan+metal`.
 :::

@@ -138,7 +138,7 @@ if (projectPath == null || !File.Exists(Path.Combine(projectPath, "project.godot
 if (bakeShaders != null && exportOutput != null && exportPreset != null)
 {
     try { return ShaderBakes.Export(args, bakeShaders, exportOutput, projectPath, exportPreset); }
-    catch (Exception ex) when (ex is ArgumentException or IOException or InvalidDataException)
+    catch (Exception ex) when (ex is ArgumentException or IOException or InvalidDataException or PckFormatException or UnauthorizedAccessException)
     {
         Console.Error.WriteLine($"twodog.import: {ex.Message}");
         return 1;

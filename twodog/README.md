@@ -65,7 +65,7 @@ Commit its project file and the host's reference to it.
 | `--export-pack true` | Export a game pack when publishing a desktop or web host. |
 | `--export-compiled true` | Use the compiled scripts manifest during IL export. |
 | `--export-preset <name>` | Select an existing Godot preset or use `auto` for the platform default. |
-| `--bake-shaders <methods>` | Choose renderers and optional drivers, e.g. `forward_plus:vulkan+d3d12,mobile:metal+vulkan`. Use `auto` for platform defaults or `none` to skip baking. |
+| `--bake-shaders <methods>` | Choose renderers and optional drivers, e.g. `forward_plus:vulkan+d3d12,mobile:metal+vulkan`. Enable `shader_baker/enabled=true` in the export preset. Use `auto` for platform defaults or `none` to skip baking. |
 | `--embed-pack true` | Include the pack in the desktop executable or macOS app bundle. |
 | `--self-contained`, `--trim`, `--ready-to-run` | Bundle the runtime, trim unused code or precompile desktop assemblies. |
 | `--single-file true` | Bundle a desktop host into one file. |

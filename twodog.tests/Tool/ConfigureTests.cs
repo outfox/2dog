@@ -144,6 +144,7 @@ public class ConfigureTests
     [Theory]
     [InlineData("Windows Desktop", "forward_plus:vulkan,forward_plus:d3d12,mobile:webgpu")]
     [InlineData("Linux", "forward_plus:vulkan,mobile:webgpu")]
+    [InlineData("Linux/X11", "forward_plus:vulkan,mobile:webgpu")]
     [InlineData("macOS", "forward_plus:vulkan,mobile:metal,mobile:webgpu")]
     [InlineData("Android", "forward_plus:vulkan")]
     [InlineData("iOS", "mobile:metal")]
@@ -155,12 +156,12 @@ public class ConfigureTests
             name="Other"
             platform="Android"
             [preset.0.options]
-            name="Shipping (HD)"
+            name="Shipping \"HD\" (A\\B)"
             [preset.1]
             platform="{platform}"
-            name="Shipping (HD)"
+            name="Shipping \"HD\" (A\\B)"
             """;
-        var target = ShaderBake.PresetPlatform(config, "Shipping (HD)");
+        var target = ShaderBake.PresetPlatform(config, "Shipping \"HD\" (A\\B)");
         var bakes = ShaderBake.Parse("forward_plus:vulkan+d3d12; mobile:metal+webgpu;mobile:metal")!;
         Assert.Equal(expected, string.Join(",", bakes.Where(b => b.Supports(target)).Select(b => $"{b.Method}:{b.Driver}")));
     }

@@ -21,17 +21,44 @@ for C# scripts.
 ## Automatic import with MSBuild {#automatic-import-msbuild}
 
 A host that references `2dog.engine` and sets `GodotProjectDir` checks for
-changes after each build. Hosts share a timestamp file in `.godot/`.
+changes after each build. Hosts share an input list and timestamp in
+`.godot/`. Adding, editing or deleting a resource triggers another import.
 If the inputs haven't changed, the next build skips the import.
 
-If you deleted an asset or suspect the import is stale, force a new pass.
+If you suspect the import is stale, force a new pass.
 
 ```bash
 dotnet build MyGame.2dog -p:TwoDogForceImport=true
 ```
 
-Folders containing `.gdignore` stay out of change tracking. This includes
+### Which files count as inputs?
+
+Import and export track raw files, custom importers, shaders and editable
+`.import` settings. Only export tracks the `.uid` files Godot generates.
+Both skip folders containing `.gdignore` and their descendants, including
 the generated hosts. Removing the `.godot/` cache triggers a full reimport.
+
+2dog skips hidden files and directories (including `.git`, `.godot` and
+`.packages`), nested Godot projects, directory links, NuGet caches and
+configured build and publish directories. Common output folders at the
+project root such as `bin`, `obj`, `build` and `dist` are also excluded.
+Use `TwoDogImportExcludes` to skip additional inputs on all platforms.
+
+If an export plugin reads a file outside the scan, add the dependency to
+the host. This tells MSBuild when to export again. The preset and plugins
+still determine which files go in the pack.
+
+```xml
+<PropertyGroup>
+  <TwoDogImportExcludes>$(MSBuildProjectDirectory)/../scratch/**</TwoDogImportExcludes>
+</PropertyGroup>
+<ItemGroup>
+  <TwoDogDesktopExportInputs Include="../generated/catalog.dat" />
+</ItemGroup>
+```
+
+For Android, iOS and Web, use `TwoDogAndroidExportInputs`,
+`TwoDogIosExportInputs` and `TwoDogWebExportInputs` respectively.
 
 ### Properties
 
