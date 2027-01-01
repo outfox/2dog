@@ -15,6 +15,25 @@ class WebPackageTests(unittest.TestCase):
         self.assertEqual(run.returncode == 0, success, run.stdout + run.stderr)
         return run.stdout + run.stderr
 
+    def test_net10_browser_run_defaults(self):
+        props = ROOT / "platforms/twodog.browser-wasm/build/2dog.browser-wasm.props"
+        with tempfile.TemporaryDirectory() as scratch:
+            project = Path(scratch) / "host.csproj"
+            project.write_text(f"""<Project Sdk="Microsoft.NET.Sdk">
+  <Import Project="{props}"/>
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RuntimeIdentifier>browser-wasm</RuntimeIdentifier>
+    <OutputType>Exe</OutputType>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(CustomHost)' == 'true'"><HostConfig Include="custom" Host="nodejs"/></ItemGroup>
+</Project>""")
+            for custom, expected in (("false", "browser"), ("true", "nodejs")):
+                result = json.loads(self.dotnet("msbuild", project, f"-p:CustomHost={custom}",
+                                                "-getProperty:SelfContained", "-getItem:HostConfig"))
+                self.assertEqual("true", result["Properties"]["SelfContained"])
+                self.assertEqual([expected], [item["Host"] for item in result["Items"]["HostConfig"]])
+
     def test_pack_and_restore(self):
         with tempfile.TemporaryDirectory(prefix="2dog-web-pack-") as scratch:
             root = Path(scratch)
