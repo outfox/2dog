@@ -8,7 +8,7 @@ package_input=${PACKAGE_INPUT:-nuget-packages}
 test -d "$inputs/godot-bin-$precision/bin"
 test -d "$inputs/$package_input-$precision"
 if [ "${WEB_INPUTS:-false}" = true ]; then
-  test -d "$inputs/godot-web-$precision/godot/bin"
+  test -d "$inputs/godot-web-$precision/godot"
   test -d "$inputs/godot-web-$precision/packages"
 fi
 # Source checks may already have created nested directories; merge without copying large native payloads.

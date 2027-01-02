@@ -30,24 +30,31 @@ internal static class HelperToolTestBed
         }
     }
 
+    private static IEnumerable<string> PackagedCandidates(string packageId, Func<string, string> relativePath)
+    {
+        var packageDir = Path.Combine(RepoRoot, ".packages", packageId);
+        if (!Directory.Exists(packageDir)) return [];
+        return Directory.EnumerateDirectories(packageDir)
+            .OrderByDescending(ParsePackageVersion)
+            .Select(relativePath);
+    }
+
+    private static (Version Numeric, int IsStable, string Prerelease) ParsePackageVersion(string versionDir)
+    {
+        var name = Path.GetFileName(versionDir);
+        var dash = name.IndexOf('-');
+        var core = dash >= 0 ? name[..dash] : name;
+        var prerelease = dash >= 0 ? name[(dash + 1)..] : "";
+        return (Version.TryParse(core, out var parsed) ? parsed : new Version(0, 0), dash < 0 ? 1 : 0, prerelease);
+    }
+
     public static string HelperPath
     {
         get
         {
             var candidates = new[] { "Release", "Debug", "Editor" }
                 .Select(c => Path.Combine(RepoRoot, "twodog.import", "bin", PrecisionSubdir, c, "net10.0", "2dog.import.dll"))
-                .ToList();
-
-            // Fall back to the helper packaged inside the restored 2dog.engine package
-            // (CI test jobs restore from the local feed without building twodog.import).
-            var packageDir = Path.Combine(RepoRoot, ".packages", "2dog.engine" + PrecisionSuffix);
-            if (Directory.Exists(packageDir))
-            {
-                candidates.AddRange(Directory.EnumerateDirectories(packageDir)
-                    .OrderDescending()
-                    .Select(v => Path.Combine(v, "tools", "net10.0", "2dog.import.dll")));
-            }
-
+                .Concat(PackagedCandidates("2dog.engine" + PrecisionSuffix, v => Path.Combine(v, "tools", "net10.0", "2dog.import.dll")));
             var helper = candidates.FirstOrDefault(File.Exists);
             Assert.SkipWhen(helper == null, "twodog.import helper not found (build output or packaged)");
             return helper!;
@@ -59,23 +66,31 @@ internal static class HelperToolTestBed
         get
         {
             var bin = Path.Combine(RepoRoot, "godot", "bin", PrecisionSubdir);
-            var name =
-                RuntimeInformation.IsOSPlatform(OSPlatform.Windows) ? "godot.windows.editor.x86_64.shared_library.dll" :
-                RuntimeInformation.IsOSPlatform(OSPlatform.Linux) ? "libgodot.linuxbsd.editor.x86_64.shared_library.so" :
-                "libgodot.macos.editor.arm64.shared_library.dylib";
-            var path = Path.Combine(bin, name.Replace(".editor.", ".editor" + PrecisionSuffix + "."));
-            Assert.SkipWhen(!File.Exists(path), $"Editor libgodot not found: {path}");
-            return path;
+            var (rid, name, ext) =
+                RuntimeInformation.IsOSPlatform(OSPlatform.Windows) ? ("win-x64", "godot.windows.editor.x86_64.shared_library.dll", "dll") :
+                RuntimeInformation.IsOSPlatform(OSPlatform.Linux) ? ("linux-x64", "libgodot.linuxbsd.editor.x86_64.shared_library.so", "so") :
+                ("osx-arm64", "libgodot.macos.editor.arm64.shared_library.dylib", "dylib");
+            var sourcePath = Path.Combine(bin, name.Replace(".editor.", ".editor" + PrecisionSuffix + "."));
+            var path = new[] { sourcePath }
+                .Concat(PackagedCandidates($"2dog.{rid}.editor{PrecisionSuffix}", v => Path.Combine(v, "runtimes", rid, "native", $"libgodot-editor.{ext}")))
+                .FirstOrDefault(File.Exists);
+            Assert.SkipWhen(path == null, $"Editor libgodot not found: {sourcePath}");
+            return path!;
         }
     }
 
     public static (string apiDir, string toolsDir) GodotSharpDirs()
     {
-        var apiDir = Path.Combine(RepoRoot, "godot", "bin", PrecisionSubdir, "GodotSharp", "Api", "Debug");
-        var toolsDir = Path.Combine(RepoRoot, "godot", "bin", PrecisionSubdir, "GodotSharp", "Tools");
-        Assert.SkipWhen(!File.Exists(Path.Combine(apiDir, "GodotPlugins.dll")), "GodotPlugins.dll not found");
-        Assert.SkipWhen(!File.Exists(Path.Combine(toolsDir, "GodotTools.dll")), "GodotTools.dll not found");
-        return (apiDir, toolsDir);
+        var apiDir = new[] { Path.Combine(RepoRoot, "godot", "bin", PrecisionSubdir, "GodotSharp", "Api", "Debug") }
+            .Concat(PackagedCandidates("2dog.engine" + PrecisionSuffix, v => Path.Combine(v, "build", "api")))
+            .FirstOrDefault(d => File.Exists(Path.Combine(d, "GodotPlugins.dll")));
+        var toolsDir = new[] { Path.Combine(RepoRoot, "godot", "bin", PrecisionSubdir, "GodotSharp", "Tools") }
+            .Concat(PackagedCandidates("2dog.tools" + PrecisionSuffix, v => Path.Combine(v, "tools", "GodotSharp", "Tools")))
+            .FirstOrDefault(d => File.Exists(Path.Combine(d, "GodotTools.dll")));
+
+        Assert.SkipWhen(apiDir == null, "GodotPlugins.dll not found");
+        Assert.SkipWhen(toolsDir == null, "GodotTools.dll not found");
+        return (apiDir!, toolsDir!);
     }
 
     public static int RunHelper(params string[] arguments)

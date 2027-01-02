@@ -74,7 +74,8 @@
     <!-- Stamp the committed submodule pointer (HEAD:godot) into repository metadata; CI reads it back from nuget.org
          to refuse republishing a NativesVersion built from another commit (skip-duplicate keeps stale natives). -->
     <Target Name="StampGodotSubmoduleCommit" BeforeTargets="GenerateNuspec">
-        <Exec Command="git rev-parse HEAD:godot"
+        <Exec Condition="'$(GodotSubmoduleCommit)' == ''"
+              Command="git rev-parse HEAD:godot"
               WorkingDirectory="$(MSBuildThisFileDirectory)../"
               ConsoleToMSBuild="true"
               StandardOutputImportance="low">
@@ -89,7 +90,13 @@
 
     <Target Name="StampNativeInputs" BeforeTargets="_GetPackageFiles">
         <MakeDir Directories="$(IntermediateOutputPath)"/>
-        <Exec Command="uv run --project &quot;$(MSBuildThisFileDirectory)..&quot; --locked python &quot;$(MSBuildThisFileDirectory)../scripts/native_inputs.py&quot; --kind package &gt; &quot;$(IntermediateOutputPath)native-inputs.txt&quot;"
+        <WriteLinesToFile Condition="'$(TwoDogNativeInputsHash)' != ''"
+                          File="$(IntermediateOutputPath)native-inputs.txt"
+                          Lines="$(TwoDogNativeInputsHash)"
+                          Overwrite="true"
+                          WriteOnlyWhenDifferent="true"/>
+        <Exec Condition="'$(TwoDogNativeInputsHash)' == ''"
+              Command="uv run --project &quot;$(MSBuildThisFileDirectory)..&quot; --locked python &quot;$(MSBuildThisFileDirectory)../scripts/native_inputs.py&quot; --kind package &gt; &quot;$(IntermediateOutputPath)native-inputs.txt&quot;"
               StandardOutputImportance="low"/>
         <ItemGroup>
             <None Include="$(IntermediateOutputPath)native-inputs.txt" Pack="true" PackagePath="2dog-native-inputs.txt"/>

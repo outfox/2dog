@@ -110,6 +110,8 @@ def build_with_packages(args, output, feed, config, restore):
                f"-p:TwoDogIosExportPath={pack}", *properties]
     if args.app == "maui":
         command += ["-f", "net10.0-ios", "-p:TwoDogMauiAndroid=false"]
+    if getattr(args, "no_llvm", False):
+        command.append("-p:MtouchUseLlvm=false")
     if device:
         if not args.codesign_key:
             raise ValueError("Device builds need --codesign-key (and usually --codesign-provision)")
@@ -144,6 +146,8 @@ def main():
                         "instead of building the archives and packing them here")
     parser.add_argument("--cache-path", type=Path)
     parser.add_argument("--skip-native", action="store_true", help="Reuse the staged device and Simulator archives")
+    parser.add_argument("--no-llvm", action="store_true",
+                        help="Disable LLVM optimization during Mono AOT (keeps full AOT, avoids ~20 min LLVM passes in CI)")
     parser.add_argument("--codesign-key", help="Device builds: the signing identity (CodesignKey)")
     parser.add_argument("--codesign-provision", help="Device builds: the provisioning profile (CodesignProvision)")
     args = parser.parse_args()

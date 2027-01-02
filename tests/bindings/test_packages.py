@@ -85,16 +85,19 @@ class BindingPackages(unittest.TestCase):
 
     @classmethod
     def tearDownClass(cls):
-        cls.temp.cleanup()
+        try:
+            cls.temp.cleanup()
+        except PermissionError:
+            # Only shut down warm MSBuild nodes if Windows still holds a DLL lock inside the temp feed.
+            subprocess.run(["dotnet", "build-server", "shutdown"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            cls.temp.cleanup()
 
     def setUp(self):
         self.dir = self.root / self._testMethodName
         self.dir.mkdir()
 
     def dotnet(self, *command, error=None):
-        # Keep build workers and Avalonia's telemetry collector from retaining
-        # DLLs in this temporary package cache after the test completes.
-        result = subprocess.run(["dotnet", *map(str, command), "--nologo", "-nr:false"], cwd=self.dir,
+        result = subprocess.run(["dotnet", *map(str, command), "--nologo"], cwd=self.dir,
                                 text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=180,
                                 env={**ENV, "AVALONIA_TELEMETRY_OPTOUT": "1"})
         # Preserve diagnostics outside the temporary fixtures on failure.

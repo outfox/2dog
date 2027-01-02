@@ -1,5 +1,6 @@
 """MTP contracts for the packed xUnit, NUnit and GdUnit hosts."""
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 import importlib.util
 import json
 import os
@@ -12,6 +13,25 @@ import uuid
 HERE = Path(__file__).resolve().parent
 CONFIGURATION = "Debug"
 PRECISION = os.environ.get("TwoDogPrecision", "single") or "single"
+PREBUILT_HOSTS = set()
+
+
+def build_project(project, configuration=None, precision=None, cwd=HERE):
+    configuration = CONFIGURATION if configuration is None else configuration
+    precision = PRECISION if precision is None else precision
+    environment = {**os.environ, "TwoDogPrecision": precision}
+    result = subprocess.run(["dotnet", "build", str(project), "-c", configuration],
+                            cwd=cwd, env=environment, text=True, stdout=subprocess.PIPE,
+                            stderr=subprocess.STDOUT, encoding="utf-8", errors="replace", timeout=180)
+    if result.returncode:
+        raise AssertionError(f"Build failed for {project}:\n{result.stdout}")
+    return Path(project).resolve()
+
+
+def prebuild_projects(projects):
+    with ThreadPoolExecutor(max_workers=len(projects)) as pool:
+        for path in pool.map(build_project, projects):
+            PREBUILT_HOSTS.add(path)
 
 
 class ManagedMtpContracts(unittest.TestCase):
@@ -23,12 +43,9 @@ class ManagedMtpContracts(unittest.TestCase):
         cls.environment = {**os.environ, "TwoDogPrecision": PRECISION}
         cls.output = HERE / "bin" / f"{cls.HOST}-{CONFIGURATION}-{PRECISION}-{uuid.uuid4().hex[:8]}"
         cls.output.mkdir(parents=True)
-        project = HERE / cls.HOST / f"mtp.{cls.HOST}.csproj"
-        result = subprocess.run(["dotnet", "build", str(project), "-c", CONFIGURATION],
-                                cwd=HERE, env=cls.environment, text=True, stdout=subprocess.PIPE,
-                                stderr=subprocess.STDOUT, encoding="utf-8", errors="replace", timeout=180)
-        if result.returncode:
-            raise AssertionError(result.stdout)
+        project = (HERE / cls.HOST / f"mtp.{cls.HOST}.csproj").resolve()
+        if project not in PREBUILT_HOSTS:
+            build_project(project, CONFIGURATION, PRECISION, HERE)
         binary = HERE / cls.HOST / "bin"
         if PRECISION == "double":
             binary /= "double"
@@ -121,6 +138,11 @@ if __name__ == "__main__":
     parser.add_argument("--managed-only", action="store_true")
     options = parser.parse_args()
     CONFIGURATION, PRECISION = options.configuration, options.precision
+    projects = [HERE / "xunit/mtp.xunit.csproj", HERE / "nunit/mtp.nunit.csproj"]
+    if not options.managed_only:
+        gdunit_dir = HERE.parent / "gdunit-mtp"
+        projects.extend([gdunit_dir / "pure/gdunit.pure.csproj", gdunit_dir / "mixed/gdunit.mixed.csproj"])
+    prebuild_projects(projects)
     loader = unittest.TestLoader()
     suite = unittest.TestSuite([loader.loadTestsFromTestCase(XunitMtpContracts),
                                loader.loadTestsFromTestCase(NUnitMtpContracts)])
@@ -130,6 +152,7 @@ if __name__ == "__main__":
         module = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(module)
         module.CONFIGURATION, module.PRECISION = CONFIGURATION, PRECISION
+        module.PREBUILT_HOSTS.update(PREBUILT_HOSTS)
         suite.addTests(loader.loadTestsFromTestCase(module.GdUnitHostTests))
     result = unittest.TextTestRunner(verbosity=2).run(suite)
     sys.exit(0 if result.wasSuccessful() else 1)

@@ -23,7 +23,7 @@ class PoeBuildTests(unittest.TestCase):
             recorder.write_text('''import json, os, subprocess, sys
 from pathlib import Path
 record = dict(command=sys.argv[1], args=sys.argv[2:], precision=os.environ.get("TwoDogPrecision"))
-if record["command"].startswith("python scripts/dotnet_build.py pack platforms"):
+if record["command"].startswith("python scripts/pack.py --platforms"):
     record["package_id"] = subprocess.check_output(["dotnet", "msbuild", os.environ["TWODOG_POE_TEST_PROJECT"], "-getProperty:PackageId"], text=True).strip()
 with Path(os.environ["TWODOG_POE_TEST_LOG"]).open("a") as output:
     output.write(json.dumps(record) + "\\n")

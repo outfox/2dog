@@ -1,4 +1,5 @@
 """Publish the Windows Debug PDBs for a validated release feed in SymSrv layout."""
+from concurrent.futures import ThreadPoolExecutor
 import json
 import os
 from pathlib import Path
@@ -60,20 +61,31 @@ def publish(repo, commit, tag, pdb, native):
     print(f"Verified Windows symbols: {tag}/{PDB}")
 
 
+def _prepare_precision(feed, repo, pdbutil, root, precision, suffix):
+    native = json.loads((feed / f"native-build-{precision}.json").read_text())
+    package, = feed.glob(f"2dog.win-x64.debug{suffix}.[0-9]*.nupkg")
+    directory = root / precision
+    directory.mkdir()
+    subprocess.run(["gh", "release", "download", native["tag"], "--repo", repo,
+                    "--pattern", ARCHIVE, "--dir", str(directory)], check=True)
+    path = directory / ARCHIVE
+    if sha256(path) != native["assets"][ARCHIVE]:
+        raise ValueError(f"Windows symbol archive checksum mismatch for {native['tag']}")
+    with zipfile.ZipFile(path) as archive:
+        pdb = Path(archive.extract(PDB, directory))
+    return symbol_tag(pdb, package, pdbutil), pdb, native
+
+
 def publish_symbols(feed, repo, commit, pdbutil):
-    for precision, suffix in (("single", ""), ("double", ".double")):
-        native = json.loads((feed / f"native-build-{precision}.json").read_text())
-        package, = feed.glob(f"2dog.win-x64.debug{suffix}.[0-9]*.nupkg")
-        with tempfile.TemporaryDirectory() as directory:
-            subprocess.run(["gh", "release", "download", native["tag"], "--repo", repo,
-                            "--pattern", ARCHIVE, "--dir", directory], check=True)
-            path = Path(directory) / ARCHIVE
-            if sha256(path) != native["assets"][ARCHIVE]:
-                raise ValueError(f"Windows symbol archive checksum mismatch for {native['tag']}")
-            with zipfile.ZipFile(path) as archive:
-                pdb = Path(archive.extract(PDB, directory))
-            tag = symbol_tag(pdb, package, pdbutil)
-            publish(repo, commit, tag, pdb, native)
+    # Verify both precisions before publishing either, while keeping downloads and uploads concurrent.
+    with tempfile.TemporaryDirectory() as directory, ThreadPoolExecutor(max_workers=2) as pool:
+        root = Path(directory)
+        prepared = [future.result() for future in [
+            pool.submit(_prepare_precision, feed, repo, pdbutil, root, precision, suffix)
+            for precision, suffix in (("single", ""), ("double", ".double"))
+        ]]
+        for future in [pool.submit(publish, repo, commit, tag, pdb, native) for tag, pdb, native in prepared]:
+            future.result()
 
 
 if __name__ == "__main__":

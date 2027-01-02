@@ -334,6 +334,7 @@ public class EngineRestartTests
     }
 
     [Fact]
+    [Trait("Precision", "Independent")]
     public void ManyLifetimesNeverExhaustProcessWideRegistrations()
     {
         var projectDir = Engine.ResolveProjectDir();
