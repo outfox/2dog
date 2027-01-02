@@ -1,0 +1,14 @@
+{
+  "solution": {
+    "path": "../2dog.slnx",
+    "projects": [
+      "twodog.avalonia\\twodog.avalonia.csproj",
+      "twodog.blazor\\twodog.blazor.csproj",
+      "twodog.qt\\twodog.qt.csproj",
+      "twodog.xunit\\twodog.xunit.csproj",
+      "twodog.nunit\\twodog.nunit.csproj",
+      "twodog.gdunit\\twodog.gdunit.csproj",
+      "twodog.repl\\twodog.repl.csproj"
+    ]
+  }
+}

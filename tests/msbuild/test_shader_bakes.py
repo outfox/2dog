@@ -27,7 +27,8 @@ class ShaderBakeTests(unittest.TestCase):
 
     def editor_project(self, game, driver):
         repo = TARGETS.parents[2]
-        helper = repo / "twodog.import/bin/Release/net10.0/2dog.import.dll"
+        helper = Path(os.environ["TWODOG_TEST_BAKE_HELPER"]).resolve() if os.environ.get("TWODOG_TEST_BAKE_HELPER") \
+            else repo / "twodog.import/bin/Release/net10.0/2dog.import.dll"
         editor = Path(os.environ["TWODOG_TEST_BAKE_EDITOR"]).resolve()
         sharp = repo / "godot/bin/GodotSharp"
         (game / "project.godot").write_text(

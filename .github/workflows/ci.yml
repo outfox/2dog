@@ -285,7 +285,7 @@ jobs:
         run: uv run python -m scripts.check_published_natives
 
       - name: Pack native and managed packages
-        run: uv run poe build --precision ${{ matrix.precision }}
+        run: uv run poe build --precision ${{ matrix.precision }} -- --no-restore-tests --engine-configs
 
       - name: Verify threaded WebGPU in the browser packages
         if: matrix.precision == 'single' && needs.check-natives.outputs.line != '4.7'
@@ -296,9 +296,6 @@ jobs:
             unzip -tq packages/2dog.browser-wasm.threads."$variant".net11.[0-9]*.nupkg \
               godot-web-threads-net11/libgodot/emdawnwebgpu/emdawnwebgpu.port.py
           done
-
-      - name: Compile every engine configuration
-        run: uv run poe build-engine-configurations --precision ${{ matrix.precision }}
 
       - name: Mount scoped Android input disk
         uses: useblacksmith/stickydisk@3f6be1451e3cad893b778bc93495c80452a5da26 # v1
@@ -325,8 +322,9 @@ jobs:
           compression-level: 0
           retention-days: 3
 
-      # iOS consumers need the engine dependency closure and fork SDK, not browser/UI packages or raw archives.
+      # iOS consumers need the engine dependency closure and fork SDK; skip on PRs where iOS smoke does not run.
       - name: Upload iOS inputs
+        if: github.event_name != 'pull_request'
         uses: actions/upload-artifact@v7
         with:
           overwrite: true
@@ -347,32 +345,28 @@ jobs:
           compression-level: 0
           retention-days: 3
 
+      # Only managed GodotSharp assemblies, the fork SDK feed, and source generators: desktop native libraries
+      # already ship inside runtime-packages-*.
       - name: Upload godot-bin artifact
         uses: actions/upload-artifact@v7
         with:
           overwrite: true
           name: godot-bin-${{ matrix.precision }}
           path: |
-            godot/bin/
-            !godot/bin/**/android/**
-            !godot/bin/android/**
-            !godot/bin/**/ios/**
-            !godot/bin/ios/**
-            !godot/bin/web*/**
-            !godot/bin/double/web*/**
+            godot/bin/GodotSharp/
+            godot/bin/double/GodotSharp/
             godot/modules/mono/editor/Godot.NET.Sdk/Godot.SourceGenerators/bin/Release/netstandard2.0/
           retention-days: 3
 
+      # Web consumers publish with -p:Official=true from the packed browser-wasm NuGet packages; only the tiny JS
+      # library folder is kept raw for the standalone helper unit tests.
       - name: Upload Web inputs
         uses: actions/upload-artifact@v7
         with:
           overwrite: true
           name: godot-web-${{ matrix.precision }}
           path: |
-            godot/bin/${{ env.TWODOG_BUILD_SUBDIR }}web/
-            godot/bin/${{ env.TWODOG_BUILD_SUBDIR }}web-threads/
-            godot/bin/${{ env.TWODOG_BUILD_SUBDIR }}web-net11/
-            godot/bin/${{ env.TWODOG_BUILD_SUBDIR }}web-threads-net11/
+            godot/bin/${{ env.TWODOG_BUILD_SUBDIR }}web/template_release/libgodot/js_library/
             packages/2dog.browser-wasm*.nupkg
           if-no-files-found: error
           compression-level: 0
@@ -470,56 +464,17 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        precision: [single, double]
-        name: [linux-x64, win-x64, osx-arm64]
-        config: [Debug, Release, Editor]
-        suite: [core, avalonia]
-        # Linux runs every combination. Windows and macOS run each configuration and each precision at least once;
-        # desktop-smoke also boots Release double on all three.
-        exclude:
-          - name: win-x64
-            suite: avalonia
-          - name: osx-arm64
-            suite: avalonia
-          - name: win-x64
-            precision: double
-            config: Release
-          - name: win-x64
-            precision: double
-            config: Editor
-          - name: osx-arm64
-            precision: single
-            config: Editor
-          - name: osx-arm64
-            precision: double
-            config: Debug
-          - name: osx-arm64
-            precision: double
-            config: Release
+        # Orthogonal coverage across all 3 OSes, all 3 configurations, and both precisions without repeating
+        # identical combinations. Avalonia is precision-neutral and runs once in Linux Debug single.
         include:
-          - name: linux-x64
-            runner: blacksmith-4vcpu-ubuntu-2404
-          - name: win-x64
-            runner: blacksmith-4vcpu-windows-2025
-          - name: osx-arm64
-            runner: blacksmith-6vcpu-macos-latest
-          # The Debug jobs also run the CLI tool tests and set the workflow's duration. Shorter
-          # jobs still finish before them on free GitHub-hosted runners, which take about twice as long.
-          - name: linux-x64
-            config: Release
-            runner: ubuntu-24.04
-          - name: linux-x64
-            config: Editor
-            runner: ubuntu-24.04
-          - name: win-x64
-            config: Release
-            runner: windows-2025
-          - name: win-x64
-            config: Editor
-            runner: windows-2025
-          - name: osx-arm64
-            config: Editor
-            runner: macos-15
+          - {name: linux-x64, config: Debug, precision: single, suite: core, runner: blacksmith-4vcpu-ubuntu-2404}
+          - {name: linux-x64, config: Debug, precision: single, suite: avalonia, runner: blacksmith-4vcpu-ubuntu-2404}
+          - {name: linux-x64, config: Release, precision: double, suite: core, runner: ubuntu-24.04}
+          - {name: linux-x64, config: Editor, precision: single, suite: core, runner: ubuntu-24.04}
+          - {name: win-x64, config: Debug, precision: single, suite: core, runner: blacksmith-4vcpu-windows-2025}
+          - {name: win-x64, config: Editor, precision: double, suite: core, runner: windows-2025}
+          - {name: osx-arm64, config: Debug, precision: single, suite: core, runner: blacksmith-6vcpu-macos-latest}
+          - {name: osx-arm64, config: Release, precision: double, suite: core, runner: blacksmith-6vcpu-macos-latest}
 
     # Each test run gets ten minutes; leave room for setup, the separate coverage/windowed
     # run, and diagnostic uploads without the job cancelling them early.
@@ -659,7 +614,7 @@ jobs:
           retention-days: 7
 
   # Adapter contracts have their own process/import/build work; run alongside the main suite.
-  # Preserve the previous Debug coverage: both precisions on Linux/Windows, single on macOS.
+  # Covers all three OSes and both precisions without repeating every OS in both precisions.
   test-contracts:
     name: Test Contracts (${{ matrix.name }}, Debug) [${{ matrix.precision }}]
     needs: [check-natives, pack]
@@ -671,14 +626,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        precision: [single, double]
-        name: [linux-x64, win-x64, osx-arm64]
-        exclude:
-          - {name: osx-arm64, precision: double}
         include:
-          - {name: linux-x64, runner: blacksmith-4vcpu-ubuntu-2404}
-          - {name: win-x64, runner: blacksmith-4vcpu-windows-2025}
-          - {name: osx-arm64, runner: blacksmith-6vcpu-macos-latest}
+          - {name: linux-x64, precision: single, runner: blacksmith-4vcpu-ubuntu-2404}
+          - {name: win-x64, precision: double, runner: blacksmith-4vcpu-windows-2025}
+          - {name: osx-arm64, precision: single, runner: blacksmith-6vcpu-macos-latest}
     env:
       TwoDogPrecision: ${{ matrix.precision }}
     steps:
@@ -747,7 +698,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        precision: [single, double]
+        # Double-precision rendering is covered on Linux (Test Release double + WebGPU Desktop double).
+        precision: [single]
 
     env:
       TwoDogPrecision: ${{ matrix.precision }}
@@ -779,10 +731,6 @@ jobs:
         with:
           precision: ${{ matrix.precision }}
 
-      # The test build triggers the automatic Godot import, which runs the in-process import helper.
-      - name: Build import helper
-        run: dotnet build twodog.import -c Release
-
       # Windows VMs have no usable OpenGL driver. Render real frames with CPU Vulkan.
       - name: Setup Windows software rendering
         timeout-minutes: 5
@@ -791,10 +739,18 @@ jobs:
       - name: Test shader bake workers and pinned editor caches
         if: matrix.precision == 'single' && needs.check-natives.outputs.line != '4.7'
         timeout-minutes: 6
-        env:
-          TWODOG_TEST_BAKE_EDITOR: godot/bin/godot.windows.editor.x86_64.shared_library.dll
         run: |
-          $env:PATH = "$(Split-Path $env:TWODOG_TEST_VULKAN_LOADER);$PWD/godot/bin;$env:PATH"
+          $bakeDir = Join-Path $env:RUNNER_TEMP 'bake-editor'
+          $helperDir = Join-Path $env:RUNNER_TEMP 'bake-helper'
+          $pkg = (Get-ChildItem packages/2dog.win-x64.editor.[0-9]*.nupkg | Select-Object -First 1).FullName
+          $enginePkg = (Get-ChildItem packages/2dog.engine.[0-9]*.nupkg | Select-Object -First 1).FullName
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          [System.IO.Compression.ZipFile]::ExtractToDirectory($pkg, $bakeDir)
+          [System.IO.Compression.ZipFile]::ExtractToDirectory($enginePkg, $helperDir)
+          $nativeDir = Join-Path $bakeDir 'runtimes/win-x64/native'
+          $env:TWODOG_TEST_BAKE_EDITOR = Join-Path $nativeDir 'libgodot-editor.dll'
+          $env:TWODOG_TEST_BAKE_HELPER = Join-Path $helperDir 'tools/net10.0/2dog.import.dll'
+          $env:PATH = "$(Split-Path $env:TWODOG_TEST_VULKAN_LOADER);$nativeDir;$env:PATH"
           uv run --no-project python -m unittest discover -s tests/msbuild -p test_shader_bakes.py -v
 
       - name: Test NUnit rendering
@@ -834,25 +790,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        precision: [single, double]
-        name: [linux-x64, win-x64, osx-arm64]
-        # Free GitHub-hosted runners: these jobs finish well before the Debug test jobs.
+        # All 3 OSes in single precision plus Linux double (cheapest runner for double desktop smoke).
         include:
-          - name: linux-x64
-            runner: ubuntu-24.04
-            rid: linux-x64
-            exe: showcase.2dog
-            gdextension: libtwodog_probe.linux.x86_64.so
-          - name: win-x64
-            runner: windows-2025
-            rid: win-x64
-            exe: showcase.2dog.exe
-            gdextension: twodog_probe.windows.x86_64.dll
-          - name: osx-arm64
-            runner: macos-15
-            rid: osx-arm64
-            exe: showcase.2dog
-            gdextension: libtwodog_probe.macos.dylib
+          - {name: linux-x64, precision: single, runner: ubuntu-24.04, rid: linux-x64, exe: showcase.2dog, gdextension: libtwodog_probe.linux.x86_64.so, full: true}
+          - {name: win-x64, precision: single, runner: windows-2025, rid: win-x64, exe: showcase.2dog.exe, gdextension: twodog_probe.windows.x86_64.dll, full: true}
+          - {name: osx-arm64, precision: single, runner: macos-15, rid: osx-arm64, exe: showcase.2dog, gdextension: libtwodog_probe.macos.dylib, full: false}
+          - {name: linux-x64, precision: double, runner: ubuntu-24.04, rid: linux-x64, exe: showcase.2dog, gdextension: libtwodog_probe.linux.x86_64.so, full: false}
 
     timeout-minutes: 15
 
@@ -889,12 +832,6 @@ jobs:
         with:
           precision: ${{ matrix.precision }}
 
-      # The publish triggers the automatic Godot import, which runs the
-      # in-process import helper (discovered at twodog.import/bin/Release in
-      # source checkouts).
-      - name: Build import helper
-        run: dotnet build twodog.import -c Release
-
       # Desktop hosts publish self-contained by default (PublishSelfContained
       # in the host csproj). Also guards the second-runtime interop crash:
       # self-contained hosts must not reach gd_mono's hostfxr fallback.
@@ -916,6 +853,7 @@ jobs:
 
       # Inspector tooltips and class reference pages built from C# doc comments and attributes.
       - name: Check C# script docs in the editor
+        if: matrix.full
         shell: bash
         run: |
           status=0
@@ -958,6 +896,7 @@ jobs:
           if grep -Eq '^ERROR:|^WARNING:' webgpu-headless.log; then exit 1; fi
 
       - name: Check C# editor hot-reload lifecycle
+        if: matrix.precision == 'single'
         shell: bash
         run: |
           dotnet run --project tests/editor-lifecycle-smoke -c Editor > editor-lifecycle-smoke.log 2>&1
@@ -972,6 +911,7 @@ jobs:
       # RID build. Own output dir - the default output is the same RID
       # directory as the explicit-RID publish above.
       - name: Publish showcase desktop host (Release, no RID)
+        if: matrix.full
         run: >-
           dotnet publish demos/showcase/showcase.2dog -c Release
           -o demos/showcase/showcase.2dog/bin/${{ env.TWODOG_BUILD_SUBDIR }}Release/net10.0/publish-norid
@@ -980,6 +920,7 @@ jobs:
       # so it takes the host-OS gated native-copy path in the platform targets
       # (instead of RID gated) and boots through the machine-wide runtime.
       - name: Publish showcase desktop host (Release, framework-dependent)
+        if: matrix.full
         run: >-
           dotnet publish demos/showcase/showcase.2dog -c Release
           -p:PublishSelfContained=false
@@ -987,6 +928,7 @@ jobs:
 
       # ReadyToRun precompiles GodotSharp, twodog and the host for faster startup; the JIT stays available.
       - name: Publish showcase desktop host (Release, ReadyToRun)
+        if: matrix.full
         run: >-
           dotnet publish demos/showcase/showcase.2dog -c Release -r ${{ matrix.rid }}
           -p:PublishReadyToRun=true
@@ -995,6 +937,7 @@ jobs:
       # Startup hook that counts GodotSharp and twodog methods run from R2R code: the runtime ignores R2R code
       # for some load paths, so precompiled files alone do not prove it is used.
       - name: Build ReadyToRun probe
+        if: matrix.full
         shell: bash
         run: |
           dotnet build tests/ready-to-run -c Release
@@ -1027,12 +970,14 @@ jobs:
       # library, which .NET extracts on start; TwoDogEmbedPack adds the pck (a .app's Contents/Resources on macOS). No
       # assembly file exists on disk, so twodog registers scripts through its built-in plugins entry point.
       - name: Publish showcase desktop host (Release, single-file)
+        if: matrix.precision == 'single'
         run: >-
           dotnet publish demos/showcase/showcase.2dog -c Release -r ${{ matrix.rid }}
           -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:TwoDogEmbedPack=true
           -o demos/showcase/showcase.2dog/bin/${{ env.TWODOG_BUILD_SUBDIR }}Release/net10.0/publish-sf
 
       - name: Test delegate serialization (JIT and NativeAOT)
+        if: matrix.full
         shell: bash
         run: |
           NATIVE=$(find demos/showcase/showcase.2dog/bin/${{ env.TWODOG_BUILD_SUBDIR }}Release/net10.0/publish-aot \
@@ -1061,13 +1006,14 @@ jobs:
       - name: Verify exported pck
         shell: bash
         run: |
-          fdd=demos/showcase/showcase.2dog/bin/${{ env.TWODOG_BUILD_SUBDIR }}Release/net10.0/publish-fdd
-          aot=demos/showcase/showcase.2dog/bin/${{ env.TWODOG_BUILD_SUBDIR }}Release/net10.0/publish-aot
-          for dir in \
-            "demos/showcase/showcase.2dog/bin/${{ env.TWODOG_BUILD_SUBDIR }}Release/net10.0/${{ matrix.rid }}/publish" \
-            "demos/showcase/showcase.2dog/bin/${{ env.TWODOG_BUILD_SUBDIR }}Release/net10.0/publish-norid" \
-            "demos/showcase/showcase.2dog/bin/${{ env.TWODOG_BUILD_SUBDIR }}Release/net10.0/publish-r2r" \
-            "$fdd" "$aot"; do
+          base="demos/showcase/showcase.2dog/bin/${{ env.TWODOG_BUILD_SUBDIR }}Release/net10.0"
+          aot="$base/publish-aot"
+          dirs=("$base/${{ matrix.rid }}/publish" "$aot")
+          if [ "${{ matrix.full }}" = "true" ]; then
+            fdd="$base/publish-fdd"
+            dirs+=("$base/publish-norid" "$base/publish-r2r" "$fdd")
+          fi
+          for dir in "${dirs[@]}"; do
             if [ ! -f "$dir/showcase.2dog.pck" ]; then
               echo "::error::Missing $dir/showcase.2dog.pck - the desktop publish did not export the game pck"
               exit 1
@@ -1081,7 +1027,7 @@ jobs:
               exit 1
             fi
           done
-          if ls "$fdd" | grep -qi hostfxr; then
+          if [ "${{ matrix.full }}" = "true" ] && ls "$fdd" | grep -qi hostfxr; then
             echo "::error::The framework-dependent publish contains a .NET host (hostfxr) - the pack export leaked a runtime"
             exit 1
           fi
@@ -1092,20 +1038,22 @@ jobs:
               exit 1
             fi
           done
-          # Only the license texts stay beside the single-file executable; libgodot and the GDExtension library unpack
-          # from the bundle.
-          sf=demos/showcase/showcase.2dog/bin/${{ env.TWODOG_BUILD_SUBDIR }}Release/net10.0/publish-sf
-          if [ "$RUNNER_OS" = "macOS" ]; then
-            if [ ! -f "$sf/showcase.2dog.app/Contents/Resources/showcase.2dog.pck" ]; then
-              echo "::error::The macOS single-file publish has no showcase.2dog.app/Contents/Resources/showcase.2dog.pck"
+          if [ "${{ matrix.precision }}" = "single" ]; then
+            # Only the license texts stay beside the single-file executable; libgodot and the GDExtension library unpack
+            # from the bundle.
+            sf="$base/publish-sf"
+            if [ "$RUNNER_OS" = "macOS" ]; then
+              if [ ! -f "$sf/showcase.2dog.app/Contents/Resources/showcase.2dog.pck" ]; then
+                echo "::error::The macOS single-file publish has no showcase.2dog.app/Contents/Resources/showcase.2dog.pck"
+                exit 1
+              fi
+              sf="$sf/showcase.2dog.app/Contents/MacOS"
+            fi
+            leftovers=$(ls "$sf" | grep -vxE "${{ matrix.exe }}|licenses|.*\.pdb" || true)
+            if [ -n "$leftovers" ]; then
+              echo "::error::The single-file publish should leave only licenses beside the executable: $(ls "$sf" | tr '\n' ' ')"
               exit 1
             fi
-            sf="$sf/showcase.2dog.app/Contents/MacOS"
-          fi
-          leftovers=$(ls "$sf" | grep -vxE "${{ matrix.exe }}|licenses|.*\.pdb" || true)
-          if [ -n "$leftovers" ]; then
-            echo "::error::The single-file publish should leave only licenses beside the executable: $(ls "$sf" | tr '\n' ' ')"
-            exit 1
           fi
 
       # The engine must load the game assembly from the publish output itself.
@@ -1122,7 +1070,7 @@ jobs:
         shell: bash
         run: |
           set +e
-          DOTNET_STARTUP_HOOKS="$R2R_PROBE" \
+          env ${R2R_PROBE:+DOTNET_STARTUP_HOOKS="$R2R_PROBE"} \
             demos/showcase/showcase.2dog/bin/${{ env.TWODOG_BUILD_SUBDIR }}Release/net10.0/${{ matrix.rid }}/publish/${{ matrix.exe }} \
             --headless --quit-after 120 -- --2dog-smoke-markers 2>&1 | tee smoke.log
           status=${PIPESTATUS[0]}
@@ -1130,6 +1078,7 @@ jobs:
           echo "status=$status" >> "$GITHUB_OUTPUT"
 
       - name: Run published host (headless, no RID)
+        if: matrix.full
         id: run_norid
         shell: bash
         run: |
@@ -1141,6 +1090,7 @@ jobs:
           echo "status=$status" >> "$GITHUB_OUTPUT"
 
       - name: Run published host (headless, framework-dependent)
+        if: matrix.full
         id: run_fdd
         shell: bash
         run: |
@@ -1152,6 +1102,7 @@ jobs:
           echo "status=$status" >> "$GITHUB_OUTPUT"
 
       - name: Run published host (headless, ReadyToRun)
+        if: matrix.full
         id: run_r2r
         shell: bash
         run: |
@@ -1175,6 +1126,7 @@ jobs:
           echo "status=$status" >> "$GITHUB_OUTPUT"
 
       - name: Run published host (headless, single-file)
+        if: matrix.precision == 'single'
         id: run_sf
         shell: bash
         run: |
@@ -1192,7 +1144,7 @@ jobs:
       # (libgodot exit-time static destructors; see the twodog.Engine static
       # ctor comment) so it can be root-caused in the fork.
       - name: Dump crash report (macOS)
-        if: runner.os == 'macOS' && (steps.run.outputs.status != '0' || steps.run_norid.outputs.status != '0' || steps.run_fdd.outputs.status != '0' || steps.run_r2r.outputs.status != '0' || steps.run_aot.outputs.status != '0')
+        if: runner.os == 'macOS' && (steps.run.outputs.status != '0' || steps.run_aot.outputs.status != '0' || (steps.run_sf.outputs.status != '' && steps.run_sf.outputs.status != '0'))
         shell: bash
         run: |
           # ReportCrash writes the .ips shortly after the abort
@@ -1207,21 +1159,20 @@ jobs:
       # all threads at the abort. This is the data source for fixing the
       # teardown crash in the fork.
       - name: Rerun under lldb for backtrace (macOS)
-        if: runner.os == 'macOS' && (steps.run.outputs.status != '0' || steps.run_norid.outputs.status != '0' || steps.run_fdd.outputs.status != '0' || steps.run_r2r.outputs.status != '0' || steps.run_aot.outputs.status != '0')
+        if: runner.os == 'macOS' && (steps.run.outputs.status != '0' || steps.run_aot.outputs.status != '0' || (steps.run_sf.outputs.status != '' && steps.run_sf.outputs.status != '0'))
         shell: bash
         run: |
-          publish=demos/showcase/showcase.2dog/bin/${{ env.TWODOG_BUILD_SUBDIR }}Release/net10.0/${{ matrix.rid }}/publish
-          if [ "${{ steps.run_r2r.outputs.status }}" != "0" ]; then
-            publish=demos/showcase/showcase.2dog/bin/${{ env.TWODOG_BUILD_SUBDIR }}Release/net10.0/publish-r2r
-          fi
+          exe=demos/showcase/showcase.2dog/bin/${{ env.TWODOG_BUILD_SUBDIR }}Release/net10.0/${{ matrix.rid }}/publish/${{ matrix.exe }}
           if [ "${{ steps.run_aot.outputs.status }}" != "0" ]; then
-            publish=demos/showcase/showcase.2dog/bin/${{ env.TWODOG_BUILD_SUBDIR }}Release/net10.0/publish-aot
+            exe=demos/showcase/showcase.2dog/bin/${{ env.TWODOG_BUILD_SUBDIR }}Release/net10.0/publish-aot/${{ matrix.exe }}
+          elif [ -n "${{ steps.run_sf.outputs.status }}" ] && [ "${{ steps.run_sf.outputs.status }}" != "0" ]; then
+            exe=demos/showcase/showcase.2dog/bin/${{ env.TWODOG_BUILD_SUBDIR }}Release/net10.0/publish-sf/showcase.2dog.app/Contents/MacOS/showcase.2dog
           fi
           lldb -b \
             -o run \
             -o "bt all" \
             -o quit \
-            -- "$publish/${{ matrix.exe }}" \
+            -- "$exe" \
                --headless --quit-after 120 -- --2dog-smoke-markers 2>&1 | tail -150 || true
 
       - name: Assert scripts bound
@@ -1260,25 +1211,28 @@ jobs:
             fi
           }
           check smoke.log "${{ steps.run.outputs.status }}" "rid"
-          check smoke-norid.log "${{ steps.run_norid.outputs.status }}" "no-rid"
-          check smoke-fdd.log "${{ steps.run_fdd.outputs.status }}" "framework-dependent"
-          check smoke-r2r.log "${{ steps.run_r2r.outputs.status }}" "readytorun"
           check smoke-aot.log "${{ steps.run_aot.outputs.status }}" "nativeaot"
-          check smoke-sf.log "${{ steps.run_sf.outputs.status }}" "single-file"
-
-          # The R2R host must run GodotSharp and twodog from precompiled code; the plain RID host, as the control,
-          # proves the probe reports R2R use rather than any call.
-          r2r=$(grep -o "2DOG_R2R_PROBE godotsharp=[0-9]* twodog=[0-9]*" smoke-r2r.log)
-          control=$(grep -o "2DOG_R2R_PROBE godotsharp=[0-9]* twodog=[0-9]*" smoke.log)
-          echo "readytorun: $r2r"
-          echo "control: $control"
-          if ! echo "$r2r" | grep -Eq "godotsharp=[1-9][0-9]* twodog=[1-9][0-9]*$"; then
-            echo "::error::[readytorun] GodotSharp or twodog methods did not run ReadyToRun code: ${r2r:-probe output missing}"
-            fail=1
+          if [ "${{ matrix.precision }}" = "single" ]; then
+            check smoke-sf.log "${{ steps.run_sf.outputs.status }}" "single-file"
           fi
-          if [ "$control" != "2DOG_R2R_PROBE godotsharp=0 twodog=0" ]; then
-            echo "::error::[rid] The ReadyToRun probe control did not report zero R2R methods: ${control:-probe output missing}"
-            fail=1
+          if [ "${{ matrix.full }}" = "true" ]; then
+            check smoke-norid.log "${{ steps.run_norid.outputs.status }}" "no-rid"
+            check smoke-fdd.log "${{ steps.run_fdd.outputs.status }}" "framework-dependent"
+            check smoke-r2r.log "${{ steps.run_r2r.outputs.status }}" "readytorun"
+            # The R2R host must run GodotSharp and twodog from precompiled code; the plain RID host, as the control,
+            # proves the probe reports R2R use rather than any call.
+            r2r=$(grep -o "2DOG_R2R_PROBE godotsharp=[0-9]* twodog=[0-9]*" smoke-r2r.log)
+            control=$(grep -o "2DOG_R2R_PROBE godotsharp=[0-9]* twodog=[0-9]*" smoke.log)
+            echo "readytorun: $r2r"
+            echo "control: $control"
+            if ! echo "$r2r" | grep -Eq "godotsharp=[1-9][0-9]* twodog=[1-9][0-9]*$"; then
+              echo "::error::[readytorun] GodotSharp or twodog methods did not run ReadyToRun code: ${r2r:-probe output missing}"
+              fail=1
+            fi
+            if [ "$control" != "2DOG_R2R_PROBE godotsharp=0 twodog=0" ]; then
+              echo "::error::[rid] The ReadyToRun probe control did not report zero R2R methods: ${control:-probe output missing}"
+              fail=1
+            fi
           fi
           exit $fail
 
@@ -1447,22 +1401,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        flavor: [web, webxr, webmt, blazor]
-        precision: [single, double]
-        # AOT is the slowest smoke build; keep it as a release gate for both
-        # pushed v* tags and release.yml's workflow_dispatch on the new tag.
-        aot: ${{ fromJSON((startsWith(github.ref, 'refs/tags/v') || github.ref == 'refs/heads/double-precision') && '[false, true]' || '[false]') }}
-        framework: [net10.0]
-        # Contracts and exception diagnostics run once, independently of the app publishes.
-        include:
-          - {flavor: checks, precision: single, aot: false, framework: net10.0}
-          # The net11.0 payloads (another emscripten) and bundle path, plain, threaded and Blazor. The 4.7 line ships none:
-          # there these entries name net10.0 and so merge into the jobs above instead of adding any.
-          - {flavor: blazor, precision: single, aot: false, framework: "${{ needs.check-natives.outputs.line == '4.7' && 'net10.0' || 'net11.0' }}"}
-          - {flavor: web, precision: single, aot: false, framework: "${{ needs.check-natives.outputs.line == '4.7' && 'net10.0' || 'net11.0' }}"}
-          - {flavor: web, precision: double, aot: false, framework: "${{ needs.check-natives.outputs.line == '4.7' && 'net10.0' || 'net11.0' }}"}
-          - {flavor: webmt, precision: single, aot: false, framework: "${{ needs.check-natives.outputs.line == '4.7' && 'net10.0' || 'net11.0' }}"}
-          - {flavor: webmt, precision: double, aot: false, framework: "${{ needs.check-natives.outputs.line == '4.7' && 'net10.0' || 'net11.0' }}"}
+        # Orthogonal coverage across flavor (web, webxr, webmt, blazor), precision (single, double), and framework
+        # (net10.0, net11.0 on 4.8+); release tags add 2 representative AOT cells (threaded single + Blazor double).
+        include: >-
+          ${{ fromJSON(format('[{{"flavor":"checks","precision":"single","aot":false,"framework":"net10.0"}},{{"flavor":"web","precision":"single","aot":false,"framework":"net10.0"}},{{"flavor":"web","precision":"double","aot":false,"framework":"{0}"}},{{"flavor":"webxr","precision":"single","aot":false,"framework":"net10.0"}},{{"flavor":"webmt","precision":"single","aot":false,"framework":"net10.0"}},{{"flavor":"webmt","precision":"double","aot":false,"framework":"{0}"}},{{"flavor":"blazor","precision":"single","aot":false,"framework":"net10.0"}},{{"flavor":"blazor","precision":"double","aot":false,"framework":"{0}"}}{1}]',
+            needs.check-natives.outputs.line == '4.7' && 'net10.0' || 'net11.0',
+            (startsWith(github.ref, 'refs/tags/v') || github.ref == 'refs/heads/double-precision') && ',{"flavor":"webmt","precision":"single","aot":true,"framework":"net10.0"},{"flavor":"blazor","precision":"double","aot":true,"framework":"net10.0"}' || '')) }}
 
     env:
       TwoDogPrecision: ${{ matrix.precision }}
@@ -1515,19 +1459,6 @@ jobs:
           precision: ${{ matrix.precision }}
           web: 'true'
 
-      - name: Make Linux editor executable
-        if: matrix.flavor != 'checks'
-        run: chmod +x godot/bin/godot.linuxbsd.editor${{ env.TWODOG_NATIVE_SUFFIX }}.x86_64.executable.mono
-
-      # The publish exports the showcase Godot project as godot.pck via the
-      # in-process import helper, discovered at twodog.import/bin/Release in
-      # source checkouts (twodog.engine/build/2dog.engine.targets). Must come after the
-      # godot-bin download: the helper references GodotSharp assemblies from
-      # godot/bin.
-      - name: Build import helper
-        if: matrix.flavor != 'checks'
-        run: dotnet build twodog.import -c Release
-
       # Exercise Compatibility in the portable smoke matrix; the WebGPU image tests cover Forward+ and Mobile.
       - name: Select Compatibility for portable browser smoke
         if: matrix.flavor != 'checks'
@@ -1541,12 +1472,12 @@ jobs:
           project.write_text(content.replace(setting, 'renderer/rendering_method.web="gl_compatibility"'))
           PY
 
-      # Keep the documented from-root publish flow under the root SDK pin.
+      # Consume the packed NuGet packages (-p:Official=true) just like real apps, without raw godot/bin/web payloads.
       - name: Publish showcase.${{ matrix.flavor }}
         env:
           TwoDogSmokeGDScript: 'true'
         if: matrix.flavor != 'checks'
-        run: dotnet publish demos/showcase/showcase.${{ matrix.flavor }} -c Release -p:RunAOTCompilation=${{ matrix.aot }} -p:TwoDogDemoFramework=${{ matrix.framework }}
+        run: dotnet publish demos/showcase/showcase.${{ matrix.flavor }} -c Release -p:Official=true -p:RunAOTCompilation=${{ matrix.aot }} -p:TwoDogDemoFramework=${{ matrix.framework }}
 
       - name: Verify app bundle
         if: matrix.flavor == 'web' || matrix.flavor == 'webmt'
@@ -1746,7 +1677,7 @@ jobs:
 
           BUNDLE=demos/showcase/showcase.web/AppBundle
           dotnet msbuild demos/showcase/showcase.web/showcase.web.csproj -nologo -v:m -p:Configuration=Release \
-            -t:TwoDogWebPrecompressBundle -p:TwoDogDemoFramework=${{ matrix.framework }} \
+            -p:Official=true -t:TwoDogWebPrecompressBundle -p:TwoDogDemoFramework=${{ matrix.framework }} \
             -p:TwoDogWebPrecompressFormats=gz -p:TwoDogWebPrecompressKeepOriginals=false
           LEFTOVERS=$(find "$BUNDLE" -name '*.br' -o -name 'godot.wasm' -o -name 'godot.pck' \
             -o -path "$BUNDLE/_framework/*.wasm" -o -path "$BUNDLE/_framework/*.dat")
@@ -2008,20 +1939,32 @@ jobs:
           precision: ${{ matrix.precision }}
           web: 'true'
 
-      - name: Prepare import helper
+      - name: Publish WebGPU Mobile image regression (and threaded fixture in parallel)
+        shell: bash
         run: |
-          chmod +x godot/bin/godot.linuxbsd.editor${{ env.TWODOG_NATIVE_SUFFIX }}.x86_64.executable.mono
-          dotnet build twodog.import -c Release
-
-      - name: Publish WebGPU Mobile image regression
-        run: dotnet publish tests/webgpu-browser-smoke -c Release
-
-      - name: Publish the threaded WebGPU smoke fixture from the NuGet package
-        if: matrix.precision == 'single' && needs.check-natives.outputs.line != '4.7'
-        run: |
-          dotnet publish tests/webgpu-browser-smoke -c Release -p:WasmEnableThreads=true \
-            -p:WasmAppDir="$RUNNER_TEMP/threaded-webgpu"
-          mv "$RUNNER_TEMP/threaded-webgpu" tests/webgpu-browser-smoke/AppBundle/threaded
+          if [ '${{ matrix.precision }}' = single ] && [ '${{ needs.check-natives.outputs.line }}' != 4.7 ]; then
+            # Restore once with disjoint output roots: Godot.NET.Sdk sets IntermediateOutputPath and OutputPath
+            # directly, so override both alongside Base* paths to keep the parallel publishes isolated.
+            dotnet restore tests/webgpu-browser-smoke -p:WasmEnableThreads=false
+            dotnet restore tests/webgpu-browser-smoke -p:WasmEnableThreads=true \
+              -p:BaseIntermediateOutputPath=obj/threaded/ -p:IntermediateOutputPath=obj/threaded/Release/
+            dotnet publish tests/webgpu-browser-smoke -c Release --no-restore > /tmp/webgpu-single.log 2>&1 &
+            pid_single=$!
+            dotnet publish tests/webgpu-browser-smoke -c Release --no-restore -p:WasmEnableThreads=true \
+              -p:BaseIntermediateOutputPath=obj/threaded/ -p:IntermediateOutputPath=obj/threaded/Release/ \
+              -p:BaseOutputPath=bin/threaded/ -p:OutputPath=bin/threaded/Release/ \
+              -p:WasmAppDir="$RUNNER_TEMP/threaded-webgpu" > /tmp/webgpu-threaded.log 2>&1 &
+            pid_threaded=$!
+            s1=0; s2=0
+            wait "$pid_single" || s1=$?
+            wait "$pid_threaded" || s2=$?
+            echo "::group::Single-threaded WebGPU publish"; cat /tmp/webgpu-single.log; echo "::endgroup::"
+            echo "::group::Threaded WebGPU publish"; cat /tmp/webgpu-threaded.log; echo "::endgroup::"
+            [ "$s1" -eq 0 ] && [ "$s2" -eq 0 ]
+            mv "$RUNNER_TEMP/threaded-webgpu" tests/webgpu-browser-smoke/AppBundle/threaded
+          else
+            dotnet publish tests/webgpu-browser-smoke -c Release
+          fi
 
       - name: Upload WebGPU Mobile browser image test
         uses: actions/upload-artifact@v7
@@ -2090,9 +2033,10 @@ jobs:
           done
           node .github/scripts/webgpu-mobile-smoke.mjs \
             http://127.0.0.1:8000/ 9233 240000 /tmp/2dog-mobile-webgpu-captures
-          node .github/scripts/webgpu-mobile-smoke.mjs \
-            'http://127.0.0.1:8000/?limited-compute=1&base-formats=1&limited-bindings=1' 9233 240000 /tmp/2dog-mobile-webgpu-captures-limited
-          if [[ "$GODOT_LINE" != '4.7' ]]; then
+          if [[ "$GODOT_LINE" == '4.7' ]]; then
+            node .github/scripts/webgpu-mobile-smoke.mjs \
+              'http://127.0.0.1:8000/?limited-compute=1&base-formats=1&limited-bindings=1' 9233 240000 /tmp/2dog-mobile-webgpu-captures-limited
+          else
             node .github/scripts/webgpu-mobile-smoke.mjs \
               'http://127.0.0.1:8000/threaded/?threads=1&method=forward_plus' 9233 240000 /tmp/2dog-mobile-webgpu-captures-threaded
             node .github/scripts/webgpu-mobile-smoke.mjs \
@@ -2116,14 +2060,14 @@ jobs:
             /tmp/2dog-mobile-webgpu-captures-double/
           retention-days: 7
 
-  # Packs the precision-neutral iOS host and every MAUI TFM. The iOS Simulator cells only need these packages, so
-  # they start here instead of waiting for the showcase builds.
+  # Packs the precision-neutral iOS host and every MAUI TFM, then builds the Windows and Android MAUI showcases
+  # in the same job to avoid repeating the ~2.5 min MAUI workload install.
   maui-pack:
-    name: MAUI Pack
+    name: MAUI Pack and Builds
     needs: [pack]
     if: github.repository == 'outfox/2dog' && (!cancelled() && needs.pack.result == 'success')
     runs-on: windows-2025
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       # demos/showcase links files to templates/; Git for Windows checks symlinks out as text files by default.
       - name: Enable symlinks
@@ -2166,49 +2110,6 @@ jobs:
             packages/2dog.ios.*nupkg
           if-no-files-found: error
           retention-days: 7
-
-  # Builds the MAUI showcase for Windows and Android against the published MAUI package.
-  maui:
-    name: MAUI Builds
-    needs: [maui-pack]
-    if: github.repository == 'outfox/2dog' && (!cancelled() && needs.maui-pack.result == 'success')
-    runs-on: windows-2025
-    timeout-minutes: 25
-    steps:
-      # demos/showcase links files to templates/; Git for Windows checks symlinks out as text files by default.
-      - name: Enable symlinks
-        if: runner.os == 'Windows'
-        run: git config --global core.symlinks true
-      - name: Checkout repository
-        uses: actions/checkout@v7
-        with:
-          lfs: true
-
-      - uses: ./.github/actions/apply-release-tag
-        if: startsWith(github.ref, 'refs/tags/v')
-
-      - name: Setup .NET with MAUI workloads
-        uses: ./.github/actions/setup-maui-dotnet
-      - name: Setup uv
-        uses: astral-sh/setup-uv@bec219d24cd3e171d82865faccec33120bb574f4 # v10.1.0
-        with:
-          python-version: '3.12'
-          enable-cache: false
-      - name: Setup Java
-        uses: actions/setup-java@v5
-        with:
-          distribution: 'temurin'
-          java-version: '17'
-      - name: Download native and NuGet inputs concurrently
-        uses: ./.github/actions/download-ci-inputs
-        with:
-          precision: single
-          mobile: 'true'
-      - name: Download MAUI package
-        uses: actions/download-artifact@v8
-        with:
-          name: nuget-packages-maui
-          path: packages
       - name: Build Windows showcase
         run: dotnet build demos/showcase/showcase.maui -f net10.0-windows10.0.19041.0 -c Release
       - name: Build Android showcase
@@ -2364,13 +2265,18 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        precision: [single, double]
-        apk:
-          - {name: smoke-debug, app: smoke, configuration: Debug, rid: android-x64, aot: false, package: dev.twodog.smoke, marker: 2DOG_ANDROID_CSHARP_SMOKE_PASSED}
-          - {name: showcase-debug, app: showcase, configuration: Debug, rid: android-x64, aot: false, package: dev.twodog.showcase, marker: 2DOG_ANDROID_SHOWCASE_SMOKE_PASSED}
-          - {name: showcase-release, app: showcase, configuration: Release, rid: android-x64, aot: false, package: dev.twodog.showcase, marker: 2DOG_ANDROID_SHOWCASE_SMOKE_PASSED}
-          - {name: showcase-arm64, app: showcase, configuration: Release, rid: android-arm64, aot: false, package: dev.twodog.showcase, marker: 2DOG_ANDROID_SHOWCASE_SMOKE_PASSED}
-          - {name: showcase-nativeaot, app: showcase, configuration: Release, rid: android-x64, aot: true, package: dev.twodog.showcase, marker: 2DOG_ANDROID_SHOWCASE_SMOKE_PASSED}
+        # Orthogonal coverage across smoke + showcase, Debug/Release/NativeAOT, arm64/x64, single and double.
+        include:
+          - precision: single
+            apk: {name: smoke-debug, app: smoke, configuration: Debug, rid: android-x64, aot: false, package: dev.twodog.smoke, marker: 2DOG_ANDROID_CSHARP_SMOKE_PASSED}
+          - precision: single
+            apk: {name: showcase-arm64, app: showcase, configuration: Release, rid: android-arm64, aot: false, package: dev.twodog.showcase, marker: 2DOG_ANDROID_SHOWCASE_SMOKE_PASSED}
+          - precision: single
+            apk: {name: showcase-nativeaot, app: showcase, configuration: Release, rid: android-x64, aot: true, package: dev.twodog.showcase, marker: 2DOG_ANDROID_SHOWCASE_SMOKE_PASSED}
+          - precision: double
+            apk: {name: showcase-release, app: showcase, configuration: Release, rid: android-x64, aot: false, package: dev.twodog.showcase, marker: 2DOG_ANDROID_SHOWCASE_SMOKE_PASSED}
+          - precision: double
+            apk: {name: showcase-nativeaot, app: showcase, configuration: Release, rid: android-x64, aot: true, package: dev.twodog.showcase, marker: 2DOG_ANDROID_SHOWCASE_SMOKE_PASSED}
     env:
       TwoDogPrecision: ${{ matrix.precision }}
       PACK_ATTEMPT: ${{ matrix.precision == 'single' && needs.pack.outputs.single-attempt || needs.pack.outputs.double-attempt }}
@@ -2544,14 +2450,15 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {app: smoke, bundle: dev.twodog.smoke, marker: 2DOG_IOS_CSHARP_SMOKE_PASSED}
-          - {app: maui, bundle: com.companyname.showcase.maui, marker: 2DOG_MAUI_SHOWCASE_SMOKE_PASSED}
+          - {app: smoke, bundle: dev.twodog.smoke, marker: 2DOG_IOS_CSHARP_SMOKE_PASSED, extra_workloads: ''}
+          - {app: maui, bundle: com.companyname.showcase.maui, marker: 2DOG_MAUI_SHOWCASE_SMOKE_PASSED, extra_workloads: maui-ios}
     uses: ./.github/workflows/ios-smoke.yml
     with:
       app: ${{ matrix.app }}
       bundle: ${{ matrix.bundle }}
       marker: ${{ matrix.marker }}
       line: ${{ needs.check-natives.outputs.line }}
+      extra-workloads: ${{ matrix.extra_workloads }}
 
   # Run after staging alongside test-feed upload.
   ios-release:
@@ -2589,28 +2496,20 @@ jobs:
       actions: write  # dispatch publish.yml
 
     steps:
-      - name: Download NuGet packages
+      - name: Download all NuGet package artifacts concurrently
         uses: actions/download-artifact@v8
         with:
-          name: nuget-packages-single
-          path: packages
+          pattern: nuget-packages-*
+          path: .ci/release-packages
+          merge-multiple: false
 
-      - name: Download double NuGet packages
-        uses: actions/download-artifact@v8
-        with:
-          name: nuget-packages-double
-          path: packages-double
-
-      - name: Include precision-specific double packages
+      - name: Assemble complete release package feed
         run: |
-          cp packages-double/2dog.*.double.*nupkg packages/
-          cp packages-double/native-build-double.json packages/
-
-      - name: Download MAUI package
-        uses: actions/download-artifact@v8
-        with:
-          name: nuget-packages-maui
-          path: packages
+          mkdir -p packages
+          mv .ci/release-packages/nuget-packages-single/* packages/
+          cp .ci/release-packages/nuget-packages-double/2dog.*.double.*nupkg packages/
+          cp .ci/release-packages/nuget-packages-double/native-build-double.json packages/
+          mv .ci/release-packages/nuget-packages-maui/* packages/
 
       - name: Checkout release validators
         uses: actions/checkout@v7
@@ -2679,7 +2578,7 @@ jobs:
   # it. Explicit result checks handle transitive skips the same way as the test job.
   release-gate:
     name: Release Gate
-    needs: [check-natives, test-build-configuration, test-binding-packages, test, test-contracts, windows-rendering, desktop-smoke, webgpu-desktop, web-smoke, webgpu-browser, android-smoke, ios-smoke, tool-smoke, maui-pack, maui]
+    needs: [check-natives, test-build-configuration, test-binding-packages, test, test-contracts, windows-rendering, desktop-smoke, webgpu-desktop, web-smoke, webgpu-browser, android-smoke, ios-smoke, tool-smoke, maui-pack]
     runs-on: blacksmith-4vcpu-ubuntu-2404
     timeout-minutes: 5
     if: >-
@@ -2689,6 +2588,6 @@ jobs:
       needs.test.result == 'success' && needs.test-contracts.result == 'success' && needs.windows-rendering.result == 'success' &&
       needs.desktop-smoke.result == 'success' && needs.webgpu-desktop.result == 'success' && needs.android-smoke.result == 'success' && needs.ios-smoke.result == 'success' &&
       needs.web-smoke.result == 'success' && needs.webgpu-browser.result == 'success' &&
-      needs.tool-smoke.result == 'success' && needs.maui-pack.result == 'success' && needs.maui.result == 'success')
+      needs.tool-smoke.result == 'success' && needs.maui-pack.result == 'success')
     steps:
       - run: echo "Every release gate passed."

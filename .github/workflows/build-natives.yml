@@ -781,12 +781,15 @@ jobs:
           chmod +x artifacts/godot-editor-linux-x64-${{ needs.preflight.outputs.line }}-${{ inputs.precision }}/godot.linuxbsd.editor${NATIVE_SUFFIX}.x86_64.executable.mono
           mkdir -p release-assets
           # One zip per artifact, named after the artifact, with the artifact's
-          # files at the zip root under their original names.
-          for dir in artifacts/*/; do
+          # files at the zip root under their original names. Parallel level-4 zip
+          # is ~10x faster than sequential zip -9 with minimal size overhead.
+          suffix="-${{ needs.preflight.outputs.line }}-${{ inputs.precision }}"
+          printf '%s\0' artifacts/*/ | xargs -0 -P "$(nproc)" -I '{}' bash -c '
+            dir="$1"; suffix="$2"; out="$3"
             name=$(basename "$dir")
-            name="${name%-${{ needs.preflight.outputs.line }}-${{ inputs.precision }}}"
-            (cd "$dir" && zip -9 -r "$GITHUB_WORKSPACE/release-assets/$name.zip" .)
-          done
+            name="${name%"$suffix"}"
+            (cd "$dir" && zip -4 -q -r "$out/$name.zip" .)
+          ' _ '{}' "$suffix" "$GITHUB_WORKSPACE/release-assets"
           echo "Release assets:"
           ls -lh release-assets/
           uv run --no-project python scripts/native_inputs.py --assets release-assets --precision '${{ inputs.precision }}'

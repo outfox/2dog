@@ -28,13 +28,17 @@ These rules add to the root `AGENTS.md` for `.github/workflows/` and `.github/sc
   retry keeps the successful pack's attempt. Artifact producers overwrite their run-scoped uploads on retries.
 - Each OS/configuration pair is its own test job in a fresh workspace, so no configuration relies on files
   another one built. Do not merge configurations back into one job: together they exceed the job timeout.
-- The test matrix is priced by runner: macOS minutes cost 5x Windows and 10x Linux. Linux runs every
-  configuration/precision pair; Windows and macOS cover each configuration and each precision at least once.
+- The test matrix is priced by runner: macOS minutes cost 5x Windows and 10x Linux. The matrix covers all
+  three OSes, all three configurations (Debug/Release/Editor), and both precisions orthogonally without
+  repeating every combination: Linux runs Debug single (+ Avalonia once), Release double, Editor single;
+  Windows runs Debug single (+ 95% REPL coverage) and Editor double (plus Windows Rendering Release single);
+  macOS runs Debug single and Release double (+ windowed fixture).
   CLI tests marked `Precision=Independent` run once per OS in Debug single; unmarked precision/native tests
   stay in both precisions. Windows Debug single excludes `FullyQualifiedName~Repl` from its ordinary pass
   and runs that exact selection under the 95% coverage gate. Keep native-state collections serialized.
-- `test-contracts` runs independently after pack, preserving Debug adapter coverage in both precisions on
-  Linux/Windows and single on macOS. Keep `Test Contracts` in both reuse family lists and the release gate.
+- `test-contracts` runs independently after pack, covering all three OSes and both precisions (`linux-x64`
+  and `osx-arm64` single, `win-x64` double + GDExtension shutdown). Keep `Test Contracts` in both reuse family
+  lists and the release gate.
   Preserve the harness's cancellation, cleanup and source-isolation assertions and subprocess deadlines.
 - Desktop publish and editor lifecycle checks use the normal renderer settings. `webgpu-desktop` alone
   runs the native WebGPU pixels, restart and shader-contract checks, once per supported OS in single precision.
@@ -44,11 +48,13 @@ These rules add to the root `AGENTS.md` for `.github/workflows/` and `.github/sc
 - The native build runs the real C++ shader compiler regressions once, against the single-precision,
   non-threaded Web debug archive. Source-level WebGPU checks run where the submodule source is checked out.
   Precision-independent package and browser-script checks run once rather than in every precision/AOT cell.
-- `web-smoke` runs Web, WebXR, threaded Web and Blazor in separate flavor/precision/AOT matrix cells;
-  its single `checks` cell runs MSBuild contracts and browser diagnostics. Portable showcase cells select
+- `web-smoke` runs Web, WebXR, threaded Web and Blazor orthogonally across precision and framework (`net10.0`
+  single, `net11.0` double on 4.8+ / `net10.0` on 4.7) with `-p:Official=true` against the packed NuGet packages;
+  release tags add two representative AOT cells (`webmt` single and `blazor` double). Its single `checks` cell
+  runs MSBuild contracts and browser diagnostics. Portable showcase cells select
   Compatibility before publishing. The WebGPU image tests use the shipped single-precision packages,
-  including the threaded payload on supported lines. Keep single-precision Blazor WebGPU restart coverage independent;
-  the non-AOT double Blazor cell also runs it, off the 4.7 line.
+  including the threaded payload on supported lines (published in parallel). Keep single-precision Blazor WebGPU
+  restart coverage independent; the non-AOT double Blazor cell also runs it, off the 4.7 line.
   Pin Chrome through `actions/setup-chrome` and use its `CHROME` environment variable in every browser probe.
   The image's Chrome 151 intermittently crashes threaded Wasm; Chrome 157 passed 64 identical Blacksmith probes.
   WebGPU canvases in Linux Chrome need `--use-gl=angle --use-angle=swiftshader` next to SwiftShader Vulkan, or the
@@ -77,22 +83,25 @@ These rules add to the root `AGENTS.md` for `.github/workflows/` and `.github/sc
   both precisions after pack, alongside consumers. Both gate the release even on revision-only tags and belong
   in both reuse family lists. Binding checks download the matching fork SDK only, rather than all of godot-bin.
   Upload NuGet artifacts with compression disabled because their payloads are already compressed.
-- Consumers that need both native outputs and NuGet packages use `actions/download-ci-inputs` to download them
-  concurrently and move them into `godot/` and `packages/`, merging directories created by source checks.
-  Require both artifacts before staging either.
-  Desktop jobs use the scoped runtime feed and core Godot outputs. Web jobs opt into `web: true`, which adds the Web
-  raw payload and browser packages; MAUI jobs use `mobile: true` for the full feed. Require all selected artifacts before
-  moving any files. Preserve the complete desktop dependency closure even on jobs for a single OS.
-  The MAUI jobs install their pinned SDK into a private root through `actions/setup-maui-dotnet`, so workloads
-  install as plain files in about a minute rather than as one MSI per pack into the image's root. Do not cache
-  that root: it is 5.5 GB, and caches saved by pull request or tag runs are not shared with other refs.
+- Consumers that need both managed GodotSharp/SDK outputs and NuGet packages use `actions/download-ci-inputs`
+  to download them concurrently and move them into `godot/` and `packages/`, merging directories created by
+  source checks. Require both artifacts before staging either.
+  `godot-bin-*` carries only managed GodotSharp assemblies, the fork SDK feed, and source generators (native
+  desktop libraries come from `runtime-packages-*`). Web jobs opt into `web: true`, which adds the browser
+  packages and the tiny JS library folder for helper tests; MAUI jobs use `mobile: true` for the full feed.
+  Require all selected artifacts before moving any files. Preserve the complete desktop dependency closure even
+  on jobs for a single OS.
+  The `maui-pack` job installs its pinned SDK into a private root through `actions/setup-maui-dotnet`, packs
+  `2dog.ios` and `2dog.maui`, uploads `nuget-packages-maui`, and builds the Windows and Android MAUI showcases
+  in one job so the ~2.5 min workload install runs once. Do not cache that root: it is 5.5 GB, and caches
+  saved by pull request or tag runs are not shared with other refs.
 - iOS device/Simulator arm64 archives build in both precisions through `build-natives.yml`; release completeness
-  and staging must require all four archives. Pack uploads scoped iOS inputs, excluding raw archives from godot-bin.
-  The Windows `maui-pack` job packs the precision-neutral iOS host and all MAUI TFMs; `ios-smoke` and the `maui`
-  showcase builds consume its artifact, so the Simulator cells never wait for the showcase builds. Keep `MAUI Pack`
-  in the release gate. Its .NET SDK/workload pins must match the Xcode
-  selected by `ios-smoke.yml`. Two `iOS Smoke` Debug cells cover pixels and MAUI; keep that family in reuse and release
-  gates. They skip pull requests (too slow) and run on tags, `ci/**` pushes and manual dispatches. The independent `iOS Release Smoke` job covers double Release/AOT on tags, including tested revision bumps.
+  and staging must require all four archives. Pack uploads scoped iOS inputs on non-PR runs (iOS smoke skips PRs).
+  The Windows `maui-pack` job packs the precision-neutral iOS host and all MAUI TFMs and builds the Windows and
+  Android MAUI showcases. Keep `MAUI Pack and Builds` in the release gate. Its .NET SDK/workload pins must match
+  the Xcode selected by `ios-smoke.yml`. Two `iOS Smoke` Debug cells cover pixels and MAUI; keep that family in
+  reuse and release gates. They skip pull requests (too slow) and run on tags, `ci/**` pushes and manual
+  dispatches. The independent `iOS Release Smoke` job covers double Release/Mono AOT (`--no-llvm`) on tags.
   It starts after staging, downloads and verifies the staged package bytes, and runs alongside test-feed upload.
   Production promotion requires the latest attempt of this job and of `Release Gate` in the staged run to pass. A retry is valid only because
   it tests the immutable staged packages and matching fork SDK, rather than newly repacked artifacts. Device signing
