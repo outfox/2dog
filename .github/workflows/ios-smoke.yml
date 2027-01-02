@@ -23,6 +23,9 @@ on:
       release-tag:
         type: string
         default: ''
+      extra-workloads:
+        type: string
+        default: ''
 permissions:
   contents: read
 env:
@@ -61,7 +64,7 @@ jobs:
           enable-cache: false
 
       - name: Install iOS workloads
-        run: uv run poe install-workloads ios ${{ inputs.app == 'maui' && 'maui-ios' || '' }}
+        run: uv run poe install-workloads ios ${{ inputs.extra-workloads }}
 
       - name: Download iOS inputs
         if: inputs.release-tag == ''

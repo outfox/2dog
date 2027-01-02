@@ -1070,7 +1070,7 @@ jobs:
         shell: bash
         run: |
           set +e
-          ${R2R_PROBE:+DOTNET_STARTUP_HOOKS="$R2R_PROBE"} \
+          env ${R2R_PROBE:+DOTNET_STARTUP_HOOKS="$R2R_PROBE"} \
             demos/showcase/showcase.2dog/bin/${{ env.TWODOG_BUILD_SUBDIR }}Release/net10.0/${{ matrix.rid }}/publish/${{ matrix.exe }} \
             --headless --quit-after 120 -- --2dog-smoke-markers 2>&1 | tee smoke.log
           status=${PIPESTATUS[0]}
@@ -1159,18 +1159,20 @@ jobs:
       # all threads at the abort. This is the data source for fixing the
       # teardown crash in the fork.
       - name: Rerun under lldb for backtrace (macOS)
-        if: runner.os == 'macOS' && (steps.run.outputs.status != '0' || steps.run_aot.outputs.status != '0')
+        if: runner.os == 'macOS' && (steps.run.outputs.status != '0' || steps.run_aot.outputs.status != '0' || (steps.run_sf.outputs.status != '' && steps.run_sf.outputs.status != '0'))
         shell: bash
         run: |
-          publish=demos/showcase/showcase.2dog/bin/${{ env.TWODOG_BUILD_SUBDIR }}Release/net10.0/${{ matrix.rid }}/publish
+          exe=demos/showcase/showcase.2dog/bin/${{ env.TWODOG_BUILD_SUBDIR }}Release/net10.0/${{ matrix.rid }}/publish/${{ matrix.exe }}
           if [ "${{ steps.run_aot.outputs.status }}" != "0" ]; then
-            publish=demos/showcase/showcase.2dog/bin/${{ env.TWODOG_BUILD_SUBDIR }}Release/net10.0/publish-aot
+            exe=demos/showcase/showcase.2dog/bin/${{ env.TWODOG_BUILD_SUBDIR }}Release/net10.0/publish-aot/${{ matrix.exe }}
+          elif [ -n "${{ steps.run_sf.outputs.status }}" ] && [ "${{ steps.run_sf.outputs.status }}" != "0" ]; then
+            exe=demos/showcase/showcase.2dog/bin/${{ env.TWODOG_BUILD_SUBDIR }}Release/net10.0/publish-sf/showcase.2dog.app/Contents/MacOS/showcase.2dog
           fi
           lldb -b \
             -o run \
             -o "bt all" \
             -o quit \
-            -- "$publish/${{ matrix.exe }}" \
+            -- "$exe" \
                --headless --quit-after 120 -- --2dog-smoke-markers 2>&1 | tail -150 || true
 
       - name: Assert scripts bound
@@ -1941,13 +1943,16 @@ jobs:
         shell: bash
         run: |
           if [ '${{ matrix.precision }}' = single ] && [ '${{ needs.check-natives.outputs.line }}' != 4.7 ]; then
-            # Restore once so parallel publishes never race on project.assets.json or NuGet package extraction.
+            # Restore once with disjoint output roots: Godot.NET.Sdk sets IntermediateOutputPath and OutputPath
+            # directly, so override both alongside Base* paths to keep the parallel publishes isolated.
             dotnet restore tests/webgpu-browser-smoke -p:WasmEnableThreads=false
-            dotnet restore tests/webgpu-browser-smoke -p:WasmEnableThreads=true -p:BaseIntermediateOutputPath=obj/threaded/
+            dotnet restore tests/webgpu-browser-smoke -p:WasmEnableThreads=true \
+              -p:BaseIntermediateOutputPath=obj/threaded/ -p:IntermediateOutputPath=obj/threaded/Release/
             dotnet publish tests/webgpu-browser-smoke -c Release --no-restore > /tmp/webgpu-single.log 2>&1 &
             pid_single=$!
             dotnet publish tests/webgpu-browser-smoke -c Release --no-restore -p:WasmEnableThreads=true \
-              -p:BaseIntermediateOutputPath=obj/threaded/ -p:BaseOutputPath=bin/threaded/ \
+              -p:BaseIntermediateOutputPath=obj/threaded/ -p:IntermediateOutputPath=obj/threaded/Release/ \
+              -p:BaseOutputPath=bin/threaded/ -p:OutputPath=bin/threaded/Release/ \
               -p:WasmAppDir="$RUNNER_TEMP/threaded-webgpu" > /tmp/webgpu-threaded.log 2>&1 &
             pid_threaded=$!
             s1=0; s2=0
@@ -2260,16 +2265,16 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Orthogonal coverage across Debug, Release, NativeAOT, arm64, x64, single and double on the real emulator.
+        # Orthogonal coverage across smoke + showcase, Debug/Release/NativeAOT, arm64/x64, single and double.
         include:
           - precision: single
-            apk: {name: showcase-debug, app: showcase, configuration: Debug, rid: android-x64, aot: false, package: dev.twodog.showcase, marker: 2DOG_ANDROID_SHOWCASE_SMOKE_PASSED}
-          - precision: single
-            apk: {name: showcase-release, app: showcase, configuration: Release, rid: android-x64, aot: false, package: dev.twodog.showcase, marker: 2DOG_ANDROID_SHOWCASE_SMOKE_PASSED}
+            apk: {name: smoke-debug, app: smoke, configuration: Debug, rid: android-x64, aot: false, package: dev.twodog.smoke, marker: 2DOG_ANDROID_CSHARP_SMOKE_PASSED}
           - precision: single
             apk: {name: showcase-arm64, app: showcase, configuration: Release, rid: android-arm64, aot: false, package: dev.twodog.showcase, marker: 2DOG_ANDROID_SHOWCASE_SMOKE_PASSED}
+          - precision: single
+            apk: {name: showcase-nativeaot, app: showcase, configuration: Release, rid: android-x64, aot: true, package: dev.twodog.showcase, marker: 2DOG_ANDROID_SHOWCASE_SMOKE_PASSED}
           - precision: double
-            apk: {name: showcase-debug, app: showcase, configuration: Debug, rid: android-x64, aot: false, package: dev.twodog.showcase, marker: 2DOG_ANDROID_SHOWCASE_SMOKE_PASSED}
+            apk: {name: showcase-release, app: showcase, configuration: Release, rid: android-x64, aot: false, package: dev.twodog.showcase, marker: 2DOG_ANDROID_SHOWCASE_SMOKE_PASSED}
           - precision: double
             apk: {name: showcase-nativeaot, app: showcase, configuration: Release, rid: android-x64, aot: true, package: dev.twodog.showcase, marker: 2DOG_ANDROID_SHOWCASE_SMOKE_PASSED}
     env:
@@ -2445,14 +2450,15 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {app: smoke, bundle: dev.twodog.smoke, marker: 2DOG_IOS_CSHARP_SMOKE_PASSED}
-          - {app: maui, bundle: com.companyname.showcase.maui, marker: 2DOG_MAUI_SHOWCASE_SMOKE_PASSED}
+          - {app: smoke, bundle: dev.twodog.smoke, marker: 2DOG_IOS_CSHARP_SMOKE_PASSED, extra_workloads: ''}
+          - {app: maui, bundle: com.companyname.showcase.maui, marker: 2DOG_MAUI_SHOWCASE_SMOKE_PASSED, extra_workloads: maui-ios}
     uses: ./.github/workflows/ios-smoke.yml
     with:
       app: ${{ matrix.app }}
       bundle: ${{ matrix.bundle }}
       marker: ${{ matrix.marker }}
       line: ${{ needs.check-natives.outputs.line }}
+      extra-workloads: ${{ matrix.extra_workloads }}
 
   # Run after staging alongside test-feed upload.
   ios-release:

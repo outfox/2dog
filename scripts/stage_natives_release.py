@@ -74,12 +74,21 @@ def stage(assets, root, precision, identity=None):
                      or metadata["tag"] != f"godot-{identity}" + ("-double" if precision == "double" else "")):
         raise ValueError("Native release identity or precision does not match this build")
     workers = min(8, os.cpu_count() or 4)
+    # Group extractions by destination so archives sharing overlapping paths (e.g. webgpu/<rid>/ across desktop
+    # release/debug/editor archives) extract serially while disjoint destinations run in parallel.
+    by_destination = {}
+    for name, destination, _ in manifest:
+        by_destination.setdefault(destination.resolve(), []).append((name, destination))
+
+    def _extract_group(items):
+        for name, destination in items:
+            _extract_archive(assets, name, destination)
+
     with ThreadPoolExecutor(max_workers=workers) as pool:
         for future in [pool.submit(_verify_archive, assets, metadata, precision, name, destination, expected)
                        for name, destination, expected in manifest]:
             future.result()
-        for future in [pool.submit(_extract_archive, assets, name, destination)
-                       for name, destination, _ in manifest]:
+        for future in [pool.submit(_extract_group, items) for items in by_destination.values()]:
             future.result()
     (bin_dir / editor).chmod(0o755)
     if metadata:

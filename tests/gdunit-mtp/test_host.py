@@ -42,15 +42,14 @@ class GdUnitHostTests(unittest.TestCase):
         cls.environment = {**os.environ, "TwoDogPrecision": PRECISION}
         for host in ("pure", "mixed"):
             project = (HERE / host / f"gdunit.{host}.csproj").resolve()
-            if project in PREBUILT_HOSTS:
-                continue
-            result = subprocess.run(
-                ["dotnet", "build", str(project), "-c", CONFIGURATION],
-                cwd=HERE, env=cls.environment, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                encoding="utf-8", errors="replace", timeout=180,
-            )
-            if result.returncode:
-                raise AssertionError(result.stdout)
+            if project not in PREBUILT_HOSTS:
+                result = subprocess.run(
+                    ["dotnet", "build", str(project), "-c", CONFIGURATION],
+                    cwd=HERE, env=cls.environment, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                    encoding="utf-8", errors="replace", timeout=180,
+                )
+                if result.returncode:
+                    raise AssertionError(result.stdout)
         cls.artifacts = HERE / "bin" / "contracts" / f"{CONFIGURATION}-{PRECISION}-{uuid.uuid4().hex[:12]}"
         cls.artifacts.mkdir(parents=True)
         print(f"gdUnit contract artifacts: {cls.artifacts}", flush=True)

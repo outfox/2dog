@@ -16,23 +16,25 @@ PRECISION = os.environ.get("TwoDogPrecision", "single") or "single"
 PREBUILT_HOSTS = set()
 
 
+def build_project(project, configuration=CONFIGURATION, precision=PRECISION, cwd=HERE):
+    environment = {**os.environ, "TwoDogPrecision": precision}
+    result = subprocess.run(["dotnet", "build", str(project), "-c", configuration],
+                            cwd=cwd, env=environment, text=True, stdout=subprocess.PIPE,
+                            stderr=subprocess.STDOUT, encoding="utf-8", errors="replace", timeout=180)
+    if result.returncode:
+        raise AssertionError(f"Build failed for {project}:\n{result.stdout}")
+    return Path(project).resolve()
+
+
 def prebuild_projects(projects):
-    environment = {**os.environ, "TwoDogPrecision": PRECISION}
-    def build_one(project):
-        result = subprocess.run(["dotnet", "build", str(project), "-c", CONFIGURATION],
-                                cwd=HERE, env=environment, text=True, stdout=subprocess.PIPE,
-                                stderr=subprocess.STDOUT, encoding="utf-8", errors="replace", timeout=180)
-        if result.returncode:
-            raise AssertionError(f"Build failed for {project}:\n{result.stdout}")
-        return Path(project).resolve()
     with ThreadPoolExecutor(max_workers=len(projects)) as pool:
-        for path in pool.map(build_one, projects):
+        for path in pool.map(build_project, projects):
             PREBUILT_HOSTS.add(path)
 
 
 class ManagedMtpContracts(unittest.TestCase):
     HOST = ""
-    CANCELLATION_ARGUMENTS = ("--timeout", "4s")
+    CANCELLATION_ARGUMENTS = ("--timeout", "10s")
 
     @classmethod
     def setUpClass(cls):
@@ -41,11 +43,7 @@ class ManagedMtpContracts(unittest.TestCase):
         cls.output.mkdir(parents=True)
         project = (HERE / cls.HOST / f"mtp.{cls.HOST}.csproj").resolve()
         if project not in PREBUILT_HOSTS:
-            result = subprocess.run(["dotnet", "build", str(project), "-c", CONFIGURATION],
-                                    cwd=HERE, env=cls.environment, text=True, stdout=subprocess.PIPE,
-                                    stderr=subprocess.STDOUT, encoding="utf-8", errors="replace", timeout=180)
-            if result.returncode:
-                raise AssertionError(result.stdout)
+            build_project(project, CONFIGURATION, PRECISION, HERE)
         binary = HERE / cls.HOST / "bin"
         if PRECISION == "double":
             binary /= "double"

@@ -26,12 +26,12 @@ class WindowsSymbolTests(unittest.TestCase):
             self.assertEqual(["gh", "release", "download"], args[:3])
             shutil.copyfile(self.root / args[3], Path(args[-1]) / symbols.ARCHIVE)
 
-        expected = []
-        summaries = []
+        expected = set()
+        summaries = {}
         for precision, suffix in (("single", ""), ("double", ".double")):
             guid = uuid.uuid4()
-            summaries.append(f"  Age: 1\n  GUID: {{{guid}}}\n")
-            expected.append(f"libgodot-debug.pdb/{guid.hex.upper()}1")
+            summaries[precision] = f"  Age: 1\n  GUID: {{{guid}}}\n"
+            expected.add(f"libgodot-debug.pdb/{guid.hex.upper()}1")
             native = self.root / f"godot-{precision}"
             with zipfile.ZipFile(native, "w") as archive:
                 archive.writestr(symbols.PDB, precision)
@@ -40,13 +40,22 @@ class WindowsSymbolTests(unittest.TestCase):
             with zipfile.ZipFile(self.root / f"2dog.win-x64.debug{suffix}.1.2.3.nupkg", "w") as package:
                 package.writestr(symbols.DLL, b"RSDS" + guid.bytes_le + b"\x01\0\0\0libgodot-debug.pdb\0")
 
+        swapped = {"single": summaries["double"], "double": summaries["single"]}
+
+        def dump_summary(args, **kwargs):
+            return summaries[Path(args[-1]).read_text()]
+
+        def dump_swapped(args, **kwargs):
+            return swapped[Path(args[-1]).read_text()]
+
         with patch.object(subprocess, "run", side_effect=download), patch.object(
-                subprocess, "check_output", side_effect=summaries) as dump, patch.object(symbols, "publish") as publish:
+                subprocess, "check_output", side_effect=dump_summary) as dump, patch.object(symbols, "publish") as publish:
             symbols.publish_symbols(self.root, "outfox/2dog", "commit", "llvm-pdbutil")
-            self.assertEqual(expected, [call.args[2] for call in publish.call_args_list])
-            dump.side_effect = reversed(summaries)
+            self.assertEqual(expected, {call.args[2] for call in publish.call_args_list})
+            dump.side_effect = dump_swapped
             with self.assertRaisesRegex(ValueError, "does not match"):
                 symbols.publish_symbols(self.root, "outfox/2dog", "commit", "llvm-pdbutil")
+            dump.side_effect = dump_summary
             (self.root / "godot-single").write_bytes(b"changed")
             with self.assertRaisesRegex(ValueError, "checksum mismatch"):
                 symbols.publish_symbols(self.root, "outfox/2dog", "commit", "llvm-pdbutil")

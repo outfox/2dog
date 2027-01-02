@@ -134,6 +134,14 @@ class BuildIosApp(unittest.TestCase):
             self.assertIn("-p:TwoDogMauiAndroid=false", command)
             self.assertEqual("showcase", inspected.call_args.args[3])
 
+    def test_no_llvm_disables_mtouch_llvm_optimizer(self):
+        with tempfile.TemporaryDirectory() as directory:
+            run, _ = self.build(Path(directory), "iossimulator-arm64", "Release", no_llvm=True)
+            self.assertIn("-p:MtouchUseLlvm=false", run.call_args.args[0])
+        with tempfile.TemporaryDirectory() as directory:
+            run, _ = self.build(Path(directory), "iossimulator-arm64", "Release")
+            self.assertNotIn("-p:MtouchUseLlvm=false", run.call_args.args[0])
+
     def test_private_feed_packs_both_slices_and_the_host_glue(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

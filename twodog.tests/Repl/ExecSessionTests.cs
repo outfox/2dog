@@ -322,14 +322,14 @@ public class ExecSessionTests
             live.Run(async token =>
             {
                 // ToSignal ignores the token: the request reports a timeout instead of waiting for the timer.
-                const string ignoring = "await tree.ToSignal(tree.CreateTimer(1.2), SceneTreeTimer.SignalName.Timeout); \"late\"";
+                const string ignoring = "await tree.ToSignal(tree.CreateTimer(2.5), SceneTreeTimer.SignalName.Timeout); \"late\"";
                 // A warm session compiles quickly, so the timeout lands while ToSignal waits.
                 Assert.Equal("1", await Value(live.Pipe, "1", "u", token));
                 var watch = Stopwatch.StartNew();
                 var (timedOut, events) = await Request(live.Pipe, Exec(ignoring, "u", timeout: 0.35), token);
                 Assert.Equal(Cli.ReplStatus.Timeout, timedOut.Status);
                 Assert.Contains("does not observe cancellation", Assert.Single(Results(events)).Text);
-                Assert.True(watch.Elapsed < TimeSpan.FromSeconds(2), watch.Elapsed.ToString());
+                Assert.True(watch.Elapsed < TimeSpan.FromSeconds(1.5), watch.Elapsed.ToString());
                 Assert.True(Assert.Single(await Sessions(live.Pipe, token)).Busy);
                 // A later request waits behind it and says so.
                 var (queued, queuedEvents) = await Request(live.Pipe, Exec("1", "u", timeout: 0.15), token);
@@ -337,16 +337,16 @@ public class ExecSessionTests
                 Assert.Contains("still running in this session", Assert.Single(Results(queuedEvents)).Text);
 
                 // Closing gives up on the work after the grace period; meanwhile the name is reserved.
-                ReplExecHost.CancelGrace = TimeSpan.FromMilliseconds(350);
+                ReplExecHost.CancelGrace = TimeSpan.FromMilliseconds(500);
                 var closing = Request(live.Pipe, new(Cli.ReplOps.Close, "u"), token);
-                await Task.Delay(80, token);
+                await Task.Delay(200, token);
                 Assert.Contains("is closing", (await Assert.ThrowsAsync<ToolException>(() => Request(live.Pipe, Exec("1", "u"), token))).Message);
                 var (closed, _) = await closing;
                 Assert.Contains("still running", closed.Text);
                 Assert.Equal("2", await Value(live.Pipe, "2", "u", token));
                 await Request(live.Pipe, new(Cli.ReplOps.Close, "u"), token);
                 // The abandoned work ends with its timer; its session is then released.
-                await Task.Delay(1200, token);
+                await Task.Delay(2500, token);
             });
         }
         finally { ReplExecHost.CancelGrace = grace; }

@@ -85,9 +85,12 @@ class BindingPackages(unittest.TestCase):
 
     @classmethod
     def tearDownClass(cls):
-        # Release any warm MSBuild nodes holding DLLs inside the temporary package cache before cleanup.
-        subprocess.run(["dotnet", "build-server", "shutdown"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        cls.temp.cleanup()
+        try:
+            cls.temp.cleanup()
+        except PermissionError:
+            # Only shut down warm MSBuild nodes if Windows still holds a DLL lock inside the temp feed.
+            subprocess.run(["dotnet", "build-server", "shutdown"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            cls.temp.cleanup()
 
     def setUp(self):
         self.dir = self.root / self._testMethodName

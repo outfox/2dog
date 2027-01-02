@@ -116,14 +116,17 @@ internal static class SolutionOps
             .Cast<string>()
             .ToList() ?? [];
         var existingPaths = root.Descendants("Project")
-            .Select(e => ((string?)e.Attribute("Path"))?.Replace('\\', '/'))
-            .Where(p => p is not null)
+            .Select(e => (string?)e.Attribute("Path"))
+            .Where(p => !string.IsNullOrWhiteSpace(p))
+            .Select(p => Path.GetRelativePath(solutionDir, Path.GetFullPath(p!, solutionDir)).Replace('\\', '/'))
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
 
         var additions = new System.Text.StringBuilder();
         foreach (var project in projectPaths)
         {
             var fullPath = Path.GetFullPath(project, solutionDir);
+            if (!File.Exists(fullPath))
+                throw new ToolException($"Project file not found: {project}");
             var relPath = Path.GetRelativePath(solutionDir, fullPath).Replace('\\', '/');
             if (!existingPaths.Add(relPath)) continue;
 
@@ -149,80 +152,77 @@ internal static class SolutionOps
             {
                 additions.Append($"  <Project Path=\"{escapedPath}\">{newLine}");
                 foreach (var (sol, proj) in mappings)
-                    additions.Append($"    <BuildType Solution=\"{sol}|*\" Project=\"{proj}\" />{newLine}");
+                {
+                    var escapedSol = System.Security.SecurityElement.Escape(sol)!;
+                    var escapedProj = System.Security.SecurityElement.Escape(proj)!;
+                    additions.Append($"    <BuildType Solution=\"{escapedSol}|*\" Project=\"{escapedProj}\" />{newLine}");
+                }
                 additions.Append($"  </Project>{newLine}");
             }
         }
 
         if (additions.Length == 0) return;
         var closeIndex = text.LastIndexOf("</Solution>", StringComparison.OrdinalIgnoreCase);
-        if (closeIndex < 0) throw new ToolException($"Invalid solution file: {solutionPath}");
-        File.WriteAllText(solutionPath, text[..closeIndex] + additions + text[closeIndex..]);
+        if (closeIndex >= 0)
+        {
+            File.WriteAllText(solutionPath, text[..closeIndex] + additions + text[closeIndex..]);
+            return;
+        }
+        var emptyMatch = Regex.Match(text, @"<Solution\b[^>]*?/>", RegexOptions.IgnoreCase);
+        if (!emptyMatch.Success) throw new ToolException($"Invalid solution file: {solutionPath}");
+        var openTag = emptyMatch.Value[..^2].TrimEnd() + ">";
+        var expanded = $"{openTag}{newLine}{additions}</Solution>";
+        File.WriteAllText(solutionPath, text[..emptyMatch.Index] + expanded + text[(emptyMatch.Index + emptyMatch.Length)..]);
     }
 
     private static List<string> ReadProjectConfigurations(string csprojPath)
     {
-        if (!File.Exists(csprojPath)) return ["Debug", "Release"];
         var content = File.ReadAllText(csprojPath);
-        List<string> defaults = ["Debug", "Release"];
-        List<string> result;
-        var match = Regex.Match(content, "<Configurations>(?<c>[^<]*)</Configurations>");
-        if (!match.Success)
-        {
-            result = new List<string>(defaults);
-        }
-        else
-        {
-            var raw = match.Groups["c"].Value;
-            var tokens = raw.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-            var inherits = tokens.Any(t => t.Contains("$(", StringComparison.Ordinal));
-            result = inherits ? new List<string>(defaults) : new List<string>();
-            foreach (var token in tokens)
-            {
-                if (token.Contains("$(", StringComparison.Ordinal)) continue;
-                if (!result.Contains(token, StringComparer.OrdinalIgnoreCase)) result.Add(token);
-            }
-            if (result.Count == 0) result = new List<string>(defaults);
-        }
+        var isGodotSdk = Regex.IsMatch(content, "<Project\\b[^>]*\\bSdk\\s*=\\s*\"Godot\\.NET\\.Sdk", RegexOptions.IgnoreCase);
+        List<string> defaults = isGodotSdk
+            ? ["Debug", "Release", "ExportDebug", "ExportRelease"]
+            : ["Debug", "Release"];
+        var result = new List<string>(defaults);
 
-        // Match MSBuild's configuration discovery: conditions comparing $(Configuration) introduce that configuration.
-        foreach (Match cond in Regex.Matches(content, "'\\$\\(Configuration\\)'\\s*==\\s*'(?<cfg>[^'$]+)'", RegexOptions.IgnoreCase))
+        // Apply nearest Directory.Build.props (if imported) before the project file itself.
+        var sources = new List<string>();
+        if (!Regex.IsMatch(content, "<ImportDirectoryBuildProps>\\s*false\\s*</ImportDirectoryBuildProps>", RegexOptions.IgnoreCase))
         {
-            var cfg = cond.Groups["cfg"].Value.Trim();
-            if (cfg.Length > 0 && !result.Contains(cfg, StringComparer.OrdinalIgnoreCase)) result.Add(cfg);
+            for (var dir = Path.GetDirectoryName(csprojPath); !string.IsNullOrEmpty(dir); dir = Path.GetDirectoryName(dir))
+            {
+                var props = Path.Combine(dir, "Directory.Build.props");
+                if (File.Exists(props))
+                {
+                    sources.Add(File.ReadAllText(props));
+                    break;
+                }
+            }
+        }
+        sources.Add(content);
+
+        foreach (var xml in sources)
+        {
+            var match = Regex.Match(xml, "<Configurations>(?<c>[^<]*)</Configurations>");
+            if (match.Success)
+            {
+                var tokens = match.Groups["c"].Value.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+                var inherits = tokens.Any(t => t.Contains("$(", StringComparison.Ordinal));
+                var next = inherits ? new List<string>(result) : new List<string>();
+                foreach (var token in tokens)
+                {
+                    if (token.Contains("$(", StringComparison.Ordinal)) continue;
+                    if (!next.Contains(token, StringComparer.OrdinalIgnoreCase)) next.Add(token);
+                }
+                if (next.Count > 0) result = next;
+            }
+            // Match MSBuild's configuration discovery: conditions comparing $(Configuration) introduce that configuration.
+            foreach (Match cond in Regex.Matches(xml, "'\\$\\(Configuration\\)'\\s*==\\s*'(?<cfg>[^'$]+)'", RegexOptions.IgnoreCase))
+            {
+                var cfg = cond.Groups["cfg"].Value.Trim();
+                if (cfg.Length > 0 && !result.Contains(cfg, StringComparer.OrdinalIgnoreCase)) result.Add(cfg);
+            }
         }
         return result;
-    }
-
-    /// <summary>
-    /// `dotnet sln add` maps solution build types a project lacks onto its first one, so Godot's ExportRelease
-    /// builds new hosts and tests in Debug. Point it at Release for the given projects when they have one.
-    /// </summary>
-    internal static void MapExportReleaseToRelease(string solutionPath, IEnumerable<string> projectPaths)
-    {
-        var text = File.ReadAllText(solutionPath);
-        var updated = text;
-        var solutionDir = Path.GetDirectoryName(Path.GetFullPath(solutionPath))!;
-        foreach (var project in projectPaths)
-        {
-            var fullPath = Path.GetFullPath(project, solutionDir);
-            if (!HasReleaseConfiguration(fullPath)) continue;
-            var path = SlnxPathPattern(Path.GetRelativePath(solutionDir, fullPath));
-            updated = Regex.Replace(updated, $"(<Project Path=\"{path}\"\\s*>(?:(?!</Project>).)*?" +
-                "<BuildType\\s+Solution=\"ExportRelease\\|\\*\"\\s+Project=\")Debug\"",
-                "$1Release\"", RegexOptions.IgnoreCase | RegexOptions.Singleline);
-        }
-        if (updated != text) File.WriteAllText(solutionPath, updated);
-    }
-
-    // SDK projects have Debug and Release unless <Configurations> says otherwise; an MSBuild expression such as
-    // $(Configurations) may keep them, so it counts as having Release.
-    private static bool HasReleaseConfiguration(string csprojPath)
-    {
-        if (!File.Exists(csprojPath)) return false;
-        var match = Regex.Match(File.ReadAllText(csprojPath), "<Configurations>(?<c>[^<]*)</Configurations>");
-        return !match.Success || match.Groups["c"].Value.Split(';')
-            .Any(c => c.Trim() == "Release" || c.Contains("$(", StringComparison.Ordinal));
     }
 
     /// <summary>Whether the solution already references the given project file name.</summary>

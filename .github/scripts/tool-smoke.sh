@@ -79,6 +79,8 @@ test -f TemplateGame/TemplateGame.2dog/.gdignore
 test -f TemplateGame/.vscode/launch.json
 test -f TemplateGame/.editorconfig
 grep -q "$version" TemplateGame/Directory.Build.props
+cp "$work/nuget.config" TemplateGame/nuget.config
+dotnet build TemplateGame/TemplateGame.slnx -c Debug
 dotnet new uninstall 2dog.templates --debug:custom-hive "$hive"
 echo "::endgroup::"
 
@@ -117,6 +119,8 @@ test_hosts() {
 }
 dotnet build SmokeGame/SmokeGame.slnx -c Debug -p:MSBuildEnableWorkloadResolver=false
 test_hosts -c Debug
+dotnet build SmokeGame/SmokeGame.slnx -c Editor -p:MSBuildEnableWorkloadResolver=false
+test_hosts -c Editor
 dotnet build SmokeGame/SmokeGame.slnx -c Release -p:MSBuildEnableWorkloadResolver=false
 test_hosts -c Release
 echo "::endgroup::"

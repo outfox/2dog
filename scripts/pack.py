@@ -48,17 +48,24 @@ def run_tier(tasks, job_limit):
             raise SystemExit(code)
         return
 
-    per_task = max(1, job_limit // len(tasks)) if job_limit is not None else None
+    workers = min(len(tasks), job_limit) if job_limit is not None else len(tasks)
+    per_task = max(1, job_limit // workers) if job_limit is not None else None
     print(f"==> Packing in parallel: {', '.join(label for label, _ in tasks)}", flush=True)
     failures = []
-    with ThreadPoolExecutor(max_workers=len(tasks)) as pool:
+    in_ci = os.environ.get("GITHUB_ACTIONS") == "true"
+    with ThreadPoolExecutor(max_workers=workers) as pool:
         futures = {pool.submit(run_step, label, args, per_task): label for label, args in tasks}
         for future in as_completed(futures):
             label, code, output = future.result()
             if code != 0:
                 failures.append((label, code, output))
+            elif in_ci:
+                print(f"::group::{label}\n{output}::endgroup::", flush=True)
             else:
                 print(f"  ok: {label}", flush=True)
+                for line in output.splitlines():
+                    if ": warning " in line.lower():
+                        print(f"    {line}", flush=True)
     if failures:
         for label, code, output in failures:
             print(f"\n--- FAILED: {label} (exit {code}) ---\n{output}", file=sys.stderr, flush=True)
