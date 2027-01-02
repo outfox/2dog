@@ -8,6 +8,10 @@
              SDK need it to publish (NETSDK1102 otherwise). -->
         <SelfContained Condition="'$(SelfContained)' == ''">true</SelfContained>
     </PropertyGroup>
+    <!-- WasmAppHost needs a host in the net10.0 runtimeconfig for dotnet run. -->
+    <ItemGroup Condition="'$(RuntimeIdentifier)' == 'browser-wasm' And '$(TargetFramework)' == 'net10.0' And '$(UsingMicrosoftNETSdkBlazorWebAssembly)' != 'true'">
+        <HostConfig Include="browser" Host="browser" Condition="'@(HostConfig)' == ''" />
+    </ItemGroup>
     <!-- Plain-shell hosts on the WebAssembly SDK: the Godot shell loads fixed file names, and the finished bundle is
          precompressed by TwoDogWebPrecompressBundle. Blazor fingerprints and compresses itself. -->
     <PropertyGroup Condition="'$(RuntimeIdentifier)' == 'browser-wasm' And '$(UsingMicrosoftNETSdkWebAssembly)' == 'true' And '$(UsingMicrosoftNETSdkBlazorWebAssembly)' != 'true'">

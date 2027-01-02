@@ -16,9 +16,10 @@ bundle.
 
 ## Requirements
 
-- .NET SDK 10.0+ with the `wasm-tools` workload (`dotnet workload install wasm-tools`)
+- .NET SDK 10.0+ with `dotnet workload install wasm-tools`. If you use SDK 11
+  to build a `net10.0` host, run `dotnet workload install wasm-tools-net10` instead.
 - A browser host targeting `net10.0` for Godot 4.7, or `net10.0` or `net11.0`
-  for Godot 4.8. On .NET 11, use `Microsoft.NET.Sdk.WebAssembly` for a
+  for Godot 4.8. When targeting `net11.0`, use `Microsoft.NET.Sdk.WebAssembly` for a
   standalone host or `Microsoft.NET.Sdk.BlazorWebAssembly` for a Blazor client.
 - Set `OutputType=Exe`, `RuntimeIdentifier=browser-wasm`, and `GodotProjectDir`
   in the host project, and reference `2dog` and `2dog.browser-wasm`.

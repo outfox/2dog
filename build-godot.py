@@ -687,6 +687,9 @@ def build_libgodot(args, platform_config: PlatformConfig):
         ]
         if args.cache_path:
             cmd.append(f"cache_path={args.cache_path}")
+        if platform_config.godot_platform == Platform.LINUX.value:
+            # Keep libgodot's static C++ locale facets separate from the host's libstdc++ (2dog#132).
+            cmd.append("linkflags=-Wl,--exclude-libs,libstdc++.a")
         if clang:
             cmd.extend(["use_mingw=no", "use_llvm=yes"])
             if target == "template_release":

@@ -1399,6 +1399,27 @@ jobs:
             dotnet run --project tests/webgpu-smoke -c Release --no-build -- webgpu mobile --contract-rejections
           fi
 
+      - name: Verify Linux libgodot and start Vulkan Forward+ on .NET 11
+        if: runner.os == 'Linux' && env.TwoDogPrecision == 'double'
+        shell: bash
+        run: |
+          dotnet build tests/webgpu-smoke -c Release -p:TwoDogDemoFramework=net11.0
+          out=tests/webgpu-smoke/bin/double/Release/net11.0
+          readelf -dW "$out/libgodot-release.so" > "$RUNNER_TEMP/libgodot.dynamic"
+          if grep -E 'NEEDED.*libstdc\+\+\.so' "$RUNNER_TEMP/libgodot.dynamic"; then
+            echo "::error::libgodot must link libstdc++ statically."
+            exit 1
+          fi
+          nm -D --defined-only -C "$out/libgodot-release.so" > "$RUNNER_TEMP/libgodot.symbols"
+          if grep -E 'std::(num_get<char,.*>|numpunct<char>)::id' "$RUNNER_TEMP/libgodot.symbols"; then
+            echo "::error::libgodot exports C++ locale IDs that can collide with the host's libstdc++."
+            exit 1
+          fi
+          # The dotnet launcher loads libstdc++ globally and masks #132. Run the apphost directly.
+          xvfb-run -a "$out/NativeWebGpuSmoke" vulkan forward_plus --startup-only |& tee vulkan-smoke.log
+          grep -F 'NATIVE_RENDERER_STARTUP_PASSED' vulkan-smoke.log
+          grep -E 'Vulkan .* - Forward\+ - Using Device' vulkan-smoke.log
+
       - name: Preserve WebGPU desktop diagnostics
         if: failure()
         uses: actions/upload-artifact@v7
@@ -1407,6 +1428,7 @@ jobs:
           name: webgpu-desktop-${{ needs.check-natives.outputs.line }}-${{ matrix.name }}-${{ matrix.precision }}
           path: |
             webgpu-smoke.log
+            vulkan-smoke.log
             ~/Library/Logs/DiagnosticReports/*NativeWebGpu*.ips
           if-no-files-found: ignore
           retention-days: 7
