@@ -159,7 +159,7 @@ class ShaderBakeTests(unittest.TestCase):
                 self.assertEqual(0, publish().returncode)
                 self.assertEqual(count, len(imports.read_text().splitlines()))
                 self.assertEqual(expected * (count + 1), log.read_text().splitlines())
-            for mode, error in [("drop", "Final pack"), ("skip", "Required shader bake"),
+            for mode, error in [("drop", "Final pack"), ("drop-archive", "Final pack"), ("skip", "Required shader bake"),
                                 ("wrong", "No forward_plus-webgpu"), ("fail", "Shader bake"),
                                 ("compile", "compiler failure 42"), ("unconfirmed", "did not report completion")]:
                 (game / f"{mode}.glsl").touch()
@@ -196,9 +196,9 @@ class ShaderBakeTests(unittest.TestCase):
             self.assertFalse(pack.exists())
 
             # Call the helper directly. MSBuild's OnError would otherwise mask stale outputs.
-            def bake(selection, failure="", preset_driver="vulkan"):
+            def bake(selection, failure="", preset_driver="vulkan", preset="Windows Desktop"):
                 return subprocess.run(
-                    ["dotnet", str(helper), "--editor", str(editor), "--export-pack", "Windows Desktop",
+                    ["dotnet", str(helper), "--editor", str(editor), "--export-pack", preset,
                      "--output", str(pack), "--bake-shaders", selection, str(game)],
                     cwd=root, capture_output=True, text=True, timeout=60,
                     env=dict(os.environ, BAKE_FAILURE=failure, PRESET_DRIVER=preset_driver))
@@ -214,17 +214,33 @@ class ShaderBakeTests(unittest.TestCase):
             result = bake("mobile", "wrong", "webgpu")
             self.assertNotEqual(0, result.returncode)
             self.assertFalse(pack.exists())
-            if os.name == "nt":
-                for selection, expected_device in [("forward_plus", "preset:project"),
-                                                   ("forward_plus:d3d12", "d3d12:d3d12")]:
-                    result = bake(selection, preset_driver="d3d12")
-                    self.assertEqual(0, result.returncode, result.stdout + result.stderr)
-                    self.assertEqual(f"forward_plus:{expected_device}", devices.read_text().splitlines()[-1])
-                    self.assertIn(b"scene.d3d12.cache", pack.read_bytes())
-            else:
-                result = bake("forward_plus:d3d12")
-                self.assertNotEqual(0, result.returncode)
-                self.assertIn("requires a Windows build host", result.stderr)
+            with (game / "export_presets.cfg").open("a") as presets:
+                presets.write('[preset.2]\nname="Apple"\nplatform="macOS"\n')
+            for preset, driver, supported, host_name in [
+                ("Windows Desktop", "d3d12", os.name == "nt", "Windows"),
+                ("Apple", "metal", sys.platform == "darwin", "macOS"),
+            ]:
+                with self.subTest(driver=driver):
+                    explicit = f"forward_plus:{driver}"
+                    if supported:
+                        device = "project" if driver == "d3d12" else "metal"
+                        for selection, expected in [("forward_plus", f"preset:{device}"), (explicit, f"{driver}:{driver}")]:
+                            result = bake(selection, preset_driver=driver, preset=preset)
+                            self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+                            self.assertEqual(f"forward_plus:{expected}", devices.read_text().splitlines()[-1])
+                            self.assertIn(f"scene.{driver}.cache".encode(), pack.read_bytes())
+                    else:
+                        result = bake(explicit, preset=preset)
+                        self.assertNotEqual(0, result.returncode)
+                        self.assertIn(f"requires a {host_name} build host", result.stderr)
+                        self.assertFalse(pack.exists())
+
+                    # The editor reports the expected driver but writes a Vulkan-only archive.
+                    result = bake(explicit if supported else "forward_plus", "wrong", driver, preset)
+                    self.assertNotEqual(0, result.returncode)
+                    self.assertIn("shader caches in the export", result.stderr)
+                    self.assertNotEqual("pack", log.read_text().splitlines()[-1])
+                    self.assertFalse(pack.exists())
 
     def test_bake_list_is_validated_and_tracked(self):
         with tempfile.TemporaryDirectory() as scratch:

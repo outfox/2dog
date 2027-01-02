@@ -51,8 +51,8 @@ run_tests() {
 
 case "${RUNNER_OS:-}" in
   Windows)
-    mkdir -p "$dumps"
-    run_tests --diag "$dumps/vstest.log" \
+    # --diag resolves once for the solution, so parallel test projects overwrite each other's logs.
+    run_tests -p:VSTestDiag="TestResults/watchdog-$config/vstest.log" \
       --blame-crash --blame-crash-dump-type full \
       --blame-hang-timeout "${limit}s" --blame-hang-dump-type full > >(tee "$output") 2>&1 & ;;
   macOS)

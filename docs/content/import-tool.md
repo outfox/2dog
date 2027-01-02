@@ -96,9 +96,15 @@ your resources. The .NET publish already includes your compiled game,
 bindings, engine and runtime. The helper skips Godot's own .NET publish.
 
 Desktop builds keep the pack and the preset's GDExtension libraries under
-`$(IntermediateOutputPath)twodog-pack/`. Each folder publish copies them
-beside the executable, even when it reuses a previous export. This keeps
-Release and Debug packs separate when they share a publish folder.
+`$(IntermediateOutputPath)twodog-pack/`. This keeps Release and Debug packs
+separate when they share a publish folder.
+
+With the default `TwoDogEmbedPack=false`, each folder publish copies the
+pack and libraries beside the executable, even when it reuses a previous
+export. With [`TwoDogEmbedPack=true`](/configuration#pack-inside-the-app),
+2dog puts the pack inside the executable on Windows and Linux or in
+`Contents/Resources` inside the macOS app bundle.
+
 Web packs include their GDExtension side modules.
 
 ### Update content after release

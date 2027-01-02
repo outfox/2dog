@@ -46,6 +46,7 @@ if (failure == "merge") return 1;
 var entries = new SortedSet<string>(StringComparer.Ordinal);
 foreach (var file in Directory.GetFiles(directory, "*.zip"))
 {
+    if (failure == "drop-archive" && Path.GetFileName(file) == "forward_plus-webgpu.zip") continue;
     using var archive = ZipFile.OpenRead(file);
     foreach (var entry in archive.Entries)
         if (failure != "drop" || !entry.FullName.EndsWith("cloud.webgpu.cache")) entries.Add(entry.FullName);
