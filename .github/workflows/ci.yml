@@ -367,6 +367,7 @@ jobs:
           name: godot-web-${{ matrix.precision }}
           path: |
             godot/bin/${{ env.TWODOG_BUILD_SUBDIR }}web/template_release/libgodot/js_library/
+            godot/bin/${{ env.TWODOG_BUILD_SUBDIR }}web/template_release/shell/godot.js
             packages/2dog.browser-wasm*.nupkg
           if-no-files-found: error
           compression-level: 0

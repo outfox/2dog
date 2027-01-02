@@ -60,7 +60,8 @@ def run_tier(tasks, job_limit):
             if code != 0:
                 failures.append((label, code, output))
             elif in_ci:
-                print(f"::group::{label}\n{output}::endgroup::", flush=True)
+                body = output if not output or output.endswith("\n") else output + "\n"
+                print(f"::group::{label}\n{body}::endgroup::", flush=True)
             else:
                 print(f"  ok: {label}", flush=True)
                 for line in output.splitlines():

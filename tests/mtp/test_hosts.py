@@ -16,7 +16,9 @@ PRECISION = os.environ.get("TwoDogPrecision", "single") or "single"
 PREBUILT_HOSTS = set()
 
 
-def build_project(project, configuration=CONFIGURATION, precision=PRECISION, cwd=HERE):
+def build_project(project, configuration=None, precision=None, cwd=HERE):
+    configuration = CONFIGURATION if configuration is None else configuration
+    precision = PRECISION if precision is None else precision
     environment = {**os.environ, "TwoDogPrecision": precision}
     result = subprocess.run(["dotnet", "build", str(project), "-c", configuration],
                             cwd=cwd, env=environment, text=True, stdout=subprocess.PIPE,
