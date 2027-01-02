@@ -288,7 +288,7 @@ public sealed class LifecycleTests
     {
         HostGuard.SkipUnlessSupported();
         using var release = new SemaphoreSlim(0);
-        var timeout = TimeSpan.FromSeconds(5);
+        var timeout = TimeSpan.FromSeconds(1);
         var host = new EngineHost();
         var a = host.Start<HangingProgram>(new()
         { Tag = "lc-par-a", ProjectDir = TempProject, State = release, ShutdownTimeout = timeout });

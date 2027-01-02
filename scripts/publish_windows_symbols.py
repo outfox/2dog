@@ -1,4 +1,5 @@
 """Publish the Windows Debug PDBs for a validated release feed in SymSrv layout."""
+from concurrent.futures import ThreadPoolExecutor
 import json
 import os
 from pathlib import Path
@@ -60,20 +61,27 @@ def publish(repo, commit, tag, pdb, native):
     print(f"Verified Windows symbols: {tag}/{PDB}")
 
 
+def _publish_precision(feed, repo, commit, pdbutil, precision, suffix):
+    native = json.loads((feed / f"native-build-{precision}.json").read_text())
+    package, = feed.glob(f"2dog.win-x64.debug{suffix}.[0-9]*.nupkg")
+    with tempfile.TemporaryDirectory() as directory:
+        subprocess.run(["gh", "release", "download", native["tag"], "--repo", repo,
+                        "--pattern", ARCHIVE, "--dir", directory], check=True)
+        path = Path(directory) / ARCHIVE
+        if sha256(path) != native["assets"][ARCHIVE]:
+            raise ValueError(f"Windows symbol archive checksum mismatch for {native['tag']}")
+        with zipfile.ZipFile(path) as archive:
+            pdb = Path(archive.extract(PDB, directory))
+        tag = symbol_tag(pdb, package, pdbutil)
+        publish(repo, commit, tag, pdb, native)
+
+
 def publish_symbols(feed, repo, commit, pdbutil):
-    for precision, suffix in (("single", ""), ("double", ".double")):
-        native = json.loads((feed / f"native-build-{precision}.json").read_text())
-        package, = feed.glob(f"2dog.win-x64.debug{suffix}.[0-9]*.nupkg")
-        with tempfile.TemporaryDirectory() as directory:
-            subprocess.run(["gh", "release", "download", native["tag"], "--repo", repo,
-                            "--pattern", ARCHIVE, "--dir", directory], check=True)
-            path = Path(directory) / ARCHIVE
-            if sha256(path) != native["assets"][ARCHIVE]:
-                raise ValueError(f"Windows symbol archive checksum mismatch for {native['tag']}")
-            with zipfile.ZipFile(path) as archive:
-                pdb = Path(archive.extract(PDB, directory))
-            tag = symbol_tag(pdb, package, pdbutil)
-            publish(repo, commit, tag, pdb, native)
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        futures = [pool.submit(_publish_precision, feed, repo, commit, pdbutil, precision, suffix)
+                   for precision, suffix in (("single", ""), ("double", ".double"))]
+        for future in futures:
+            future.result()
 
 
 if __name__ == "__main__":

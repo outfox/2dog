@@ -61,7 +61,7 @@ jobs:
           enable-cache: false
 
       - name: Install iOS workloads
-        run: uv run poe install-workloads ios maui-ios
+        run: uv run poe install-workloads ios ${{ inputs.app == 'maui' && 'maui-ios' || '' }}
 
       - name: Download iOS inputs
         if: inputs.release-tag == ''
@@ -89,6 +89,7 @@ jobs:
         run: >-
           uv run poe build-ios-app --app '${{ inputs.app }}' --feed packages
           --configuration '${{ inputs.configuration }}' --output artifacts/ios-app
+          ${{ inputs.configuration == 'Release' && '--no-llvm' || '' }}
 
       # Preserve permissions, symlinks and bundle layout; artifact upload alone does not.
       - name: Archive Simulator app and inspection report

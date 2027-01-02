@@ -86,8 +86,8 @@ public class ProcessRunnerTests
                 "$start = New-Object System.Diagnostics.ProcessStartInfo; $start.FileName = 'ping.exe'; " +
                 "$start.Arguments = '-n 30 127.0.0.1'; $start.UseShellExecute = $false; $start.CreateNoWindow = $true; " +
                 "$child = [System.Diagnostics.Process]::Start($start); Write-Output ('child:' + $child.Id)"],
-                Path.GetTempPath(), TimeSpan.FromSeconds(3))
-            : new ProcessRequest("sh", ["-c", "sleep 30 & echo child:$!"], Path.GetTempPath(), TimeSpan.FromSeconds(3));
+                Path.GetTempPath(), TimeSpan.FromSeconds(1))
+            : new ProcessRequest("sh", ["-c", "sleep 30 & echo child:$!"], Path.GetTempPath(), TimeSpan.FromSeconds(1));
         var result = ProcessRunner.Default.Run(request, TestContext.Current.CancellationToken);
         try
         {

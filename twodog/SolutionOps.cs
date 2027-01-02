@@ -86,17 +86,112 @@ internal static class SolutionOps
 
     public static void AddProjects(string solutionPath, IEnumerable<string> projectPaths)
     {
-        // `dotnet sln add` is idempotent (already-present projects are reported
-        // and skipped) and handles both .sln and .slnx.
-        // Every project is listed: with references followed, the .NET 11 SDK fails on a project it already added itself.
         var projects = projectPaths.ToList();
-        // Callers plan against a .slnx that a migration may not have written yet, so they can list present projects.
-        var added = projects.Where(p => !ContainsProject(solutionPath, Path.GetFileName(p))).ToList();
+        if (projects.Count == 0) return;
+
+        // .slnx is a small XML file: edit it directly instead of spawning `dotnet sln add` on every scaffold.
+        if (solutionPath.EndsWith(".slnx", StringComparison.OrdinalIgnoreCase))
+        {
+            AddProjectsToSlnx(solutionPath, projects);
+            return;
+        }
+
+        // `dotnet sln add` is idempotent and handles classic .sln files.
+        // Every project is listed: with references followed, the .NET 11 SDK fails on a project it already added itself.
         var args = new List<string> { "sln", solutionPath, "add", "--include-references", "false" };
         args.AddRange(projects);
         Run(Path.GetDirectoryName(solutionPath)!, $"updating {Path.GetFileName(solutionPath)}", args.ToArray());
-        if (solutionPath.EndsWith(".slnx", StringComparison.OrdinalIgnoreCase))
-            MapExportReleaseToRelease(solutionPath, added);
+    }
+
+    private static void AddProjectsToSlnx(string solutionPath, List<string> projectPaths)
+    {
+        var text = File.ReadAllText(solutionPath);
+        var newLine = text.Contains("\r\n", StringComparison.Ordinal) ? "\r\n" : "\n";
+        var doc = System.Xml.Linq.XDocument.Parse(text, System.Xml.Linq.LoadOptions.PreserveWhitespace);
+        var root = doc.Root ?? throw new ToolException($"Invalid solution file: {solutionPath}");
+        var solutionDir = Path.GetDirectoryName(Path.GetFullPath(solutionPath))!;
+        var solutionBuildTypes = root.Element("Configurations")?.Elements("BuildType")
+            .Select(e => (string?)e.Attribute("Name"))
+            .Where(name => !string.IsNullOrWhiteSpace(name))
+            .Cast<string>()
+            .ToList() ?? [];
+        var existingPaths = root.Descendants("Project")
+            .Select(e => ((string?)e.Attribute("Path"))?.Replace('\\', '/'))
+            .Where(p => p is not null)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+        var additions = new System.Text.StringBuilder();
+        foreach (var project in projectPaths)
+        {
+            var fullPath = Path.GetFullPath(project, solutionDir);
+            var relPath = Path.GetRelativePath(solutionDir, fullPath).Replace('\\', '/');
+            if (!existingPaths.Add(relPath)) continue;
+
+            var escapedPath = System.Security.SecurityElement.Escape(relPath)!;
+            var projectConfigs = ReadProjectConfigurations(fullPath);
+            var defaultConfig = projectConfigs[0];
+            var mappings = new List<(string Solution, string Project)>();
+            foreach (var buildType in solutionBuildTypes)
+            {
+                if (projectConfigs.Contains(buildType, StringComparer.OrdinalIgnoreCase)) continue;
+                var target = string.Equals(buildType, "ExportRelease", StringComparison.OrdinalIgnoreCase)
+                             && projectConfigs.Contains("Release", StringComparer.OrdinalIgnoreCase)
+                    ? "Release"
+                    : defaultConfig;
+                mappings.Add((buildType, target));
+            }
+
+            if (mappings.Count == 0)
+            {
+                additions.Append($"  <Project Path=\"{escapedPath}\" />{newLine}");
+            }
+            else
+            {
+                additions.Append($"  <Project Path=\"{escapedPath}\">{newLine}");
+                foreach (var (sol, proj) in mappings)
+                    additions.Append($"    <BuildType Solution=\"{sol}|*\" Project=\"{proj}\" />{newLine}");
+                additions.Append($"  </Project>{newLine}");
+            }
+        }
+
+        if (additions.Length == 0) return;
+        var closeIndex = text.LastIndexOf("</Solution>", StringComparison.OrdinalIgnoreCase);
+        if (closeIndex < 0) throw new ToolException($"Invalid solution file: {solutionPath}");
+        File.WriteAllText(solutionPath, text[..closeIndex] + additions + text[closeIndex..]);
+    }
+
+    private static List<string> ReadProjectConfigurations(string csprojPath)
+    {
+        if (!File.Exists(csprojPath)) return ["Debug", "Release"];
+        var content = File.ReadAllText(csprojPath);
+        List<string> defaults = ["Debug", "Release"];
+        List<string> result;
+        var match = Regex.Match(content, "<Configurations>(?<c>[^<]*)</Configurations>");
+        if (!match.Success)
+        {
+            result = new List<string>(defaults);
+        }
+        else
+        {
+            var raw = match.Groups["c"].Value;
+            var tokens = raw.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+            var inherits = tokens.Any(t => t.Contains("$(", StringComparison.Ordinal));
+            result = inherits ? new List<string>(defaults) : new List<string>();
+            foreach (var token in tokens)
+            {
+                if (token.Contains("$(", StringComparison.Ordinal)) continue;
+                if (!result.Contains(token, StringComparer.OrdinalIgnoreCase)) result.Add(token);
+            }
+            if (result.Count == 0) result = new List<string>(defaults);
+        }
+
+        // Match MSBuild's configuration discovery: conditions comparing $(Configuration) introduce that configuration.
+        foreach (Match cond in Regex.Matches(content, "'\\$\\(Configuration\\)'\\s*==\\s*'(?<cfg>[^'$]+)'", RegexOptions.IgnoreCase))
+        {
+            var cfg = cond.Groups["cfg"].Value.Trim();
+            if (cfg.Length > 0 && !result.Contains(cfg, StringComparer.OrdinalIgnoreCase)) result.Add(cfg);
+        }
+        return result;
     }
 
     /// <summary>

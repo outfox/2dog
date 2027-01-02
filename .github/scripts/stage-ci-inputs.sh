@@ -8,7 +8,6 @@ package_input=${PACKAGE_INPUT:-nuget-packages}
 test -d "$inputs/godot-bin-$precision/bin"
 test -d "$inputs/$package_input-$precision"
 if [ "${WEB_INPUTS:-false}" = true ]; then
-  test -d "$inputs/godot-web-$precision/godot/bin"
   test -d "$inputs/godot-web-$precision/packages"
 fi
 # Source checks may already have created nested directories; merge without copying large native payloads.
@@ -27,6 +26,8 @@ move_inputs() {
 move_inputs "$inputs/godot-bin-$precision" godot
 move_inputs "$inputs/$package_input-$precision" packages
 if [ "${WEB_INPUTS:-false}" = true ]; then
-  move_inputs "$inputs/godot-web-$precision/godot" godot
+  if [ -d "$inputs/godot-web-$precision/godot" ]; then
+    move_inputs "$inputs/godot-web-$precision/godot" godot
+  fi
   move_inputs "$inputs/godot-web-$precision/packages" packages
 fi

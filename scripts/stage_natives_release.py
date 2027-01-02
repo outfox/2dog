@@ -1,10 +1,35 @@
 """Stage one precision's complete native release for CI packing."""
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import json
 import os
 from pathlib import Path
 import zipfile
+
+
+def _verify_archive(assets, metadata, precision, name, destination, expected):
+    if metadata:
+        with (assets / f"{name}.zip").open("rb") as stream:
+            actual = hashlib.file_digest(stream, "sha256").hexdigest()
+        if metadata["assets"].get(f"{name}.zip") != actual:
+            raise ValueError(f"Native release checksum mismatch: {name}.zip")
+    with zipfile.ZipFile(assets / f"{name}.zip") as archive:
+        members = [p.removeprefix("./") for p in archive.namelist()]
+        for pattern in expected:
+            if not any(Path(p).match(pattern) for p in members):
+                raise ValueError(f"{name}.zip lacks {pattern} for {precision} precision")
+        dest_resolved = destination.resolve()
+        for member in archive.infolist():
+            target = (destination / member.filename).resolve()
+            if not target.is_relative_to(dest_resolved):
+                raise ValueError(f"Unsafe archive path: {member.filename}")
+
+
+def _extract_archive(assets, name, destination):
+    destination.mkdir(parents=True, exist_ok=True)
+    with zipfile.ZipFile(assets / f"{name}.zip") as archive:
+        archive.extractall(destination)
 
 
 def stage(assets, root, precision, identity=None):
@@ -48,25 +73,14 @@ def stage(assets, root, precision, identity=None):
     if identity and (not metadata or metadata["identity"] != identity or metadata["precision"] != precision
                      or metadata["tag"] != f"godot-{identity}" + ("-double" if precision == "double" else "")):
         raise ValueError("Native release identity or precision does not match this build")
-    for name, destination, expected in manifest:
-        if metadata:
-            with (assets / f"{name}.zip").open("rb") as stream:
-                actual = hashlib.file_digest(stream, "sha256").hexdigest()
-            if metadata["assets"].get(f"{name}.zip") != actual:
-                raise ValueError(f"Native release checksum mismatch: {name}.zip")
-        with zipfile.ZipFile(assets / f"{name}.zip") as archive:
-            members = [p.removeprefix("./") for p in archive.namelist()]
-            for pattern in expected:
-                if not any(Path(p).match(pattern) for p in members):
-                    raise ValueError(f"{name}.zip lacks {pattern} for {precision} precision")
-            for member in archive.infolist():
-                target = (destination / member.filename).resolve()
-                if not target.is_relative_to(destination.resolve()):
-                    raise ValueError(f"Unsafe archive path: {member.filename}")
-    for name, destination, _ in manifest:
-        destination.mkdir(parents=True, exist_ok=True)
-        with zipfile.ZipFile(assets / f"{name}.zip") as archive:
-            archive.extractall(destination)
+    workers = min(8, os.cpu_count() or 4)
+    with ThreadPoolExecutor(max_workers=workers) as pool:
+        for future in [pool.submit(_verify_archive, assets, metadata, precision, name, destination, expected)
+                       for name, destination, expected in manifest]:
+            future.result()
+        for future in [pool.submit(_extract_archive, assets, name, destination)
+                       for name, destination, _ in manifest]:
+            future.result()
     (bin_dir / editor).chmod(0o755)
     if metadata:
         (root / "packages").mkdir(exist_ok=True)

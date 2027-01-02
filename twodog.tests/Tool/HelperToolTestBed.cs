@@ -59,23 +59,50 @@ internal static class HelperToolTestBed
         get
         {
             var bin = Path.Combine(RepoRoot, "godot", "bin", PrecisionSubdir);
-            var name =
-                RuntimeInformation.IsOSPlatform(OSPlatform.Windows) ? "godot.windows.editor.x86_64.shared_library.dll" :
-                RuntimeInformation.IsOSPlatform(OSPlatform.Linux) ? "libgodot.linuxbsd.editor.x86_64.shared_library.so" :
-                "libgodot.macos.editor.arm64.shared_library.dylib";
-            var path = Path.Combine(bin, name.Replace(".editor.", ".editor" + PrecisionSuffix + "."));
-            Assert.SkipWhen(!File.Exists(path), $"Editor libgodot not found: {path}");
-            return path;
+            var (rid, name, ext) =
+                RuntimeInformation.IsOSPlatform(OSPlatform.Windows) ? ("win-x64", "godot.windows.editor.x86_64.shared_library.dll", "dll") :
+                RuntimeInformation.IsOSPlatform(OSPlatform.Linux) ? ("linux-x64", "libgodot.linuxbsd.editor.x86_64.shared_library.so", "so") :
+                ("osx-arm64", "libgodot.macos.editor.arm64.shared_library.dylib", "dylib");
+            var candidates = new List<string>
+            {
+                Path.Combine(bin, name.Replace(".editor.", ".editor" + PrecisionSuffix + ".")),
+            };
+            var pkgDir = Path.Combine(RepoRoot, ".packages", $"2dog.{rid}.editor{PrecisionSuffix}");
+            if (Directory.Exists(pkgDir))
+            {
+                candidates.AddRange(Directory.EnumerateDirectories(pkgDir)
+                    .OrderDescending()
+                    .Select(v => Path.Combine(v, "runtimes", rid, "native", $"libgodot-editor.{ext}")));
+            }
+            var path = candidates.FirstOrDefault(File.Exists);
+            Assert.SkipWhen(path == null, $"Editor libgodot not found: {candidates[0]}");
+            return path!;
         }
     }
 
     public static (string apiDir, string toolsDir) GodotSharpDirs()
     {
-        var apiDir = Path.Combine(RepoRoot, "godot", "bin", PrecisionSubdir, "GodotSharp", "Api", "Debug");
-        var toolsDir = Path.Combine(RepoRoot, "godot", "bin", PrecisionSubdir, "GodotSharp", "Tools");
-        Assert.SkipWhen(!File.Exists(Path.Combine(apiDir, "GodotPlugins.dll")), "GodotPlugins.dll not found");
-        Assert.SkipWhen(!File.Exists(Path.Combine(toolsDir, "GodotTools.dll")), "GodotTools.dll not found");
-        return (apiDir, toolsDir);
+        var apiCandidates = new List<string>
+        {
+            Path.Combine(RepoRoot, "godot", "bin", PrecisionSubdir, "GodotSharp", "Api", "Debug"),
+        };
+        var enginePkg = Path.Combine(RepoRoot, ".packages", "2dog.engine" + PrecisionSuffix);
+        if (Directory.Exists(enginePkg))
+            apiCandidates.AddRange(Directory.EnumerateDirectories(enginePkg).OrderDescending().Select(v => Path.Combine(v, "build", "api")));
+        var apiDir = apiCandidates.FirstOrDefault(d => File.Exists(Path.Combine(d, "GodotPlugins.dll")));
+
+        var toolsCandidates = new List<string>
+        {
+            Path.Combine(RepoRoot, "godot", "bin", PrecisionSubdir, "GodotSharp", "Tools"),
+        };
+        var toolsPkg = Path.Combine(RepoRoot, ".packages", "2dog.tools" + PrecisionSuffix);
+        if (Directory.Exists(toolsPkg))
+            toolsCandidates.AddRange(Directory.EnumerateDirectories(toolsPkg).OrderDescending().Select(v => Path.Combine(v, "tools", "GodotSharp", "Tools")));
+        var toolsDir = toolsCandidates.FirstOrDefault(d => File.Exists(Path.Combine(d, "GodotTools.dll")));
+
+        Assert.SkipWhen(apiDir == null, "GodotPlugins.dll not found");
+        Assert.SkipWhen(toolsDir == null, "GodotTools.dll not found");
+        return (apiDir!, toolsDir!);
     }
 
     public static int RunHelper(params string[] arguments)

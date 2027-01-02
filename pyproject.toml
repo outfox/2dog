@@ -35,36 +35,13 @@ cmd = "python build-godot.py"
 help = "dotnet pack: bindings, engine, Avalonia, Blazor, Qt, xUnit, NUnit, gdUnit, REPL, tool, templates and restore"
 deps = ["_sync-local-versions"]
 args = [{name = "TwoDogPrecision", options = ["--precision"], choices = ["single", "double"], default = "single"}]
-ref = "_pack-managed --precision ${TwoDogPrecision} -- ${POE_EXTRA_ARGS}"
-
-[tool.poe.tasks._pack-managed]
-# Poe exports named arguments directly; env templates are evaluated before those arguments exist.
-args = [{name = "TwoDogPrecision", options = ["--precision"], choices = ["single", "double"], default = "single"}]
-sequence = [
-    { cmd = "python scripts/dotnet_build.py pack twodog.godotsharp ${POE_EXTRA_ARGS}" },
-    { cmd = "python scripts/dotnet_build.py pack twodog.godotsharp.editor ${POE_EXTRA_ARGS}" },
-    { cmd = "python scripts/dotnet_build.py pack twodog.engine ${POE_EXTRA_ARGS}" },
-    { cmd = "python scripts/dotnet_build.py pack twodog.gdscript ${POE_EXTRA_ARGS}" },
-    { cmd = "python scripts/dotnet_build.py pack twodog.avalonia ${POE_EXTRA_ARGS}" },
-    { cmd = "python scripts/dotnet_build.py pack twodog.blazor ${POE_EXTRA_ARGS}" },
-    { cmd = "python scripts/dotnet_build.py pack twodog.qt ${POE_EXTRA_ARGS}" },
-    { cmd = "python scripts/dotnet_build.py pack twodog.xunit ${POE_EXTRA_ARGS}" },
-    { cmd = "python scripts/dotnet_build.py pack twodog.nunit ${POE_EXTRA_ARGS}" },
-    { cmd = "python scripts/dotnet_build.py pack twodog.gdunit ${POE_EXTRA_ARGS}" },
-    { cmd = "python scripts/dotnet_build.py pack twodog.repl ${POE_EXTRA_ARGS}" },
-    { cmd = "python scripts/dotnet_build.py pack twodog ${POE_EXTRA_ARGS}" },
-    { cmd = "python scripts/dotnet_build.py pack twodog.templates ${POE_EXTRA_ARGS}" },
-    { cmd = "python scripts/dotnet_build.py restore 2dog.tests.slnf ${POE_EXTRA_ARGS}" },
-]
+cmd = "python scripts/pack.py ${POE_EXTRA_ARGS}"
 
 [tool.poe.tasks.build]
 help = "dotnet build: Platform packages (all platforms), twodog library, and NuGet packages"
 deps = ["_sync-local-versions"]
 args = [{name = "TwoDogPrecision", options = ["--precision"], choices = ["single", "double"], default = "single"}]
-sequence = [
-    { cmd = "python scripts/dotnet_build.py pack platforms -p:ForcePackAllPlatforms=true ${POE_EXTRA_ARGS}" },
-    { ref = "_pack-managed --precision ${TwoDogPrecision} -- ${POE_EXTRA_ARGS}" },
-]
+cmd = "python scripts/pack.py --platforms ${POE_EXTRA_ARGS}"
 
 [tool.poe.tasks.build-maui]
 help = "Pack the Windows/Android/iOS MAUI integration and the iOS host glue (requires maui-windows, maui-android, maui-ios and ios workloads on Windows)"

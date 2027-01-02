@@ -19,6 +19,7 @@ REPO = HERE.parent.parent
 FIXTURES = HERE.parent / "gdscript-host" / "fixtures"
 CONFIGURATION = "Debug"
 PRECISION = os.environ.get("TwoDogPrecision", "single") or "single"
+PREBUILT_HOSTS = set()
 
 
 def two_dog_version():
@@ -40,8 +41,11 @@ class GdUnitHostTests(unittest.TestCase):
     def setUpClass(cls):
         cls.environment = {**os.environ, "TwoDogPrecision": PRECISION}
         for host in ("pure", "mixed"):
+            project = (HERE / host / f"gdunit.{host}.csproj").resolve()
+            if project in PREBUILT_HOSTS:
+                continue
             result = subprocess.run(
-                ["dotnet", "build", str(HERE / host / f"gdunit.{host}.csproj"), "-c", CONFIGURATION],
+                ["dotnet", "build", str(project), "-c", CONFIGURATION],
                 cwd=HERE, env=cls.environment, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                 encoding="utf-8", errors="replace", timeout=180,
             )
@@ -200,13 +204,13 @@ class GdUnitHostTests(unittest.TestCase):
 
     def test_cancellation_finishes_suite_teardown(self):
         project = self.project('extends GdUnitTestSuite\n'
-                               'func test_wait(_timeout := 60000) -> void:\n'
+                               'func test_wait(_timeout := 20000) -> void:\n'
                                '\tFileAccess.open("res://twodog_test_host/started.txt", FileAccess.WRITE).store_string("started")\n'
-                               '\tawait get_tree().create_timer(60).timeout\n'
+                               '\tawait get_tree().create_timer(20).timeout\n'
                                'func after() -> void:\n'
                                '\tFileAccess.open("res://twodog_test_host/teardown.txt", FileAccess.WRITE).store_string("done")\n')
         before = fingerprint(project)
-        result, events, stage = self.run_host("--timeout", "30s", project=project, roots="tests")
+        result, events, stage = self.run_host("--timeout", "10s", project=project, roots="tests")
         self.assertNotEqual(0, result.returncode, result.stdout)
         self.assertIsNotNone(stage, result.stdout)
         self.assertTrue((stage / "twodog_test_host" / "started.txt").exists(), result.stdout)

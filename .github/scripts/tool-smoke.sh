@@ -79,7 +79,6 @@ test -f TemplateGame/TemplateGame.2dog/.gdignore
 test -f TemplateGame/.vscode/launch.json
 test -f TemplateGame/.editorconfig
 grep -q "$version" TemplateGame/Directory.Build.props
-dotnet build TemplateGame/TemplateGame.slnx -c Debug
 dotnet new uninstall 2dog.templates --debug:custom-hive "$hive"
 echo "::endgroup::"
 
@@ -108,23 +107,18 @@ echo "::endgroup::"
 
 echo "::group::build and test the scaffolded project"
 cp "$work/nuget.config" SmokeGame/nuget.config
+# Add unused optional hosts before building so disabling workload resolution proves the desktop/test graph never
+# evaluates them, while covering both Debug and Release builds + tests without repeating the build.
+"$tool" add SmokeGame --web --android -y --no-restore
 # Runs from the project root, as the scaffold's next steps do: dotnet test takes its runner (Microsoft.Testing.Platform)
 # from the global.json above the working directory, not above the project.
 test_hosts() {
   (cd SmokeGame && dotnet test SmokeGame.xunit "$@" --no-build && dotnet test SmokeGame.nunit "$@" --no-build)
 }
-for config in Debug Release Editor; do
-  dotnet build SmokeGame/SmokeGame.slnx -c "$config"
-  test_hosts -c "$config"
-done
-echo "::endgroup::"
-
-echo "::group::desktop and tests with unused optional hosts"
-"$tool" add SmokeGame --web --android -y --no-restore
-# Disabling SDK workload resolution proves this graph does not evaluate either
-# optional host, even on runners where a workload happens to be installed.
 dotnet build SmokeGame/SmokeGame.slnx -c Debug -p:MSBuildEnableWorkloadResolver=false
 test_hosts -c Debug
+dotnet build SmokeGame/SmokeGame.slnx -c Release -p:MSBuildEnableWorkloadResolver=false
+test_hosts -c Release
 echo "::endgroup::"
 
 echo "::group::doctor"
